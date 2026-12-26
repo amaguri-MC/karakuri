@@ -1,0 +1,38 @@
+package amaguri.karakuri.client;
+
+import amaguri.karakuri.net.*;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+
+/** サーバーから届いた状態の置き場。クライアントスレッド専用。 */
+public final class ClientState {
+	private static final MissionSyncPayload IDLE = new MissionSyncPayload(false, 0, 0, 0, 0, -1, "", false, 0f, 0f, 0f);
+	public static MissionSyncPayload mission = IDLE;
+	public static float energy = 100f;
+	public static final Deque<TelopPayload> TELOPS = new ArrayDeque<>();
+	/** ui が表示したら null に戻す。 */
+	public static ResultPayload result;
+	public static ChoicePayload choice;
+	public static OpenBoardPayload open;
+
+	private ClientState() {}
+
+	public static void register() {
+		ClientPlayNetworking.registerGlobalReceiver(MissionSyncPayload.TYPE, (p, c) -> mission = p);
+		ClientPlayNetworking.registerGlobalReceiver(EnergyPayload.TYPE, (p, c) -> energy = p.energy());
+		ClientPlayNetworking.registerGlobalReceiver(TelopPayload.TYPE, (p, c) -> TELOPS.addLast(p));
+		ClientPlayNetworking.registerGlobalReceiver(ResultPayload.TYPE, (p, c) -> result = p);
+		ClientPlayNetworking.registerGlobalReceiver(ChoicePayload.TYPE, (p, c) -> choice = p);
+		ClientPlayNetworking.registerGlobalReceiver(OpenBoardPayload.TYPE, (p, c) -> open = p);
+		ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> mc.execute(() -> {
+			mission = IDLE;
+			energy = 100f;
+			TELOPS.clear();
+			result = null;
+			choice = null;
+			open = null;
+		}));
+	}
+}

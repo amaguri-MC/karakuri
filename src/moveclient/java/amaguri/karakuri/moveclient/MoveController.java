@@ -1,0 +1,212 @@
+package amaguri.karakuri.moveclient;
+
+import amaguri.karakuri.Loadout;
+import amaguri.karakuri.Stat;
+import amaguri.karakuri.move.MoveMath;
+import amaguri.karakuri.net.MovePayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
+
+/** 移動技。プレイヤーが動く前（START_CLIENT_TICK）に速度を書き換える。 */
+final class MoveController {
+	private static LocalPlayer last;
+	private static boolean prevJump;
+	private static boolean prevShift;
+	private static int slideLeft;
+	private static Vec3 slideDir = Vec3.ZERO;
+	private static boolean bigJump;
+	private static Vec3 bigVelocity = Vec3.ZERO;
+	private static boolean doubleUsed;
+	private static int wallKicks;
+	/** 空中で押し始めたジャンプを押し続けている tick 数（地上から押していたら -1）。 */
+	private static int airHold = -1;
+	private static int glideUsed;
+	private static boolean gliding;
+
+	private MoveController() {}
+
+	static void cancel() {
+		stopGlide();
+		slideLeft = 0;
+		bigJump = false;
+		airHold = -1;
+	}
+
+	private static void reset() {
+		cancel();
+		doubleUsed = false;
+		wallKicks = 0;
+		glideUsed = 0;
+	}
+
+	private static void send(int move) {
+		if (ClientPlayNetworking.canSend(MovePayload.TYPE)) ClientPlayNetworking.send(new MovePayload(move));
+	}
+
+	private static void stopGlide() {
+		if (!gliding) return;
+		gliding = false;
+		send(5);
+	}
+
+	static void tick(Minecraft mc) {
+		LocalPlayer p = mc.player;
+		if (p != last) {
+			last = p;
+			gliding = false;
+			reset();
+		}
+		if (p == null || mc.level == null || mc.isPaused()) return;
+
+		boolean jump = mc.options.keyJump.isDown();
+		boolean shift = mc.options.keyShift.isDown();
+		boolean jumpPressed = jump && !prevJump;
+		boolean shiftPressed = shift && !prevShift;
+		prevJump = jump;
+		prevShift = shift;
+
+		if (p.getAbilities().flying || p.isPassenger() || p.isInWater() || p.isInLava()
+			|| p.isFallFlying() || p.isSpectator() || p.onClimbable()) {
+			reset();
+			return;
+		}
+		if (mc.gui.screen() != null) {
+			cancel();
+			return;
+		}
+
+		boolean ground = p.onGround();
+		if (ground) {
+			stopGlide();
+			doubleUsed = false;
+			wallKicks = 0;
+			glideUsed = 0;
+			airHold = -1;
+			bigJump = false;
+		}
+
+		if (ground && shiftPressed && p.isSprinting() && slideLeft == 0) {
+			slideDir = direction(p);
+			slideLeft = MoveMath.slideTicks(Loadout.stat(p, Stat.SLIDE_DISTANCE));
+			send(0);
+		}
+
+		if (jumpPressed) {
+			if (ground) {
+				if (slideLeft > 0) {
+					double mult = Loadout.stat(p, Stat.JUMP_HEIGHT);
+					bigVelocity = slideDir.scale(MoveMath.bigJumpSpeed(mult));
+					bigJump = true;
+					slideLeft = 0;
+					p.setDeltaMovement(bigVelocity.x, MoveMath.bigJumpVelocity(mult), bigVelocity.z);
+					send(1);
+				}
+			} else {
+				airHold = 0;
+				Vec3 away = awayFromWall(p);
+				if (away != null && wallKicks < MoveMath.MAX_WALL_KICKS) {
+					wallKicks++;
+					stopGlide();
+					bigJump = false;
+					p.setDeltaMovement(away.x * MoveMath.WALL_KICK_PUSH,
+						MoveMath.velocityForHeight(MoveMath.DOUBLE_JUMP_HEIGHT), away.z * MoveMath.WALL_KICK_PUSH);
+					send(3);
+				} else if (!doubleUsed) {
+					doubleUsed = true;
+					stopGlide();
+					Vec3 v = p.getDeltaMovement();
+					p.setDeltaMovement(v.x, MoveMath.velocityForHeight(MoveMath.DOUBLE_JUMP_HEIGHT), v.z);
+					send(2);
+				}
+			}
+		}
+
+		if (slideLeft > 0) {
+			if (!ground || p.horizontalCollision) {
+				slideLeft = 0;
+			} else {
+				slideLeft--;
+				Vec3 input = inputAcceleration(p, shift);
+				p.setDeltaMovement(slideDir.x * MoveMath.SLIDE_SPEED - input.x, p.getDeltaMovement().y,
+					slideDir.z * MoveMath.SLIDE_SPEED - input.z);
+			}
+		}
+
+		tickGlide(p, ground, jump);
+
+		if (bigJump && !ground) {
+			if (p.horizontalCollision) bigJump = false;
+			else p.setDeltaMovement(bigVelocity.x, p.getDeltaMovement().y, bigVelocity.z);
+		}
+	}
+
+	private static void tickGlide(LocalPlayer p, boolean ground, boolean jump) {
+		if (!jump || ground) {
+			airHold = -1;
+			stopGlide();
+			return;
+		}
+		if (airHold < 0) return;
+		airHold++;
+		int max = MoveMath.glideTicks(Loadout.stat(p, Stat.GLIDE_TIME));
+		Vec3 v = p.getDeltaMovement();
+		if (airHold < MoveMath.GLIDE_HOLD_TICKS || v.y >= 0) return;
+		if (glideUsed >= max) {
+			stopGlide();
+			return;
+		}
+		if (!gliding) {
+			gliding = true;
+			bigJump = false;
+			send(4);
+		}
+		glideUsed++;
+		p.setDeltaMovement(v.x, Math.max(v.y, -MoveMath.GLIDE_FALL), v.z);
+	}
+
+	/** 進んでいる向き（止まりかけなら視線の向き）。 */
+	private static Vec3 direction(LocalPlayer p) {
+		Vec3 v = p.getDeltaMovement();
+		Vec3 h = new Vec3(v.x, 0, v.z);
+		if (h.lengthSqr() > 0.01) return h.normalize();
+		double yaw = Math.toRadians(p.getYRot());
+		return new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+	}
+
+	/** この tick にキー入力で足される地上の加速。スライディングの速さを保つために引く。 */
+	private static Vec3 inputAcceleration(LocalPlayer p, boolean shift) {
+		Vec2 move = p.input.getMoveVector();
+		double x = move.x;
+		double z = move.y;
+		double len = Math.sqrt(x * x + z * z);
+		if (len < 1.0e-4) return Vec3.ZERO;
+		double a = p.getSpeed() * 0.98 * (shift ? 0.3 : 1.0) / Math.max(1.0, len);
+		double yaw = Math.toRadians(p.getYRot());
+		double sin = Math.sin(yaw);
+		double cos = Math.cos(yaw);
+		return new Vec3((x * cos - z * sin) * a, 0, (z * cos + x * sin) * a);
+	}
+
+	/** 触れている壁から離れる向き。壁が無ければ null。 */
+	private static Vec3 awayFromWall(LocalPlayer p) {
+		double x = 0;
+		double z = 0;
+		boolean touching = false;
+		int[][] sides = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+		for (int[] s : sides) {
+			if (!p.level().noCollision(p, p.getBoundingBox().deflate(0, 0.1, 0).move(s[0] * 0.15, 0, s[1] * 0.15))) {
+				touching = true;
+				x -= s[0];
+				z -= s[1];
+			}
+		}
+		if (!touching) return null;
+		Vec3 away = new Vec3(x, 0, z);
+		// 両側が壁（狭い通路）なら視線の向きへ
+		if (away.lengthSqr() < 0.01) return direction(p);
+		return away.normalize();
+	}
+}

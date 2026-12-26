@@ -1,0 +1,213 @@
+package amaguri.karakuri.mission;
+
+import amaguri.karakuri.Alert;
+import amaguri.karakuri.KEvents;
+import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.MissionType;
+import amaguri.karakuri.net.MissionSyncPayload;
+import amaguri.karakuri.net.OpenBoardPayload;
+import amaguri.karakuri.net.StartMissionPayload;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+/** 担当: mission。屋敷の生成と4つの仕事。 */
+public final class MissionInit {
+	public static final ResourceKey<Level> MANSION = ResourceKey.create(Registries.DIMENSION, Karakuri.id("mansion"));
+
+	private static Job job;
+	private static int ticks;
+
+	private MissionInit() {}
+
+	public static void init() {
+		KEvents.guards = new KEvents.GuardListener() {
+			@Override public void onGuardDown(ServerLevel level, Vec3 pos, boolean boss, ServerPlayer killer) {
+				if (job != null && level == job.level()) job.guardDown(killer);
+			}
+
+			@Override public void onSpotted(ServerLevel level, ServerPlayer player) {
+				if (job != null && level == job.level()) job.spotted(player);
+			}
+
+			@Override public void onSuspicious(ServerLevel level, Vec3 pos) {
+				if (job != null && level == job.level()) job.suspicious();
+			}
+		};
+		KEvents.alerts = (level, pos) -> job != null && level == job.level() ? job.alert() : Alert.CALM;
+
+		ServerPlayNetworking.registerGlobalReceiver(StartMissionPayload.TYPE, (payload, context) -> {
+			int i = payload.mission();
+			if (i >= 0 && i < MissionType.values().length) start(context.player(), MissionType.byIndex(i));
+		});
+
+		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(Commands.literal("karakuri")
+			.then(Commands.literal("start").then(Commands.argument("mission", IntegerArgumentType.integer(0, 3)).executes(ctx -> {
+				start(ctx.getSource().getPlayerOrException(), MissionType.byIndex(IntegerArgumentType.getInteger(ctx, "mission")));
+				return 1;
+			})))
+			.then(Commands.literal("stop").executes(ctx -> {
+				if (job == null) {
+					ctx.getSource().sendFailure(Component.literal("仕事中ではない"));
+					return 0;
+				}
+				stop();
+				ctx.getSource().sendSuccess(() -> Component.literal("仕事を中止した"), true);
+				return 1;
+			}))
+			.then(Commands.literal("lobby").executes(ctx -> {
+				ServerPlayNetworking.send(ctx.getSource().getPlayerOrException(), new OpenBoardPayload(1));
+				return 1;
+			}))));
+
+		ServerTickEvents.END_SERVER_TICK.register(MissionInit::onTick);
+
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			if (job != null) job.leave(handler.player);
+		});
+		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) ->
+			!(job != null && entity instanceof ServerPlayer p && job.down(p)));
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+			if (job != null && !alive) job.respawned(newPlayer);
+		});
+
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			job = null;
+			MissionState state = MissionState.get(server);
+			ServerLevel level = server.getLevel(MANSION);
+			if (level != null && state.forced() >= 0) {
+				MansionBuilder.force(level, state.forced(), false);
+				state.setForced(-1);
+			}
+		});
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> stop());
+
+		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> !level.dimension().equals(MANSION));
+		UseBlockCallback.EVENT.register(MissionInit::onUseBlock);
+	}
+
+	private static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+		if (!level.dimension().equals(MANSION) || player.isSpectator()) return InteractionResult.PASS;
+		BlockPos pos = hit.getBlockPos();
+		BlockState state = level.getBlockState(pos);
+		boolean table = state.is(Blocks.SMITHING_TABLE);
+		if (!table && !state.is(Blocks.LEVER)) return InteractionResult.PASS;
+		if (player instanceof ServerPlayer p && hand == InteractionHand.MAIN_HAND) {
+			if (table) ServerPlayNetworking.send(p, new OpenBoardPayload(0));
+			else if (job != null) job.pull(p, pos);
+		}
+		return InteractionResult.SUCCESS;
+	}
+
+	private static void start(ServerPlayer starter, MissionType type) {
+		if (job != null) {
+			starter.sendSystemMessage(Component.literal("今は別の仕事が進行中"));
+			return;
+		}
+		if (!starter.isAlive()) return;
+		MinecraftServer server = starter.level().getServer();
+		ServerLevel level = server.getLevel(MANSION);
+		if (level == null) {
+			starter.sendSystemMessage(Component.literal("屋敷の次元が見つからない"));
+			return;
+		}
+		List<ServerPlayer> joiners = new ArrayList<>();
+		joiners.add(starter);
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+			if (joiners.size() >= 4) break;
+			if (p != starter && p.isAlive()) joiners.add(p);
+		}
+		job = new Job(server, level, type, joiners);
+	}
+
+	private static void stop() {
+		if (job == null) return;
+		job.abort();
+		job = null;
+	}
+
+	private static void onTick(MinecraftServer server) {
+		ticks++;
+		if (job != null && job.tick()) job = null;
+		if (ticks % 20 == 0) sweepStrays(server);
+	}
+
+	/** 戻し忘れ（切断・再起動など）を戻し、使っていない屋敷の実体を片付ける。 */
+	private static void sweepStrays(MinecraftServer server) {
+		MissionState state = MissionState.get(server);
+		ServerLevel mansion = server.getLevel(MANSION);
+		if (job == null && mansion != null) Job.sweep(server, mansion);
+		for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
+			if (!p.isAlive() || job != null && job.isMember(p.getUUID())) continue;
+			if (state.returnOf(p.getUUID()) != null) {
+				restore(server, p);
+			} else if (job == null && p.level().dimension().equals(MANSION)
+				&& (p.gameMode() == GameType.SURVIVAL || p.gameMode() == GameType.ADVENTURE)) {
+				teleport(p, overworldPoint(server, p.gameMode()), server);
+			}
+		}
+	}
+
+	static MissionSyncPayload idle() {
+		return new MissionSyncPayload(false, 0, 0, 0, 0, -1, "", false, 0f, 0f, 0f);
+	}
+
+	private static MissionState.ReturnPoint overworldPoint(MinecraftServer server, GameType mode) {
+		BlockPos s = server.overworld().getRespawnData().pos();
+		return new MissionState.ReturnPoint(Level.OVERWORLD.identifier().toString(), s.getX() + 0.5, s.getY(), s.getZ() + 0.5, 0f, 0f, mode.name());
+	}
+
+	/** 今いる場所を戻り先にする。 */
+	static MissionState.ReturnPoint returnPoint(MinecraftServer server, ServerPlayer p) {
+		if (p.level().dimension().equals(MANSION))
+			return overworldPoint(server, p.gameMode() == GameType.SPECTATOR ? GameType.SURVIVAL : p.gameMode());
+		return new MissionState.ReturnPoint(p.level().dimension().identifier().toString(), p.getX(), p.getY(), p.getZ(),
+			p.getYRot(), p.getXRot(), p.gameMode().name());
+	}
+
+	/** 保存した場所とゲームモードに戻す。 */
+	static void restore(MinecraftServer server, ServerPlayer p) {
+		MissionState state = MissionState.get(server);
+		MissionState.ReturnPoint back = state.returnOf(p.getUUID());
+		if (back == null) return;
+		p.setGameMode(GameType.valueOf(back.mode()));
+		if (teleport(p, back, server)) state.forget(p.getUUID());
+	}
+
+	private static boolean teleport(ServerPlayer p, MissionState.ReturnPoint to, MinecraftServer server) {
+		ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(to.dim())));
+		if (level == null) level = server.overworld();
+		p.stopRiding();
+		boolean ok = p.teleportTo(level, to.x(), to.y(), to.z(), Set.of(), to.yaw(), to.pitch(), true);
+		p.resetFallDistance();
+		return ok;
+	}
+}

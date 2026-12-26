@@ -1,0 +1,159 @@
+package amaguri.karakuri.move;
+
+import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Loadout;
+import amaguri.karakuri.Stat;
+import amaguri.karakuri.net.MovePayload;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+
+/** 移動技の受付・落下無効・歯車の属性反映。 */
+final class MoveServer {
+	/** 技ごとの最短間隔（tick）。順番は MovePayload の番号。 */
+	private static final int[] COOLDOWN = {10, 10, 5, 2, 2, 0};
+
+	static final class State {
+		final long[] nextMove = new long[COOLDOWN.length];
+		long slideUntil;
+		long glideUntil;
+		long safeUntil;
+		boolean gliding;
+		float energy = 100f;
+		long nextAbility;
+	}
+
+	private static final Map<UUID, State> STATES = new HashMap<>();
+	/** 自前の tick カウンタ。 */
+	static long now;
+
+	private MoveServer() {}
+
+	static State state(ServerPlayer player) {
+		return STATES.computeIfAbsent(player.getUUID(), k -> new State());
+	}
+
+	static boolean isSliding(ServerPlayer player) {
+		State s = STATES.get(player.getUUID());
+		return s != null && now < s.slideUntil;
+	}
+
+	static void register() {
+		ServerPlayNetworking.registerGlobalReceiver(MovePayload.TYPE, (p, c) -> handle(c.player(), p.move()));
+		ServerTickEvents.END_SERVER_TICK.register(MoveServer::tick);
+		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+			if (!(entity instanceof ServerPlayer player) || !source.is(DamageTypeTags.IS_FALL)) return true;
+			State s = STATES.get(player.getUUID());
+			return s == null || !(now <= s.safeUntil || s.gliding && now <= s.glideUntil);
+		});
+		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (entity instanceof ServerPlayer player) clear(player.getUUID());
+		});
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> clear(player.getUUID()));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			UUID id = handler.getPlayer().getUUID();
+			server.execute(() -> clear(id));
+		});
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			STATES.clear();
+			Tools.clearAll();
+		});
+	}
+
+	private static void clear(UUID id) {
+		STATES.remove(id);
+		Tools.clear(id);
+	}
+
+	private static void handle(ServerPlayer player, int move) {
+		if (move < 0 || move >= COOLDOWN.length) return;
+		if (!player.isAlive() || player.isSpectator() || player.isPassenger() || player.getAbilities().flying) return;
+		State s = state(player);
+		if (now < s.nextMove[move]) return;
+		s.nextMove[move] = now + COOLDOWN[move];
+		if (move == 5) {
+			if (s.gliding) {
+				s.gliding = false;
+				s.safeUntil = now + 30;
+			}
+			return;
+		}
+		s.safeUntil = Math.max(s.safeUntil, now + 30);
+		s.slideUntil = 0;
+		switch (move) {
+			case 0 -> {
+				s.slideUntil = now + MoveMath.slideTicks(Loadout.stat(player, Stat.SLIDE_DISTANCE));
+				effect(player, 6, SoundEvents.WOOL_STEP, 0.6f, 0.7f);
+			}
+			case 1 -> {
+				int air = MoveMath.airTicks(MoveMath.bigJumpVelocity(Loadout.stat(player, Stat.JUMP_HEIGHT)));
+				s.safeUntil = Math.max(s.safeUntil, now + air + 10);
+				effect(player, 14, SoundEvents.BREEZE_JUMP, 0.5f, 1.0f);
+			}
+			case 2 -> effect(player, 8, SoundEvents.PHANTOM_FLAP, 0.4f, 1.6f);
+			case 3 -> effect(player, 8, SoundEvents.WOOL_STEP, 0.8f, 1.4f);
+			default -> {
+				s.gliding = true;
+				s.glideUntil = now + MoveMath.glideTicks(Loadout.stat(player, Stat.GLIDE_TIME)) + 10;
+				effect(player, 4, SoundEvents.PHANTOM_FLAP, 0.3f, 1.2f);
+			}
+		}
+	}
+
+	private static void effect(ServerPlayer player, int count, SoundEvent sound, float volume, float pitch) {
+		ServerLevel level = player.level();
+		level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 0.2, player.getZ(), count, 0.3, 0.1, 0.3, 0.02);
+		level.playSound(null, player.getX(), player.getY(), player.getZ(), sound, SoundSource.PLAYERS, volume, pitch);
+	}
+
+	private static void tick(MinecraftServer server) {
+		now++;
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			State s = state(player);
+			if (s.gliding) {
+				if (now > s.glideUntil) {
+					s.gliding = false;
+					s.safeUntil = now + 30;
+				} else {
+					player.resetFallDistance();
+				}
+			}
+			Tools.regen(player, s);
+			if (now % 10 == 0) {
+				apply(player, Attributes.MOVEMENT_SPEED, "gear_move_speed", Loadout.stat(player, Stat.MOVE_SPEED));
+				apply(player, Attributes.ATTACK_SPEED, "gear_melee_speed", Loadout.stat(player, Stat.MELEE_SPEED));
+				apply(player, Attributes.ATTACK_DAMAGE, "gear_melee_damage", Loadout.stat(player, Stat.MELEE_DAMAGE));
+			}
+		}
+		Tools.tick(server);
+	}
+
+	private static void apply(ServerPlayer player, Holder<Attribute> attribute, String name, double mult) {
+		AttributeInstance instance = player.getAttribute(attribute);
+		if (instance == null) return;
+		if (Math.abs(mult - 1) < 1.0e-6) {
+			instance.removeModifier(Karakuri.id(name));
+		} else {
+			instance.addOrUpdateTransientModifier(new AttributeModifier(Karakuri.id(name), mult - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+		}
+	}
+}

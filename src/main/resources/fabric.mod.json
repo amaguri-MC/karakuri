@@ -1,0 +1,22 @@
+{
+	"schemaVersion": 1,
+	"id": "karakuri",
+	"version": "${version}",
+	"name": "3c_Karakuri",
+	"description": "からくり屋敷で協力アクション",
+	"authors": ["amaguri-MC"],
+	"license": "All-Rights-Reserved",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["amaguri.karakuri.Karakuri"],
+		"client": ["amaguri.karakuri.client.KarakuriClient"],
+		"fabric-gametest": [
+			"amaguri.karakuri.move.MoveTests",
+			"amaguri.karakuri.guard.GuardTests",
+			"amaguri.karakuri.mission.MissionTests",
+			"amaguri.karakuri.gear.GearTests",
+			"amaguri.karakuri.outfit.OutfitTests"
+		]
+	},
+	"depends": {"fabricloader": ">=0.20.1", "minecraft": "~26.2", "java": ">=25", "fabric-api": "*"}
+}

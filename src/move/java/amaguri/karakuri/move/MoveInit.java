@@ -1,0 +1,48 @@
+package amaguri.karakuri.move;
+
+import amaguri.karakuri.Loadout;
+import amaguri.karakuri.Stat;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
+
+/** 担当: move の入口。他の担当はここの public static を使う（サーバースレッド専用）。 */
+public final class MoveInit {
+	private MoveInit() {}
+
+	public static void init() {
+		MoveServer.register();
+		Tools.register();
+	}
+
+	/** 着替えの時に見習いの道具を片付ける（からくり力はそのまま）。 */
+	public static void clearTools(java.util.UUID owner) {
+		Tools.clear(owner);
+	}
+
+	/** からくり力を足す。 */
+	public static void addEnergy(ServerPlayer player, float amount) {
+		Tools.addEnergy(player, amount);
+	}
+
+	/** 足音の届く距離。 */
+	public static double noiseRadius(ServerPlayer player) {
+		if (player.isSpectator()) return 0;
+		boolean moving = player.getKnownMovement().horizontalDistanceSqr() > 0.0004;
+		double base = MoveMath.noiseBase(MoveServer.isSliding(player), moving, player.isShiftKeyDown(), player.isSprinting());
+		return base * Loadout.stat(player, Stat.NOISE);
+	}
+
+	public static boolean inSmoke(ServerLevel level, Vec3 pos) {
+		return Tools.inSmoke(level, pos);
+	}
+
+	/** r 以内でいちばん近いおとりの位置。無ければ null。 */
+	public static Vec3 decoyNear(ServerLevel level, Vec3 pos, double r) {
+		return Tools.decoyNear(level, pos, r);
+	}
+
+	public static boolean inSlow(ServerLevel level, Vec3 pos) {
+		return Tools.inSlow(level, pos);
+	}
+}

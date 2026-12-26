@@ -1,0 +1,11 @@
+{
+	"entity.karakuri.guard": "からくり人形",
+	"death.attack.karakuri_puppet": "%1$sはからくり人形に取り押さえられた",
+	"death.attack.karakuri_puppet.player": "%1$sは%2$sから逃げる途中でからくり人形に取り押さえられた",
+	"key.category.karakuri.keys": "カラクリ怪盗団",
+	"key.karakuri.board": "歯車盤を開く",
+	"key.karakuri.skill1": "道具1",
+	"key.karakuri.skill2": "道具2",
+	"key.karakuri.skill3": "道具3",
+	"key.karakuri.skill4": "道具4"
+}
