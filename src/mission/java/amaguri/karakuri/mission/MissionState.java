@@ -11,7 +11,7 @@ import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
-/** 保存する情報：戻り先（本人）と、屋敷を建てた場所の番号。 */
+/** 保存する情報：屋敷を建てた場所の番号。ReturnPoint は旧版の残りを戻すためだけに読む。 */
 public class MissionState extends SavedData {
 	public record ReturnPoint(String dim, double x, double y, double z, float yaw, float pitch, String mode) {
 		static final Codec<ReturnPoint> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -57,11 +57,6 @@ public class MissionState extends SavedData {
 
 	static ReturnPoint returnOf(ServerPlayer p) {
 		return p.getAttached(RETURN);
-	}
-
-	/** 既に戻り先があれば上書きしない。 */
-	static void remember(ServerPlayer p, ReturnPoint to) {
-		if (p.getAttached(RETURN) == null) p.setAttached(RETURN, to);
 	}
 
 	static void forget(ServerPlayer p) {

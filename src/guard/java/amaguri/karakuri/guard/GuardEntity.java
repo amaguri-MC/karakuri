@@ -7,6 +7,7 @@ import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Stat;
 import amaguri.karakuri.move.MoveInit;
 import amaguri.karakuri.outfit.OutfitInit;
+import amaguri.karakuri.weapon.WeaponInit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -81,6 +82,10 @@ public class GuardEntity extends PathfinderMob {
 	private int stompTimer;
 	private int stompWindup;
 	private boolean downReported;
+	/** ねむり針で鈍っている残り tick。 */
+	private int drowsyTicks;
+	/** 静かな一撃を受けている最中。 */
+	private boolean quietHit;
 
 	public GuardEntity(EntityType<? extends GuardEntity> type, Level level) {
 		super(type, level);
@@ -190,6 +195,21 @@ public class GuardEntity extends PathfinderMob {
 		super.move(type, level().isClientSide() ? delta : OutfitInit.restrict(this, delta));
 	}
 
+	/** ねむり針。しばらく速さが30%になる。 */
+	public void drowse(int ticks) {
+		drowsyTicks = Math.max(drowsyTicks, ticks);
+	}
+
+	/** 撃った相手を見つけない攻撃（ねむり針・よび鈴）。すでに発見中なら通常どおり。 */
+	public void hurtQuietly(ServerLevel level, DamageSource source, float amount) {
+		quietHit = true;
+		try {
+			hurtServer(level, source, amount);
+		} finally {
+			quietHit = false;
+		}
+	}
+
 	// ---- AI ----
 
 	private static boolean eligible(ServerPlayer p) {
@@ -203,6 +223,7 @@ public class GuardEntity extends PathfinderMob {
 		if (home == null) home = position();
 		if (suspiciousCooldown > 0) suspiciousCooldown--;
 		if (attackCooldown > 0) attackCooldown--;
+		if (drowsyTicks > 0) drowsyTicks--;
 		if (OutfitInit.bound(this)) {
 			getNavigation().stop();
 			return;
@@ -214,7 +235,8 @@ public class GuardEntity extends PathfinderMob {
 		if (age % 5 == 0) listen(level, players);
 		ServerPlayer target = chooseTarget(players, alert, seen);
 		Vec3 decoy = MoveInit.decoyNear(level, position(), 12);
-		boolean slowed = MoveInit.inSlow(level, position());
+		if (decoy == null) decoy = WeaponInit.bellNear(level, position(), 12);
+		boolean slowed = drowsyTicks > 0 || MoveInit.inSlow(level, position());
 
 		updateMood(alert, target, decoy);
 		if (isBoss() && stomp(level, players, target != null)) return;
@@ -391,7 +413,8 @@ public class GuardEntity extends PathfinderMob {
 			swing(InteractionHand.MAIN_HAND);
 			playSound(SoundEvents.WOOD_HIT, 1.0f, 0.7f);
 			target.hurtServer(level, puppetDamage(level),
-				OutfitInit.thiefDamage(target, (float) getAttributeValue(Attributes.ATTACK_DAMAGE)));
+				WeaponInit.shielded(target, position(),
+					OutfitInit.thiefDamage(target, (float) getAttributeValue(Attributes.ATTACK_DAMAGE))));
 		}
 	}
 
@@ -427,7 +450,7 @@ public class GuardEntity extends PathfinderMob {
 				double dx = p.getX() - getX();
 				double dz = p.getZ() - getZ();
 				if (GuardLogic.stompHits(Math.sqrt(dx * dx + dz * dz), p.getY() - getY(), p.onGround())) {
-					p.hurtServer(level, puppetDamage(level), OutfitInit.thiefDamage(p, 6));
+					p.hurtServer(level, puppetDamage(level), WeaponInit.shielded(p, position(), OutfitInit.thiefDamage(p, 6)));
 				}
 			}
 		}
@@ -474,7 +497,9 @@ public class GuardEntity extends PathfinderMob {
 		}
 		if (attacker != null) OutfitInit.reveal(attacker);
 		boolean hurt = super.hurtServer(level, source, OutfitInit.guardDamage(this, amount));
-		if (hurt && isAlive() && attacker != null && eligible(attacker)) {
+		if (hurt && isAlive() && quietHit && mood() != SPOTTED) {
+			look(position(), 60);
+		} else if (hurt && isAlive() && attacker != null && eligible(attacker)) {
 			// 気づかれずに止められなければ、攻撃した相手を見つける
 			gauges.put(attacker.getUUID(), 1.0);
 			if (known.add(attacker.getUUID())) spot(level, attacker);

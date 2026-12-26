@@ -1,0 +1,267 @@
+package amaguri.karakuri.weapon;
+
+import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Weapon;
+import amaguri.karakuri.net.AmmoPayload;
+import amaguri.karakuri.net.TriggerPayload;
+import amaguri.karakuri.net.WeaponSelectPayload;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+
+/** 担当: weapon の入口。public static はサーバースレッド専用。 */
+public final class WeaponInit {
+	private static final Item[] ITEMS = new Item[Weapon.values().length];
+	private static final Identifier HIDEOUT = Karakuri.id("hideout");
+	private static final Identifier MANSION = Karakuri.id("mansion");
+
+	private static final class Session {
+		final WeaponState state = new WeaponState();
+		AmmoPayload sent;
+	}
+
+	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
+	/** 落ちた武器の実体。tick の終わりに消す。 */
+	private static final List<Entity> DROPPED = new ArrayList<>();
+	/** 自前の tick カウンタ。 */
+	private static long now;
+
+	private WeaponInit() {}
+
+	public static void init() {
+		for (Weapon w : Weapon.values()) {
+			ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Karakuri.id(w.name().toLowerCase(Locale.ROOT)));
+			ITEMS[w.ordinal()] = Registry.register(BuiltInRegistries.ITEM, key,
+				new WeaponItem(new Item.Properties().setId(key).stacksTo(1), w));
+		}
+
+		ServerPlayNetworking.registerGlobalReceiver(WeaponSelectPayload.TYPE, (payload, context) -> select(context.player(), payload.weapon()));
+		ServerPlayNetworking.registerGlobalReceiver(TriggerPayload.TYPE, (payload, context) -> trigger(context.player(), payload.action()));
+
+		// バニラの左クリックは武器では何もしない
+		AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
+			of(player.getMainHandItem()) != null ? InteractionResult.FAIL : InteractionResult.PASS);
+		AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) ->
+			of(player.getMainHandItem()) != null ? InteractionResult.FAIL : InteractionResult.PASS);
+
+		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+			if (entity instanceof ItemEntity item && of(item.getItem()) != null) DROPPED.add(entity);
+		});
+		ServerTickEvents.END_SERVER_TICK.register(WeaponInit::tick);
+
+		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+			if (entity instanceof ServerPlayer p) clear(p.getUUID());
+		});
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> clear(player.getUUID()));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			UUID id = handler.getPlayer().getUUID();
+			server.execute(() -> clear(id));
+		});
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			SESSIONS.clear();
+			DROPPED.clear();
+			Combat.clearBells();
+		});
+	}
+
+	public static Item item(Weapon weapon) {
+		return ITEMS[weapon.ordinal()];
+	}
+
+	/** 武器でなければ null。 */
+	public static Weapon of(ItemStack stack) {
+		return stack.getItem() instanceof WeaponItem w ? w.weapon : null;
+	}
+
+	/** ホットバー1〜3に選んだ武器を置き直し、弾を満タンにする。そこにあった物は空きへ移す。 */
+	public static void equip(ServerPlayer player) {
+		strip(player);
+		Inventory inventory = player.getInventory();
+		for (Weapon.Slot slot : Weapon.Slot.values()) {
+			int i = slot.ordinal();
+			ItemStack old = inventory.getItem(i);
+			inventory.setItem(i, new ItemStack(item(Weapon.get(player, slot))));
+			if (old.isEmpty()) continue;
+			int free = inventory.getFreeSlot();
+			if (free >= 0) inventory.setItem(free, old);
+			else player.drop(old, false);
+		}
+		session(player).state.refill();
+	}
+
+	/** 持っている武器を全部消す。 */
+	public static void strip(ServerPlayer player) {
+		sweep(player, EnumSet.noneOf(Weapon.class));
+	}
+
+	/** 人形が「怪しんで寄る」よび鈴。無ければ null。 */
+	public static Vec3 bellNear(net.minecraft.server.level.ServerLevel level, Vec3 pos, double r) {
+		return Combat.bellNear(level, pos, r);
+	}
+
+	/** 通り雨を持ってしゃがんでいる時、正面からの被害を半分にする。 */
+	public static float shielded(ServerPlayer player, Vec3 from, float amount) {
+		boolean guarding = player.isShiftKeyDown() && of(player.getMainHandItem()) == Weapon.TOORIAME;
+		return WeaponMath.shielded(amount, guarding, player.getYRot(), from.x - player.getX(), from.z - player.getZ());
+	}
+
+	private static Session session(ServerPlayer player) {
+		return SESSIONS.computeIfAbsent(player.getUUID(), k -> new Session());
+	}
+
+	private static void clear(UUID id) {
+		SESSIONS.remove(id);
+		Combat.removeBells(id);
+	}
+
+	private static boolean allowed(ServerPlayer p) {
+		Identifier dim = p.level().dimension().identifier();
+		return dim.equals(HIDEOUT) || dim.equals(MANSION);
+	}
+
+	/** 今撃てる状態で手にしている武器。 */
+	private static Weapon held(ServerPlayer p) {
+		if (!p.isAlive() || p.isSpectator() || !allowed(p) || p.containerMenu != p.inventoryMenu) return null;
+		return of(p.getMainHandItem());
+	}
+
+	private static void select(ServerPlayer player, int index) {
+		if (!player.isAlive() || player.isSpectator() || !player.level().dimension().identifier().equals(HIDEOUT)) return;
+		if (index < 0 || index >= Weapon.values().length) return;
+		Weapon w = Weapon.values()[index];
+		List<Integer> chosen = new ArrayList<>();
+		for (Weapon.Slot slot : Weapon.Slot.values()) chosen.add(slot == w.slot ? index : Weapon.get(player, slot).ordinal());
+		player.setAttached(Weapon.TYPE, List.copyOf(chosen));
+		equip(player);
+	}
+
+	private static int interval(ServerPlayer p, Weapon w) {
+		if (w.slot != Weapon.Slot.MELEE) return w.interval;
+		// 素手との比なので、歯車の速さと早回しの両方が入る
+		AttributeInstance speed = p.getAttribute(Attributes.ATTACK_SPEED);
+		double ratio = speed == null || speed.getBaseValue() <= 0 ? 1 : speed.getValue() / speed.getBaseValue();
+		return WeaponMath.meleeInterval(w.interval, ratio);
+	}
+
+	private static void trigger(ServerPlayer p, int action) {
+		Weapon w = held(p);
+		WeaponState state = session(p).state;
+		state.hold(w, now);
+		if (w == null) return;
+		if (action == 0) {
+			int interval = interval(p, w);
+			if (state.pull(now, interval)) attack(p, state, w, 0, interval);
+		} else if (action == 1) {
+			int charge = state.letGo(now, interval(p, w));
+			if (charge > 0) Combat.fire(p, w, charge, now);
+		} else if (action == 2) {
+			state.reload(now);
+		} else if (action == 3) {
+			state.cancel();
+		}
+		sync(p, session(p));
+	}
+
+	private static void attack(ServerPlayer p, WeaponState state, Weapon w, int charge, int interval) {
+		if (w.slot == Weapon.Slot.MELEE) Combat.swing(p, w, state.combo(now, interval));
+		else Combat.fire(p, w, charge, now);
+	}
+
+	private static void tick(MinecraftServer server) {
+		now++;
+		if (!DROPPED.isEmpty()) {
+			for (Entity e : DROPPED) e.discard();
+			DROPPED.clear();
+		}
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+			if (!p.isAlive()) continue;
+			keep(p);
+			Weapon w = held(p);
+			Session s = w == null ? SESSIONS.get(p.getUUID()) : session(p);
+			if (s == null) continue;
+			s.state.hold(w, now);
+			if (w != null) {
+				int interval = interval(p, w);
+				if (s.state.tick(now, interval)) attack(p, s.state, w, 0, interval);
+			}
+			sync(p, s);
+		}
+		Combat.tickBells(server, now);
+	}
+
+	/** 仕事と飛行船では選んだ3つを1本ずつ、それ以外では0本にそろえる。 */
+	private static void keep(ServerPlayer p) {
+		if (!allowed(p)) {
+			strip(p);
+			return;
+		}
+		EnumSet<Weapon> chosen = EnumSet.noneOf(Weapon.class);
+		for (Weapon.Slot slot : Weapon.Slot.values()) chosen.add(Weapon.get(p, slot));
+		EnumSet<Weapon> have = sweep(p, chosen);
+		if (p.isSpectator()) return;
+		Inventory inventory = p.getInventory();
+		for (Weapon w : chosen) {
+			if (have.contains(w)) continue;
+			// なくした分を戻す。他の持ち物は動かさない
+			int i = inventory.getItem(w.slot.ordinal()).isEmpty() ? w.slot.ordinal() : inventory.getFreeSlot();
+			if (i >= 0) inventory.setItem(i, new ItemStack(item(w)));
+		}
+	}
+
+	/** keep に無い武器と2本目以降を消し、残った種類を返す。 */
+	private static EnumSet<Weapon> sweep(ServerPlayer p, EnumSet<Weapon> keep) {
+		EnumSet<Weapon> seen = EnumSet.noneOf(Weapon.class);
+		sweep(p.getInventory(), keep, seen);
+		sweep(p.inventoryMenu.getCraftSlots(), keep, seen);
+		Weapon carried = of(p.containerMenu.getCarried());
+		if (carried != null && (!keep.contains(carried) || !seen.add(carried))) p.containerMenu.setCarried(ItemStack.EMPTY);
+		return seen;
+	}
+
+	private static void sweep(Container container, EnumSet<Weapon> keep, EnumSet<Weapon> seen) {
+		for (int i = 0; i < container.getContainerSize(); i++) {
+			Weapon w = of(container.getItem(i));
+			if (w != null && (!keep.contains(w) || !seen.add(w))) container.setItem(i, ItemStack.EMPTY);
+		}
+	}
+
+	/** 変わった時だけ本人へ送る。 */
+	private static void sync(ServerPlayer p, Session s) {
+		Weapon w = s.state.held();
+		AmmoPayload next = w == null ? new AmmoPayload(-1, 0, 0, 0)
+			: new AmmoPayload(w.ordinal(), s.state.ammo(), s.state.reloadLeft(now), s.state.chargePercent(now));
+		if (next.equals(s.sent) || !ServerPlayNetworking.canSend(p, AmmoPayload.TYPE)) return;
+		s.sent = next;
+		ServerPlayNetworking.send(p, next);
+	}
+}

@@ -4,6 +4,7 @@ import amaguri.karakuri.Alert;
 import amaguri.karakuri.KEvents;
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.MissionType;
+import amaguri.karakuri.hideout.HideoutInit;
 import amaguri.karakuri.net.MissionSyncPayload;
 import amaguri.karakuri.net.OpenBoardPayload;
 import amaguri.karakuri.net.StartMissionPayload;
@@ -87,10 +88,6 @@ public final class MissionInit {
 				stop();
 				ctx.getSource().sendSuccess(() -> Component.literal("仕事を中止した"), true);
 				return 1;
-			}))
-			.then(Commands.literal("lobby").executes(ctx -> {
-				ServerPlayNetworking.send(ctx.getSource().getPlayerOrException(), new OpenBoardPayload(1));
-				return 1;
 			}))));
 
 		ServerTickEvents.END_SERVER_TICK.register(MissionInit::onTick);
@@ -147,11 +144,14 @@ public final class MissionInit {
 			starter.sendSystemMessage(Component.literal("屋敷の次元が見つからない"));
 			return;
 		}
+		// 飛行船の外から始めた人は、先に持ち物を預けて入る
+		if (!(HideoutInit.isStashed(starter) && starter.level().dimension().equals(HideoutInit.HIDEOUT))
+			&& !HideoutInit.enter(starter)) return;
 		List<ServerPlayer> joiners = new ArrayList<>();
 		joiners.add(starter);
 		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			if (joiners.size() >= 4) break;
-			if (p != starter && p.isAlive()) joiners.add(p);
+			if (p != starter && p.isAlive() && HideoutInit.isStashed(p) && p.level().dimension().equals(HideoutInit.HIDEOUT)) joiners.add(p);
 		}
 		job = new Job(server, level, type, joiners);
 	}
@@ -175,17 +175,20 @@ public final class MissionInit {
 		for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
 			if (!p.isAlive() || job != null && job.isMember(p.getUUID())) continue;
 			if (MissionState.returnOf(p) != null) {
-				restore(server, p);
-			} else if (job == null && p.level().dimension().equals(MANSION)
-				&& p.gameMode() != GameType.CREATIVE) {
-				// 記録のない人の保険。モードもサーバーの既定に戻す
-				p.setGameMode(server.getDefaultGameType());
-				teleport(p, overworldPoint(server, p.gameMode()), server);
+				restoreLegacy(p);
+			} else if (p.level().dimension().equals(MANSION)) {
+				if (HideoutInit.isStashed(p)) {
+					HideoutInit.toShip(p);
+				} else if (job == null && p.gameMode() != GameType.CREATIVE) {
+					// 記録のない人の保険。モードもサーバーの既定に戻す
+					p.setGameMode(server.getDefaultGameType());
+					teleport(p, overworldPoint(server, p.gameMode()), server);
+				}
 			}
 		}
 	}
 
-	static MissionSyncPayload idle() {
+	public static MissionSyncPayload idle() {
 		return new MissionSyncPayload(false, 0, 0, 0, 0, -1, "", false, 0f, 0f, 0f);
 	}
 
@@ -194,22 +197,13 @@ public final class MissionInit {
 		return new MissionState.ReturnPoint(Level.OVERWORLD.identifier().toString(), s.getX() + 0.5, s.getY(), s.getZ() + 0.5, 0f, 0f, mode.name());
 	}
 
-	/** 今いる場所を戻り先にする。 */
-	static MissionState.ReturnPoint returnPoint(MinecraftServer server, ServerPlayer p) {
-		if (p.level().dimension().equals(MANSION))
-			return overworldPoint(server, p.gameMode() == GameType.SPECTATOR ? GameType.SURVIVAL : p.gameMode());
-		return new MissionState.ReturnPoint(p.level().dimension().identifier().toString(), p.getX(), p.getY(), p.getZ(),
-			p.getYRot(), p.getXRot(), p.gameMode().name());
-	}
-
-	/** 保存した場所とゲームモードに戻す。 */
-	static void restore(MinecraftServer server, ServerPlayer p) {
+	/** 旧版が残した戻り先があれば、一度だけ従来どおり戻して消す。 */
+	public static void restoreLegacy(ServerPlayer p) {
 		MissionState.ReturnPoint back = MissionState.returnOf(p);
 		if (back == null) return;
 		p.setGameMode(GameType.valueOf(back.mode()));
-		if (teleport(p, back, server)) MissionState.forget(p);
+		if (teleport(p, back, p.level().getServer())) MissionState.forget(p);
 	}
-
 	private static boolean teleport(ServerPlayer p, MissionState.ReturnPoint to, MinecraftServer server) {
 		ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(to.dim())));
 		if (level == null) level = server.overworld();

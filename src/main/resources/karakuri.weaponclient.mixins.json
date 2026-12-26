@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "amaguri.karakuri.weaponclient.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["ZoomMixin"],
+  "injectors": {"defaultRequire": 1}
+}

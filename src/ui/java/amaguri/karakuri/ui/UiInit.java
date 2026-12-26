@@ -23,6 +23,7 @@ public final class UiInit {
 
 	public static void init() {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Karakuri.id("mission_hud"), new MissionHud());
+		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Karakuri.id("weapon_hud"), new WeaponHud());
 		HudElementRegistry.attachElementAfter(VanillaHudElements.TITLE_AND_SUBTITLE, Karakuri.id("telop_hud"), new TelopHud());
 		ClientTickEvents.END_CLIENT_TICK.register(UiInit::tick);
 	}
@@ -57,7 +58,7 @@ public final class UiInit {
 			return;
 		}
 		if (open != null && (current == null || current instanceof TabScreen)) {
-			mc.gui.setScreen(open.screen() == 1 ? new MissionScreen() : new BoardScreen());
+			mc.gui.setScreen(TabScreen.create(open.screen()));
 			return;
 		}
 		if (current != null) return;

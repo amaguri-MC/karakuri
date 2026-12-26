@@ -18,5 +18,9 @@ public final class Net {
 		PayloadTypeRegistry.serverboundPlay().register(GearActionPayload.TYPE, GearActionPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(StartMissionPayload.TYPE, StartMissionPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(OutfitPayload.TYPE, OutfitPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(WeaponSelectPayload.TYPE, WeaponSelectPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(TriggerPayload.TYPE, TriggerPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(HideoutPayload.TYPE, HideoutPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(AmmoPayload.TYPE, AmmoPayload.CODEC);
 	}
 }

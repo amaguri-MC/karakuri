@@ -67,6 +67,48 @@ public class Shots implements FabricClientGameTest {
 			c.takeScreenshot("ui_result");
 			c.setScreen(() -> null);
 
+			// 飛行船アジト
+			s.runCommand("give @p diamond 7");
+			s.runOnServer(m -> player(m).setAttached(Outfit.TYPE, 0));
+			c.waitTicks(20);
+			s.runCommand("execute as @p run karakuri lobby");
+			c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("hideout"), 2400);
+			c.waitTicks(60);
+			c.takeScreenshot("ship_spawn");
+			float[][] views = {{0.5f, 8.5f, 180, 5}, {0.5f, 8.5f, 0, 5}, {0.5f, 18.5f, 0, 5}, {0.5f, 27.5f, 0, 5}, {0.5f, 34.5f, 0, 5}};
+			for (int i = 0; i < views.length; i++) {
+				float[] v = views[i];
+				s.runOnServer(m -> player(m).teleportTo(player(m).level(), v[0], player(m).getY(), v[1], java.util.Set.of(), v[2], v[3], true));
+				c.waitTicks(15);
+				c.takeScreenshot("ship_" + i);
+			}
+			s.runCommand("gamemode spectator @p");
+			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 45, player(m).getY() + 14, 60, java.util.Set.of(), 135f, 12f, true));
+			c.waitTicks(60);
+			c.takeScreenshot("ship_outside");
+			s.runCommand("execute as @p run karakuri lobby");
+			c.waitTicks(20);
+			c.setScreen(WeaponScreen::new);
+			c.waitTicks(5);
+			c.takeScreenshot("ui_weapons");
+			c.setScreen(() -> null);
+			for (amaguri.karakuri.Weapon w2 : amaguri.karakuri.Weapon.values()) {
+				s.runOnServer(m -> {
+					ServerPlayer p = player(m);
+					java.util.List<Integer> l = new java.util.ArrayList<>(java.util.List.of(0, 4, 8));
+					l.set(w2.slot.ordinal(), w2.ordinal());
+					p.setAttached(amaguri.karakuri.Weapon.TYPE, java.util.List.copyOf(l));
+					amaguri.karakuri.weapon.WeaponInit.equip(p);
+				});
+				c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(w2.slot.ordinal()));
+				c.waitTicks(15);
+				c.takeScreenshot("weapon_" + w2.name().toLowerCase());
+				c.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+				c.waitTicks(3);
+				c.takeScreenshot("weapon3_" + w2.name().toLowerCase());
+				c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+			}
+
 			for (int i = 0; i < 4; i++) {
 				int n = i;
 				s.runCommand("execute as @p run karakuri start " + n);
@@ -86,10 +128,24 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks(60);
 				c.takeScreenshot("mission_" + n + "_play");
 				s.runCommand("execute as @p run karakuri stop");
-				c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("overworld"), 400);
+				c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("hideout"), 400);
 				c.waitTicks(30);
 				c.setScreen(() -> null);
 			}
+			// 帰ったら持ち物が元どおりで、武器は残らない
+			s.runCommand("execute as @p run karakuri home");
+			c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("overworld"), 400);
+			s.runOnServer(m -> {
+				ServerPlayer p = player(m);
+				int diamonds = 0, others = 0;
+				for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+					var st = p.getInventory().getItem(i);
+					if (st.is(net.minecraft.world.item.Items.DIAMOND)) diamonds += st.getCount();
+					else others += st.getCount();
+				}
+				amaguri.karakuri.Karakuri.LOGGER.info("SHOTS home diamonds={} others={}", diamonds, others);
+				if (diamonds != 7 || others != 0) throw new IllegalStateException("持ち物が違う " + diamonds + "/" + others);
+			});
 		}
 	}
 

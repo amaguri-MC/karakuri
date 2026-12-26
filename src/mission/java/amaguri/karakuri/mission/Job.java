@@ -7,9 +7,11 @@ import amaguri.karakuri.MissionType;
 import amaguri.karakuri.Stat;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.guard.Guards;
+import amaguri.karakuri.hideout.HideoutInit;
 import amaguri.karakuri.net.MissionSyncPayload;
 import amaguri.karakuri.net.ResultPayload;
 import amaguri.karakuri.net.TelopPayload;
+import amaguri.karakuri.weapon.WeaponInit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -154,7 +156,7 @@ final class Job {
 			if (e instanceof GuardEntity) {
 				e.discard();
 			} else if (e instanceof ItemEntity item) {
-				if (item.entityTags().contains(PROP_TAG)) {
+				if (item.entityTags().contains(PROP_TAG) || WeaponInit.of(item.getItem()) != null) {
 					item.discard();
 				} else if (item.getOwner() instanceof ServerPlayer thrower) {
 					ServerPlayer p = server.getPlayerList().getPlayer(thrower.getUUID());
@@ -283,6 +285,7 @@ final class Job {
 			m.out = true;
 		}
 		toEntrance(p);
+		WeaponInit.equip(p);
 	}
 
 	// ===== 人形と警戒 =====
@@ -419,7 +422,8 @@ final class Job {
 	}
 
 	private void begin() {
-		members.keySet().removeIf(id -> player(id) == null || !player(id).isAlive());
+		// 準備中に帰った人は外す
+		members.keySet().removeIf(id -> player(id) == null || !player(id).isAlive() || !HideoutInit.isStashed(player(id)));
 		if (members.isEmpty()) {
 			end(false);
 			return;
@@ -430,10 +434,10 @@ final class Job {
 		revives = MissionRules.revives(players);
 		for (UUID id : members.keySet()) {
 			ServerPlayer p = player(id);
-			MissionState.remember(p, MissionInit.returnPoint(server, p));
 			toEntrance(p);
 			p.setGameMode(GameType.ADVENTURE);
 			heal(p);
+			WeaponInit.equip(p);
 			members.get(id).safe = entranceSpawn();
 			telop(p, type.goal, 0);
 		}
@@ -487,9 +491,8 @@ final class Job {
 			}
 			if (!p.isAlive()) continue;
 			if (p.level() != level) {
-				// 別の次元へ出た人は仕事から外す
+				// 別の次元へ出た人は仕事から外す（持ち物の返却は hideout が見る）
 				dropSpring(e.getKey(), m);
-				MissionInit.restore(server, p);
 				ServerPlayNetworking.send(p, MissionInit.idle());
 				it.remove();
 				continue;
@@ -827,7 +830,7 @@ final class Job {
 			ServerPlayer p = player(id);
 			if (p == null) continue;
 			ServerPlayNetworking.send(p, MissionInit.idle());
-			if (built && p.isAlive()) MissionInit.restore(server, p);
+			if (built && p.isAlive() && p.level() == level) HideoutInit.toShip(p);
 		}
 		members.clear();
 		sweep(server, level);

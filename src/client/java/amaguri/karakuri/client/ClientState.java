@@ -11,6 +11,7 @@ public final class ClientState {
 	private static final MissionSyncPayload IDLE = new MissionSyncPayload(false, 0, 0, 0, 0, -1, "", false, 0f, 0f, 0f);
 	public static MissionSyncPayload mission = IDLE;
 	public static float energy = 100f;
+	public static AmmoPayload ammo = new AmmoPayload(-1, 0, 0, 0);
 	public static final Deque<TelopPayload> TELOPS = new ArrayDeque<>();
 	/** ui が表示したら null に戻す。 */
 	public static ResultPayload result;
@@ -22,6 +23,7 @@ public final class ClientState {
 	public static void register() {
 		ClientPlayNetworking.registerGlobalReceiver(MissionSyncPayload.TYPE, (p, c) -> mission = p);
 		ClientPlayNetworking.registerGlobalReceiver(EnergyPayload.TYPE, (p, c) -> energy = p.energy());
+		ClientPlayNetworking.registerGlobalReceiver(AmmoPayload.TYPE, (p, c) -> ammo = p);
 		ClientPlayNetworking.registerGlobalReceiver(TelopPayload.TYPE, (p, c) -> TELOPS.addLast(p));
 		ClientPlayNetworking.registerGlobalReceiver(ResultPayload.TYPE, (p, c) -> result = p);
 		ClientPlayNetworking.registerGlobalReceiver(ChoicePayload.TYPE, (p, c) -> choice = p);
@@ -29,6 +31,7 @@ public final class ClientState {
 		ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> mc.execute(() -> {
 			mission = IDLE;
 			energy = 100f;
+			ammo = new AmmoPayload(-1, 0, 0, 0);
 			TELOPS.clear();
 			result = null;
 			choice = null;

@@ -2,10 +2,12 @@ package amaguri.karakuri;
 
 import amaguri.karakuri.gear.GearInit;
 import amaguri.karakuri.guard.GuardInit;
+import amaguri.karakuri.hideout.HideoutInit;
 import amaguri.karakuri.mission.MissionInit;
 import amaguri.karakuri.move.MoveInit;
 import amaguri.karakuri.net.Net;
 import amaguri.karakuri.outfit.OutfitInit;
+import amaguri.karakuri.weapon.WeaponInit;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -24,10 +26,13 @@ public class Karakuri implements ModInitializer {
 		Net.register();
 		Loadout.init();
 		Outfit.init();
+		Weapon.init();
 		GuardInit.init();
 		GearInit.init();
 		MoveInit.init();
 		OutfitInit.init();
+		WeaponInit.init();
+		HideoutInit.init();
 		MissionInit.init();
 	}
 }
