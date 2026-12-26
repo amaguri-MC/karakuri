@@ -58,7 +58,8 @@ final class MansionBuilder {
 		// 先の分まで読み込みを頼んでおき、用意できたチャンクから置く（読み込み待ちでサーバーを止めない）
 		for (int k = 0; k < 2 && asked < parts.size(); k++, asked++) {
 			Part a = parts.get(asked);
-			level.setChunkForced((originX >> 4) + a.cx, a.cz, true);
+			// setChunkForced は読み込み終わるまで待つので、頼むだけの方を使う（固定は置き終わりに登録する）
+			level.getChunkSource().updateChunkForced(new net.minecraft.world.level.ChunkPos((originX >> 4) + a.cx, a.cz), true);
 		}
 		while (part < parts.size()) {
 			Part p = parts.get(part);
@@ -70,6 +71,7 @@ final class MansionBuilder {
 				placed++;
 				if ((next & 15) == 0 && System.nanoTime() - start > BUILD_NANOS) return false;
 			}
+			level.setChunkForced((originX >> 4) + p.cx, p.cz, true);
 			part++;
 			next = 0;
 			if (System.nanoTime() - start > BUILD_NANOS) break;

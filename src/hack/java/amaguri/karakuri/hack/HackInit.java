@@ -70,7 +70,8 @@ public final class HackInit {
 			ServerPlayer p = handler.getPlayer();
 			server.execute(() -> {
 				Session s = SESSIONS.get(p.getUUID());
-				if (s != null && s.player == p) finish(s, ABORT);
+				// 切断はしくじりではないので、結果は知らせずに片付けるだけ
+				if (s != null && s.player == p) SESSIONS.remove(p.getUUID(), s);
 			});
 		});
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> SESSIONS.clear());

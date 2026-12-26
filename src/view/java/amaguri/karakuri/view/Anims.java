@@ -272,9 +272,9 @@ public final class Anims {
 	private static void hide(AvatarRenderState s, double near) {
 		if (near >= 1.05) return;
 		s.isInvisible = true;
-		s.isInvisibleToPlayer = near < 0.6;
+		s.isInvisibleToPlayer = near < 0.95;
 		s.shadowPieces.clear();
-		if (near < 0.8) {
+		if (near < 1.4) {
 			s.rightHandItemState.clear();
 			s.leftHandItemState.clear();
 		}
