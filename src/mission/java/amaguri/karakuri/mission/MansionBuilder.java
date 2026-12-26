@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 
@@ -34,6 +35,16 @@ final class MansionBuilder {
 					MansionPlan.Mat m = MansionPlan.get(b, x, y, z);
 					if (m != MansionPlan.Mat.AIR) queue.add(new Placement(new BlockPos(originX + x, BASE_Y + y, z), state(m)));
 				}
+		addLights(b, originX);
+	}
+
+	/** 動画で見やすいよう、部屋の空中に見えない明かりを足す。 */
+	private void addLights(MansionPlan.Mat[] b, int originX) {
+		BlockState light = Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 13);
+		for (int z = 3; z < MansionPlan.SIZE; z += 5)
+			for (int x = 3; x < MansionPlan.SIZE; x += 5)
+				if (MansionPlan.get(b, x, 0, z) != MansionPlan.Mat.AIR && MansionPlan.get(b, x, 4, z) == MansionPlan.Mat.AIR)
+					queue.add(new Placement(new BlockPos(originX + x, BASE_Y + 4, z), light));
 	}
 
 	/** 置き終わったら true。 */

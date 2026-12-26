@@ -76,7 +76,7 @@ final class MissionScreen extends TabScreen {
 				if (o.best != types[i]) continue;
 				String rec = "おすすめ外装: " + o.jaName;
 				int left = x + 15 + font.width(types[i].jaName);
-				float sc = Draw.fit(rec, x + w - 12 - font.width(no) - left, 0.8f);
+				float sc = Draw.fit(rec, x + w - 12 - font.width(no) - left, 1f);
 				Draw.text(g, rec, left, y + 5, sc, Draw.INK_SOFT, false);
 			}
 			Draw.wrapped(g, types[i].goal, x + 11, y + 15, w - 17, (h - 14) / 10, Draw.INK);

@@ -86,7 +86,7 @@ final class OutfitScreen extends TabScreen {
 			g.fill(lx + 4, y + 4, lx + 10, y + ROW - 6, o.main);
 			g.fill(lx + 4, y + 4, lx + 10, y + 9, o.accent);
 			Draw.text(g, o.jaName, lx + 14, y + 4, Draw.fit(o.jaName, lw - 18, 1f), Draw.INK, false);
-			if (o == now) Draw.text(g, "着用中", lx + 14, y + 14, 0.7f, Draw.RED, false);
+			if (o == now) Draw.text(g, "着用中", lx + 14, y + 12, 1f, Draw.RED, false);
 		}
 
 		// 中央: 自分の姿（今着ている外装）
@@ -121,7 +121,7 @@ final class OutfitScreen extends TabScreen {
 			String cost = "力" + s.cost();
 			g.text(font, cost, x + w - font.width(cost), y, Draw.BRASS_DARK, false);
 			Draw.text(g, s.jaName(), x, y, Draw.fit(s.jaName(), w - font.width(cost) - 4, 1f), Draw.INK, false);
-			Draw.text(g, s.text(), x + 4, y + 10, Draw.fit(s.text(), w - 4, 0.9f), Draw.INK_SOFT, false);
+			Draw.text(g, s.text(), x + 4, y + 10, Draw.fit(s.text(), w - 4, 1f), Draw.INK_SOFT, false);
 		}
 	}
 }

@@ -268,7 +268,7 @@ final class BoardScreen extends TabScreen {
 			if (!gear.placed() || gear.uid() == dragUid) continue;
 			int x = bx + gear.x() * cell, y = by + gear.y() * cell;
 			Draw.gearPlate(g, gear.kind(), x, y, gear.w(), gear.h(), cell, Draw.spin());
-			Draw.outlined(g, "Lv" + gear.level(), x + 2, y + gear.h() * cell - 8, 0.7f, Draw.WHITE);
+			Draw.outlined(g, "Lv" + gear.level(), x + 2, y + gear.h() * cell - 10, 1f, Draw.WHITE);
 			if (gear.uid() == selected) g.outline(x, y, gear.w() * cell, gear.h() * cell, Draw.WHITE);
 			if (GearMath.mesh(l.gears(), gear) > 0) meshMark(g, x + gear.w() * cell - 6, y + 6);
 		}
@@ -306,7 +306,7 @@ final class BoardScreen extends TabScreen {
 			String name = gear.kind().jaName + " Lv" + gear.level();
 			Draw.text(g, name, lx + 21, y + 2, Draw.fit(name, lw - 24, 1f), Draw.INK, false);
 			String sub = gear.kind().w + "×" + gear.kind().h + " 動力" + gear.kind().cost + (gear.placed() ? " 装着中" : "");
-			Draw.text(g, sub, lx + 21, y + 11, Draw.fit(sub, lw - 24, 0.8f), gear.placed() ? Draw.RED : Draw.INK_SOFT, false);
+			Draw.text(g, sub, lx + 21, y + 10, Draw.fit(sub, lw - 24, 1f), gear.placed() ? Draw.RED : Draw.INK_SOFT, false);
 		}
 		g.disableScissor();
 		int total = list.size() * ROW;
