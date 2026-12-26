@@ -136,8 +136,10 @@ final class Job {
 		MissionState state = MissionState.get(server);
 		this.slot = state.nextSlot();
 		this.originX = slot * MansionBuilder.SPACING;
-		// 設計図はワールドに触らないので、別スレッドで組む。まれに時間のかかる種があるので、2通り組んで先にできた方を使う
-		this.drawing = draw(type, random.nextLong(), slot).applyToEither(draw(type, random.nextLong(), slot), b -> b);
+		// 設計図はワールドに触らないので、別スレッドで組む。まれに時間のかかる組み方があるので、2通り組んで先にできた方を使う
+		// （種は同じ＝宝物庫の顔ぶれは同じ。速く組める顔ぶれに偏らないように）
+		long seed = random.nextLong();
+		this.drawing = draw(type, seed, 0, slot).applyToEither(draw(type, seed, 1, slot), b -> b);
 		for (ServerPlayer p : joiners) {
 			Member m = new Member();
 			m.name = p.getName().getString();
@@ -146,9 +148,9 @@ final class Job {
 		}
 	}
 
-	private static CompletableFuture<Blueprint> draw(MissionType type, long seed, int slot) {
+	private static CompletableFuture<Blueprint> draw(MissionType type, long seed, int variant, int slot) {
 		return CompletableFuture.supplyAsync(() -> {
-			MansionPlan p = new MansionPlan(seed, type);
+			MansionPlan p = new MansionPlan(seed, type, variant);
 			return new Blueprint(p, new MansionBuilder(p.grid, slot));
 		});
 	}
@@ -336,7 +338,7 @@ final class Job {
 	// ===== 人形と警戒 =====
 
 	private Mob spawnGuard(Vec3 at, boolean boss, List<Vec3> patrol) {
-		Mob g = Guards.spawn(level, at, boss, patrol);
+		Mob g = Guards.spawn(level, at, boss, patrol, Math.max(1, members.size()));
 		if (g != null) guards.add(g);
 		return g;
 	}
@@ -382,11 +384,7 @@ final class Job {
 	void stillSeen(ServerPlayer p) {
 		if (!playing(p.getUUID()) || !members.get(p.getUUID()).active()) return;
 		if (alert == Alert.ALARM) alertEnd = Math.max(alertEnd, age + 100);
-		else raiseAlarm();
-	}
-
-	private void raiseAlarm() {
-		raiseAlarm(null);
+		else raiseAlarm(p.position());
 	}
 
 	/** at は見つかった場所。お宝泥棒では、いちばん近い宝が封じられ始める。 */
@@ -465,6 +463,8 @@ final class Job {
 	private void hack(ServerPlayer p, int level, String title, HackInit.Result then) {
 		if (HackInit.busy(p)) return;
 		HackInit.start(p, level, title, (who, ok) -> {
+			// 切断で終わった錠は、しくじりに数えない
+			if (who.hasDisconnected()) return;
 			if (phase != Phase.RUN && phase != Phase.ESCAPE || !playing(who.getUUID())) return;
 			then.done(who, ok);
 		});
@@ -757,7 +757,18 @@ final class Job {
 			}
 			if (!m.active()) continue;
 			if (p.getY() < MansionBuilder.BASE_Y - 4) toEntrance(p);
-			else if (p.onGround()) m.safe = p.position();
+			else if (p.onGround()) {
+				if (plan.indoors(p.getX() - originX, p.getY() - MansionBuilder.BASE_Y, p.getZ())) {
+					m.safe = p.position();
+				} else {
+					// 庭や屋根に出てしまった。最後にいた屋敷の中へ戻す
+					Vec3 back = m.safe != null ? m.safe : entranceSpawn();
+					p.stopRiding();
+					p.teleportTo(level, back.x, back.y, back.z, Set.of(), p.getYRot(), p.getXRot(), true);
+					p.setDeltaMovement(Vec3.ZERO);
+					p.resetFallDistance();
+				}
+			}
 		}
 	}
 

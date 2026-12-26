@@ -81,6 +81,9 @@ public final class MansionPlan {
 	}
 
 	public final MissionType mission;
+	private final List<RoomKind> vaults;
+	/** ダクトが通る 4 ブロックの升目。 */
+	private final Set<Integer> ductCells = new HashSet<>();
 	final Grid grid = new Grid();
 	final List<Room> rooms = new ArrayList<>();
 	final Room entrance, boss, workshop;
@@ -111,13 +114,19 @@ public final class MansionPlan {
 	private final Map<Room, int[]> floods = new HashMap<>();
 
 	public MansionPlan(long seed, MissionType mission) {
+		this(seed, mission, 0);
+	}
+
+	/** variant は同じ種・同じ宝物庫での別の組み方。 */
+	MansionPlan(long seed, MissionType mission, int variant) {
 		this.mission = mission;
+		this.vaults = vaults(seed, mission);
 		MansionPlan good = null;
 		int n = 0;
 		while (good == null) {
 			if (n > 5000) throw new IllegalStateException("屋敷を組めない seed=" + seed);
 			try {
-				good = new MansionPlan(new Random(seed * 1_000_003L + mission.ordinal() * 7919L + n * 104_729L), mission, n + 1);
+				good = new MansionPlan(new Random(seed * 1_000_003L + mission.ordinal() * 7919L + variant * 15_485_863L + n * 104_729L), mission, n + 1, vaults);
 			} catch (Failed e) {
 				if (TRACE != null) TRACE.merge(e.getMessage(), 1, Integer::sum);
 				n++;
@@ -136,6 +145,7 @@ public final class MansionPlan {
 		bossDoor.addAll(good.bossDoor);
 		consoles.addAll(good.consoles);
 		ducts.addAll(good.ducts);
+		ductCells.addAll(good.ductCells);
 		chests.addAll(good.chests);
 		table = good.table;
 		tour = good.tour;
@@ -150,8 +160,9 @@ public final class MansionPlan {
 	/** 失敗の理由を数える（手元の確認用）。 */
 	static Map<String, Integer> TRACE;
 
-	private MansionPlan(Random r, MissionType mission, int attempt) {
+	private MansionPlan(Random r, MissionType mission, int attempt, List<RoomKind> vaults) {
 		this.mission = mission;
+		this.vaults = vaults;
 		this.r = r;
 		this.attempts = attempt;
 		occ = new int[N * N * L];
@@ -174,6 +185,7 @@ public final class MansionPlan {
 		for (Room m : rooms) posts(m);
 		digDucts();
 		placeConsoles();
+		coverSky();
 		garden();
 		sealWater();
 		lights();
@@ -196,6 +208,18 @@ public final class MansionPlan {
 		return x >= 0 && z >= 0 && x < N && z < N && l >= 0 && l < L && occ[key(x, z, l)] == 0;
 	}
 
+	/** 宝物庫の顔ぶれ。組み直しても変えず、4種が均等に出るよう種だけで決める。 */
+	static List<RoomKind> vaults(long seed, MissionType mission) {
+		List<RoomKind> all = new ArrayList<>(List.of(RoomKind.VAULT_BEAM, RoomKind.VAULT_BELL, RoomKind.VAULT_BLADE, RoomKind.VAULT_GLOW));
+		Collections.shuffle(all, new Random((seed ^ 0x5DEECE66DL) * 0x9E3779B97F4A7C15L + mission.ordinal()));
+		return List.copyOf(all.subList(0, mission == MissionType.HEIST ? 3 : 1));
+	}
+
+	/** 刃車の縦穴は登る分だけ道が長いので、その時だけ上限をゆるめる。 */
+	int maxTour() {
+		return mission == MissionType.HEIST && vaults.contains(RoomKind.VAULT_BLADE) ? 310 : MAX_TOUR;
+	}
+
 	private void placeRooms() {
 		List<RoomKind> pick = new ArrayList<>(List.of(RoomKind.ENTRANCE, RoomKind.CLOCK_TOWER, RoomKind.BALLROOM, RoomKind.GLASSHOUSE, RoomKind.GREAT_GEAR, RoomKind.BOSS_HALL,
 			RoomKind.CISTERN, RoomKind.CHASM, RoomKind.LIBRARY, RoomKind.WORKSHOP));
@@ -203,9 +227,7 @@ public final class MansionPlan {
 			RoomKind.DIAL, RoomKind.SLUICE, RoomKind.CELLAR, RoomKind.DOLL_STORE, RoomKind.COURTYARD));
 		Collections.shuffle(extra, r);
 		pick.addAll(extra.subList(0, 8));
-		List<RoomKind> vaults = new ArrayList<>(List.of(RoomKind.VAULT_BEAM, RoomKind.VAULT_BELL, RoomKind.VAULT_BLADE, RoomKind.VAULT_GLOW));
-		Collections.shuffle(vaults, r);
-		pick.addAll(vaults.subList(0, mission == MissionType.HEIST ? 3 : 1));
+		pick.addAll(vaults);
 		RoomKind first = pick.get(0);
 		// 玄関、宝物庫（お宝泥棒）、大きい部屋の順に場所を取る
 		pick.sort(Comparator.comparingInt((RoomKind k) -> k == first ? -10000 : k.vault() && mission == MissionType.HEIST ? -5000 : -k.w * k.d * k.h));
@@ -720,7 +742,7 @@ public final class MansionPlan {
 			if (mission == MissionType.BOSS) len += far(at, boss);
 			shortest = Math.min(shortest, len);
 			longest = Math.max(longest, len);
-			if (len < MIN_TOUR || len > MAX_TOUR) continue;
+			if (len < MIN_TOUR || len > maxTour()) continue;
 			// 見せ場（塔・大広間・大歯車・温室）を多く通り、長めの道を好む
 			double s = -len / 60.0 + r.nextDouble();
 			for (Room m : pick) if (m.kind.w * m.kind.d * m.kind.h >= 24) s -= 1;
@@ -1055,6 +1077,8 @@ public final class MansionPlan {
 		int treasure = -1;
 		for (int t = 0; t < 30 && treasure < 0; t++) {
 			int c = path.get(1 + r.nextInt(path.size() - 2)), d = r.nextInt(4);
+			// 縦穴の途中からは枝を出さない（足場がなく、宝箱へ渡れない）
+			if (joins.get(c).contains(c + DN * DN) || joins.get(c).contains(c - DN * DN)) continue;
 			int x1 = c % DN + Grid.DX[d], z1 = c / DN % DN + Grid.DZ[d], x2 = x1 + Grid.DX[d], z2 = z1 + Grid.DZ[d], l = c / DN / DN;
 			if (!ductFree(x1, z1, l, used) || !ductFree(x2, z2, l, used)) continue;
 			int k1 = dkey(x1, z1, l), k2 = dkey(x2, z2, l);
@@ -1066,6 +1090,7 @@ public final class MansionPlan {
 			treasure = k2;
 		}
 		used.addAll(mine);
+		ductCells.addAll(mine);
 		Set<Spot> inside = new HashSet<>();
 		for (int c : mine) shell(c, joins.getOrDefault(c, Set.of()), c == path.get(0) ? from.side + 2 & 3 : c == end ? to.side + 2 & 3 : -1, inside);
 		ladders(path, joins, from, to);
@@ -1230,6 +1255,23 @@ public final class MansionPlan {
 
 	// ===== 外まわり・水・明かり =====
 
+	/** 部屋・通路・ダクトの中か（庭や屋根の上は外）。 */
+	boolean indoors(double x, double y, double z) {
+		int bx = (int) Math.floor(x), by = (int) Math.floor(y + 0.01), bz = (int) Math.floor(z);
+		if (bx < 0 || bz < 0 || by < 0 || bx >= Grid.SIZE || bz >= Grid.SIZE || by >= L * CELL) return false;
+		return occ[key(bx / CELL, bz / CELL, by / CELL)] != 0 || ductCells.contains(dkey(bx / 4, bz / 4, by / 4));
+	}
+
+	/** 中庭の壁の上から空までを、見えない壁で囲う。 */
+	private void coverSky() {
+		for (Room m : rooms) {
+			if (m.kind != RoomKind.COURTYARD) continue;
+			int x0 = m.cx * CELL, z0 = m.cz * CELL, x1 = x0 + m.w() * CELL - 1, z1 = z0 + m.d() * CELL - 1, y0 = (m.layer + 1) * CELL, y1 = y0 + 7;
+			for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++)
+				if ((y == y1 || x == x0 || x == x1 || z == z0 || z == z1) && grid.get(x, y, z) == Mat.AIR) grid.set(x, y, z, Mat.BARRIER);
+		}
+	}
+
 	private void garden() {
 		for (int cz = 0; cz < N; cz++) for (int cx = 0; cx < N; cx++) {
 			if (occ[key(cx, cz, 1)] != 0) continue;
@@ -1334,7 +1376,14 @@ public final class MansionPlan {
 			way.add(f.front);
 			way.add(f.front.add(f.axis == 0 ? -f.outward : 0, 0, f.axis == 2 ? -f.outward : 0));
 		}
-		return Walk.crawl(grid, d.a.front, d.b.front, way) && Walk.crawl(grid, d.b.front, d.a.front, way);
+		if (!Walk.crawl(grid, d.a.front, d.b.front, way) || !Walk.crawl(grid, d.b.front, d.a.front, way)) return false;
+		if (d.chest == null) return true;
+		// 枝の宝箱の隣まで行って、戻れる
+		for (int k = 0; k < 4; k++) {
+			Spot n = d.chest.add(Grid.DX[k], 0, Grid.DZ[k]);
+			if (d.inside.contains(n) && Walk.crawl(grid, d.a.front, n, way) && Walk.crawl(grid, n, d.a.front, way)) return true;
+		}
+		return false;
 	}
 
 	/** 隣まで歩いて行ける。 */

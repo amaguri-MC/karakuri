@@ -162,7 +162,7 @@ public final class ViewCam {
 		dist = CameraMath.ease(dist, goal, 12, dt);
 
 		double[] eye = {feet.x, feet.y + eyeHeight, feet.z};
-		List<double[]> walls = walls(p, eye, dist + 1.6);
+		List<double[]> walls = walls(p, eye, dist + 1.6, yRot, xRot);
 		// 詰まる時はすぐ、戻る時はゆっくり
 		double[] free = CameraMath.place(eye, yRot, xRot, sideways, up, dist, walls);
 		out = CameraMath.pull(out, free[3], 8, dt);
@@ -179,9 +179,13 @@ public final class ViewCam {
 		return position;
 	}
 
-	private static List<double[]> walls(LocalPlayer p, double[] eye, double reach) {
+	private static List<double[]> walls(LocalPlayer p, double[] eye, double reach, double yaw, double pitch) {
 		List<double[]> out = new ArrayList<>();
-		AABB area = new AABB(eye[0] - reach, eye[1] - reach, eye[2] - reach, eye[0] + reach, eye[1] + reach, eye[2] + reach);
+		// カメラが通る範囲（目の後ろ側）だけを調べる
+		double[] f = CameraMath.forward(yaw, pitch);
+		double[] end = {eye[0] - f[0] * reach, eye[1] - f[1] * reach, eye[2] - f[2] * reach};
+		AABB area = new AABB(Math.min(eye[0], end[0]), Math.min(eye[1], end[1]), Math.min(eye[2], end[2]),
+			Math.max(eye[0], end[0]), Math.max(eye[1], end[1]), Math.max(eye[2], end[2])).inflate(1.6);
 		for (VoxelShape shape : p.level().getBlockCollisions(p, area)) {
 			for (AABB b : shape.toAabbs()) out.add(new double[] {b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ});
 		}

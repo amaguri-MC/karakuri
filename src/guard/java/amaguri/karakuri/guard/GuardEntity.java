@@ -109,17 +109,13 @@ public class GuardEntity extends PathfinderMob {
 		LAST_SUSPICIOUS.clear();
 	}
 
-	void setup(ServerLevel level, Vec3 pos, boolean boss, List<Vec3> route) {
+	void setup(Vec3 pos, boolean boss, List<Vec3> route, int players) {
 		home = pos;
 		patrol.clear();
 		patrol.addAll(route);
 		setPersistenceRequired();
 		if (boss) {
 			entityData.set(DATA_BOSS, true);
-			int players = 0;
-			for (ServerPlayer p : level.players()) {
-				if (!p.isSpectator() && p.position().distanceToSqr(pos) <= 64 * 64) players++;
-			}
 			getAttribute(Attributes.MAX_HEALTH).setBaseValue(GuardLogic.bossHealth(players));
 			getAttribute(Attributes.SCALE).setBaseValue(1.8);
 			getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(0.8);

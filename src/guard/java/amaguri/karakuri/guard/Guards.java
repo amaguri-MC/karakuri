@@ -30,6 +30,11 @@ public final class Guards {
 
 	/** 人形を出す。patrol は巡回地点（空なら出現位置で見張る）。boss は親方。 */
 	public static GuardEntity spawn(ServerLevel level, Vec3 pos, boolean boss, List<Vec3> patrol) {
+		return spawn(level, pos, boss, patrol, 1);
+	}
+
+	/** players は参加人数（親方の体力に使う）。 */
+	public static GuardEntity spawn(ServerLevel level, Vec3 pos, boolean boss, List<Vec3> patrol, int players) {
 		GuardEntity g = TYPE.create(level, EntitySpawnReason.EVENT);
 		if (g == null) throw new IllegalStateException("からくり人形を作れません");
 		float yaw = 0;
@@ -43,7 +48,7 @@ public final class Guards {
 		g.snapTo(pos.x, pos.y, pos.z, yaw, 0);
 		g.setYHeadRot(yaw);
 		g.setYBodyRot(yaw);
-		g.setup(level, pos, boss, patrol);
+		g.setup(pos, boss, patrol, players);
 		level.addFreshEntity(g);
 		return g;
 	}

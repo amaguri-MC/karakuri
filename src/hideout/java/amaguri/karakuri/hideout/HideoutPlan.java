@@ -9,7 +9,7 @@ import java.util.List;
  */
 public final class HideoutPlan {
 	/** 形を変えたら上げる（建て直しの合図）。 */
-	public static final int VERSION = 2;
+	public static final int VERSION = 3;
 	// 建て直しはこの範囲を全部上書きする。版1の範囲より狭くしないこと
 	public static final int MIN_X = -11, MAX_X = 11, MIN_Y = -3, MAX_Y = 27, MIN_Z = -4, MAX_Z = 47;
 
@@ -93,7 +93,7 @@ public final class HideoutPlan {
 		out.add(new Sign(6.2, 3.4, 15.5, Facility.ARMORY.label));
 		out.add(new Sign(-5.2, 2.8, 26.0, Facility.GEAR.label));
 		out.add(new Sign(6.6, 3.3, 25.5, Facility.EXIT.label));
-		out.add(new Sign(0.5, 3.2, 34.5, "甲板の試し場（練習人形）"));
+		out.add(new Sign(0.5, 6.4, 34.5, "甲板の試し場（練習人形）"));
 		return out;
 	}
 

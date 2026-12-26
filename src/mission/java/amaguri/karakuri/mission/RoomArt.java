@@ -1023,7 +1023,7 @@ final class RoomArt {
 		b.f(1, 0, 1, X - 1, 0, 2, STONEBRICK);
 		for (int i = 0; i < 12; i++) {
 			int x = 4 + r.nextInt(X - 7), z = 4 + r.nextInt(Z - 7);
-			if (b.get(x, 0, z) == WATER && b.get(x, 1, z) == AIR) b.s(x, r.nextBoolean() ? 1 : 0, z, r.nextBoolean() ? LILY : WATER);
+			if (b.get(x, 0, z) == WATER && b.get(x, 1, z) == AIR) b.s(x, 1, z, LILY);
 		}
 		for (int[] l : new int[][] {{15, 5}, {16, 18}, {5, 11}, {26, 12}}) b.s(l[0], 6, l[1], HANG_LANTERN);
 		pilasters(MOSSBRICK, STONEBRICK, null);

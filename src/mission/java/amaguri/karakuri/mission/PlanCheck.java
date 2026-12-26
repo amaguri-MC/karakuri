@@ -46,7 +46,7 @@ final class PlanCheck {
 		};
 		if (new HashSet<>(p.targets).size() != need) return "目標の数";
 		if (p.mission == MissionType.HEIST && p.targets.stream().map(m -> m.kind).distinct().count() != 3) return "宝物庫が同じ";
-		if (p.tour < MansionPlan.MIN_TOUR || p.tour > MansionPlan.MAX_TOUR) return "道のり " + p.tour;
+		if (p.tour < MansionPlan.MIN_TOUR || p.tour > p.maxTour()) return "道のり " + p.tour;
 		if (p.ducts.size() < 3 || p.ducts.size() > 6) return "ダクトの数";
 		for (MansionPlan.Duct d : p.ducts) {
 			if (!p.passes(d)) return "ダクトが通じない";
@@ -65,7 +65,92 @@ final class PlanCheck {
 		if (p.gates.isEmpty()) return "錠前格子がない";
 		for (MansionPlan.Console c : p.consoles) if (!beside(g, open, c.pos())) return "台へ行けない " + c.kind();
 		if (!beside(g, closed, p.table)) return "作業台へ行けない";
+		return escape(p, closed);
+	}
+
+	/** 立ったまま二段ジャンプで上がれる段差（助走も道具もいらない分だけを当てにする）。 */
+	private static final int HOP = 2;
+
+	private static boolean gap(Grid g, int x, int y, int z) {
+		if (!Grid.inside(x, y, z)) return true;
+		Mat m = g.get(x, y, z);
+		return m.passable() || m == Mat.GATE || m == Mat.VENT;
+	}
+
+	private static boolean room(Grid g, int x, int y, int z) {
+		return gap(g, x, y, z) && gap(g, x, y + 1, z);
+	}
+
+	private static boolean ground(Grid g, int x, int y, int z) {
+		// 柵・台・箱の上（高くて1.5）にも乗れる。二段ジャンプで越えられる
+		Mat below = g.get(x, y - 1, z);
+		return room(g, x, y, z) && (below.standable() || below.form == Mat.Form.THIN || g.get(x, y, z) == Mat.LADDER);
+	}
+
+	/** 跳ぶ高さに限りがないとしても屋敷の外へ出られず、降りられる所のどこからでも玄関へ戻れるか。 */
+	private static String escape(MansionPlan p, int[] walk) {
+		Grid g = p.grid;
+		int area = Grid.SIZE * Grid.SIZE, n = walk.length;
+		boolean[] air = new boolean[n], home = new boolean[n];
+		int[] q = new int[n];
+		int head = 0, tail = 0;
+		Spot s = p.spawn();
+		q[tail++] = Grid.index(s.x(), s.y(), s.z());
+		air[q[0]] = true;
+		while (head < tail) {
+			int i = q[head++], x = i % Grid.SIZE, z = i / Grid.SIZE % Grid.SIZE, y = i / area + Grid.MIN_Y;
+			if (!p.indoors(x + 0.5, y, z + 0.5)) return "屋敷の外へ出られる " + x + "," + y + "," + z;
+			for (int d = 0; d < 6; d++) {
+				int nx = x + (d < 4 ? Grid.DX[d] : 0), nz = z + (d < 4 ? Grid.DZ[d] : 0), ny = y + (d == 4 ? 1 : d == 5 ? -1 : 0);
+				if (!Grid.inside(nx, ny, nz)) return "屋敷の端へ出られる";
+				int k = Grid.index(nx, ny, nz);
+				if (air[k] || !room(g, nx, ny, nz)) continue;
+				air[k] = true;
+				q[tail++] = k;
+			}
+		}
+		// 歩いて玄関に着ける所から逆にたどり、そこへ移れる場所を広げる
+		head = tail = 0;
+		for (int i = 0; i < n; i++) if (walk[i] >= 0) {
+			home[i] = true;
+			q[tail++] = i;
+		}
+		while (head < tail) {
+			int i = q[head++], x = i % Grid.SIZE, z = i / Grid.SIZE % Grid.SIZE, y = i / area + Grid.MIN_Y;
+			for (int d = 0; d < 5; d++) {
+				int nx = x + (d < 4 ? Grid.DX[d] : 0), nz = z + (d < 4 ? Grid.DZ[d] : 0);
+				// 低い所から：真上が空いていれば2段、はしごなら続く限り
+				for (int k = 1; nx >= 0 && nz >= 0 && nx < Grid.SIZE && nz < Grid.SIZE; k++) {
+					int ny = y - k;
+					if (ny < 0 || !room(g, nx, ny + 1, nz) || !room(g, nx, ny, nz)) break;
+					boolean ladder = g.get(nx, ny, nz) == Mat.LADDER;
+					if (k > HOP && !ladder) break;
+					if (d == 4 && !ladder && g.get(x, y, z) != Mat.LADDER) break;
+					tail = mark(g, home, q, tail, nx, ny, nz);
+				}
+				if (d == 4) continue;
+				// 同じ高さか高い所から：こちらの列へ踏み出して落ちる
+				for (int ny = y; ny <= Grid.MAX_Y && room(g, x, ny, z); ny++) if (Grid.inside(nx, ny, nz)) tail = mark(g, home, q, tail, nx, ny, nz);
+			}
+		}
+		for (int i = 0; i < n; i++) {
+			if (!air[i] || home[i]) continue;
+			int x = i % Grid.SIZE, z = i / Grid.SIZE % Grid.SIZE, y = i / area + Grid.MIN_Y;
+			if (!ground(g, x, y, z)) continue;
+			// 鍵のかかった親方の間の中は、扉が開くまで入れない
+			MansionPlan.Room m = p.roomAt(x, y, z);
+			if (p.mission == MissionType.BOSS && m == p.boss) continue;
+			return "戻れない場所 " + (m == null ? "通路・ダクト" : m.kind.name()) + " " + x + "," + y + "," + z + " 床" + g.get(x, y - 1, z);
+		}
 		return null;
+	}
+
+	private static int mark(Grid g, boolean[] home, int[] q, int tail, int x, int y, int z) {
+		int i = Grid.index(x, y, z);
+		if (home[i] || !ground(g, x, y, z)) return tail;
+		home[i] = true;
+		q[tail] = i;
+		return tail + 1;
 	}
 
 	private static boolean beside(Grid g, int[] reach, Spot s) {

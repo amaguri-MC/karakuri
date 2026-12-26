@@ -176,8 +176,8 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks(30);
 			}
 			// からくり錠
-			for (int lv = 1; lv <= 3; lv++) {
-				int level = lv;
+			for (int lv = 1; lv <= 9; lv++) {
+				int level = (lv - 1) % 3 + 1;
 				s.runOnServer(m -> amaguri.karakuri.hack.HackInit.start(player(m), level, "見本の錠", (p, ok) -> {}));
 				c.waitTicks(25);
 				c.takeScreenshot("hack_" + lv);

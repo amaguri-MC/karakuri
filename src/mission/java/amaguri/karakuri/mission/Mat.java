@@ -37,6 +37,8 @@ public enum Mat {
 	/** 光る前の合図。 */
 	GLOW_SOON(Form.FULL, 0, 0xE0A23A),
 	GLOW_OFF(Form.FULL, 0, 0x4C5A5A),
+	/** 見えない壁（中庭の空をふさぐ）。 */
+	BARRIER(Form.GLASS, 0, 0),
 	VENT(Form.THIN, 0, 0x8E8E94), GATE(Form.THIN, 0, 0xE2B84A), CONSOLE(Form.THIN, 7, 0xE8B64C), CHEST(Form.THIN, 0, 0xA5722A), FOOTHOLD(Form.FULL, 0, 0xE0A070), EXIT(Form.FULL, 0, 0xFFD94A);
 
 	enum Form { OPEN, FULL, GLASS, STAIR, SLAB, TOP, THIN, WATER, LADDER }

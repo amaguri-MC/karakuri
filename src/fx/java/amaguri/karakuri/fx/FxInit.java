@@ -151,7 +151,6 @@ public final class FxInit {
 			g.text(font, text, left, -5, 0xFF2A1C12, false);
 			g.text(font, text, left, -3, 0xFF2A1C12, false);
 			g.text(font, text, left, -4, n.color(), false);
-			if (n.head()) g.text(font, "頭", -font.width("頭") / 2, -14, n.color(), true);
 			g.pose().popMatrix();
 		}
 	}

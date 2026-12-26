@@ -32,7 +32,7 @@ final class MansionBuilder {
 	private final int originX;
 	private final List<Part> parts = new ArrayList<>();
 	private final int total;
-	private int part, next, placed;
+	private int part, next, placed, asked;
 
 	/** ワールドには触らないので、別スレッドで作れる。 */
 	MansionBuilder(Grid grid, int slot) {
@@ -55,9 +55,14 @@ final class MansionBuilder {
 	/** 置き終わったら true。使うチャンクだけを、置く直前に読み込んで固定する。 */
 	boolean step(ServerLevel level) {
 		long start = System.nanoTime();
+		// 先の分まで読み込みを頼んでおき、用意できたチャンクから置く（読み込み待ちでサーバーを止めない）
+		for (int k = 0; k < 2 && asked < parts.size(); k++, asked++) {
+			Part a = parts.get(asked);
+			level.setChunkForced((originX >> 4) + a.cx, a.cz, true);
+		}
 		while (part < parts.size()) {
 			Part p = parts.get(part);
-			if (next == 0) level.setChunkForced((originX >> 4) + p.cx, p.cz, true);
+			if (part >= asked || level.getChunkSource().getChunkNow((originX >> 4) + p.cx, p.cz) == null) return false;
 			while (next < p.cells.length) {
 				int i = p.cells[next++];
 				int x = i % Grid.SIZE, z = i / Grid.SIZE % Grid.SIZE, y = i / (Grid.SIZE * Grid.SIZE) + Grid.MIN_Y;
@@ -143,7 +148,7 @@ final class MansionBuilder {
 
 	private static boolean joins(Grid g, int x, int y, int z) {
 		Mat m = g.get(x, y, z);
-		return m == Mat.FENCE || m == Mat.BARS || m == Mat.PANE || m.form == Mat.Form.FULL || m.form == Mat.Form.GLASS && m != Mat.LEAF && m != Mat.BLOSSOM;
+		return m == Mat.FENCE || m == Mat.BARS || m == Mat.PANE || m.form == Mat.Form.FULL || m.form == Mat.Form.GLASS && m != Mat.BARRIER && m != Mat.LEAF && m != Mat.BLOSSOM;
 	}
 
 	static BlockState plain(Mat m) {
@@ -247,6 +252,7 @@ final class MansionBuilder {
 			case PICTURE_GREEN -> Blocks.GLAZED_TERRACOTTA.green().defaultBlockState();
 			case GLOW_SOON -> Blocks.CONCRETE.orange().defaultBlockState();
 			case GLOW_OFF -> Blocks.CONCRETE.gray().defaultBlockState();
+			case BARRIER -> Blocks.BARRIER.defaultBlockState();
 			case VENT -> MansionBlocks.VENT.defaultBlockState();
 			case GATE -> MansionBlocks.GATE.defaultBlockState();
 			case CONSOLE -> MansionBlocks.CONSOLE.defaultBlockState();
