@@ -38,6 +38,10 @@ final class MoveServer {
 		long glideUntil;
 		long safeUntil;
 		boolean gliding;
+		/** 着地までに使った回数・滑空時間（クライアントの申告を信用しない）。 */
+		int doubles;
+		int kicks;
+		int glided;
 		float energy = 100f;
 		long nextAbility;
 	}
@@ -89,7 +93,12 @@ final class MoveServer {
 		if (!player.isAlive() || player.isSpectator() || player.isPassenger() || player.getAbilities().flying) return;
 		State s = state(player);
 		if (now < s.nextMove[move]) return;
+		if (move == 2 && s.doubles >= 1 || move == 3 && s.kicks >= MoveMath.MAX_WALL_KICKS) return;
+		int glideMax = MoveMath.glideTicks(Loadout.stat(player, Stat.GLIDE_TIME)) + 10;
+		if (move == 4 && s.glided >= glideMax) return;
 		s.nextMove[move] = now + COOLDOWN[move];
+		if (move == 2) s.doubles++;
+		if (move == 3) s.kicks++;
 		if (move == 5) {
 			if (s.gliding) {
 				s.gliding = false;
@@ -113,7 +122,7 @@ final class MoveServer {
 			case 3 -> effect(player, 8, SoundEvents.WOOL_STEP, 0.8f, 1.4f);
 			default -> {
 				s.gliding = true;
-				s.glideUntil = now + MoveMath.glideTicks(Loadout.stat(player, Stat.GLIDE_TIME)) + 10;
+				s.glideUntil = now + glideMax - s.glided;
 				effect(player, 4, SoundEvents.PHANTOM_FLAP, 0.3f, 1.2f);
 			}
 		}
@@ -129,7 +138,13 @@ final class MoveServer {
 		now++;
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			State s = state(player);
+			if (player.onGround()) {
+				s.doubles = 0;
+				s.kicks = 0;
+				s.glided = 0;
+			}
 			if (s.gliding) {
+				s.glided++;
 				if (now > s.glideUntil) {
 					s.gliding = false;
 					s.safeUntil = now + 30;

@@ -15,6 +15,9 @@ public final class KEvents {
 		/** 人形が怪盗を完全に見つけた。 */
 		void onSpotted(ServerLevel level, ServerPlayer player);
 
+		/** 発見済みの怪盗をまだ見ている（2秒に1回まで）。 */
+		default void onStillSeen(ServerLevel level, ServerPlayer player) {}
+
 		/** 音や影で怪しんだ。 */
 		void onSuspicious(ServerLevel level, Vec3 pos);
 	}

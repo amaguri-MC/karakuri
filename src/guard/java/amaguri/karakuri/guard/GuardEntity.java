@@ -266,6 +266,7 @@ public class GuardEntity extends PathfinderMob {
 			if (visible) {
 				g = Math.min(1, g + 1 / GuardLogic.detectTicks(dist, Loadout.stat(p, Stat.DETECT_TIME)));
 				if (g >= 1 && known.add(id)) spot(level, p);
+				else if (known.contains(id) && (age + getId()) % 40 == 0) KEvents.guards.onStillSeen(level, p);
 				if (known.contains(id) && dist < bestDist) {
 					best = p;
 					bestDist = dist;
@@ -375,7 +376,7 @@ public class GuardEntity extends PathfinderMob {
 		double s = GuardLogic.speed(speed, slowed);
 		if (position().distanceToSqr(to) <= stopWithin * stopWithin) {
 			getNavigation().stop();
-		} else if (getNavigation().isDone() || age % 10 == 0) {
+		} else if ((age + getId()) % 10 == 0) {
 			getNavigation().moveTo(to.x, to.y, to.z, s);
 		}
 		getNavigation().setSpeedModifier(s);

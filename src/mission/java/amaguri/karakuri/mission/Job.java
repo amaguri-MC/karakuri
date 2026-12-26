@@ -239,11 +239,11 @@ final class Job {
 	}
 
 	/** 切断。戻り先は保存したまま、再参加で戻る。 */
-	void leave(ServerPlayer p) {
-		Member m = members.get(p.getUUID());
+	void leave(UUID id) {
+		Member m = members.get(id);
 		if (m == null) return;
-		dropSpring(p.getUUID(), m);
-		members.remove(p.getUUID());
+		dropSpring(id, m);
+		members.remove(id);
 		if (members.isEmpty()) pendingEnd = false;
 	}
 
@@ -322,6 +322,11 @@ final class Job {
 		}
 		m.lastSpot = age;
 		raiseAlarm();
+	}
+
+	/** 見られ続けている間は警報を延ばす（見つかった回数は増やさない）。 */
+	void stillSeen(ServerPlayer p) {
+		if (playing(p.getUUID()) && members.get(p.getUUID()).active()) raiseAlarm();
 	}
 
 	private void raiseAlarm() {
@@ -421,10 +426,9 @@ final class Job {
 		startAge = age;
 		players = members.size();
 		revives = MissionRules.revives(players);
-		MissionState state = MissionState.get(server);
 		for (UUID id : members.keySet()) {
 			ServerPlayer p = player(id);
-			state.remember(id, MissionInit.returnPoint(server, p));
+			MissionState.remember(p, MissionInit.returnPoint(server, p));
 			toEntrance(p);
 			p.setGameMode(GameType.ADVENTURE);
 			heal(p);
@@ -483,10 +487,7 @@ final class Job {
 			if (p.level() != level) {
 				// 別の次元へ出た人は仕事から外す
 				dropSpring(e.getKey(), m);
-				MissionState state = MissionState.get(server);
-				MissionState.ReturnPoint back = state.returnOf(e.getKey());
-				if (back != null) p.setGameMode(GameType.valueOf(back.mode()));
-				state.forget(e.getKey());
+				MissionInit.restore(server, p);
 				ServerPlayNetworking.send(p, MissionInit.idle());
 				it.remove();
 				continue;
@@ -665,10 +666,6 @@ final class Job {
 				taken[t] = true;
 				goals++;
 				if (prizes[t] != null) prizes[t].discard();
-				for (UUID id : members.keySet()) {
-					ServerPlayer q = player(id);
-					if (q != null) KEvents.drops.giveRandom(q);
-				}
 				telopAll("お宝を盗んだ！（" + goals + "/3）", 1);
 				sound(p.position(), SoundEvents.EXPERIENCE_ORB_PICKUP, 1f);
 				break;
@@ -812,6 +809,8 @@ final class Job {
 				if (success) {
 					KEvents.drops.addOil(p, oil);
 					KEvents.drops.addPower(p, 1);
+					// お宝の歯車は成功した時だけまとめて渡す（途中でやめて稼げないように）
+					if (type == MissionType.HEIST) for (int i = 0; i < 3; i++) KEvents.drops.giveRandom(p);
 					KEvents.drops.offerChoice(p);
 				}
 			}

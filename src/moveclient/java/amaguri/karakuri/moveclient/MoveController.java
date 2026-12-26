@@ -88,7 +88,8 @@ final class MoveController {
 			bigJump = false;
 		}
 
-		if (ground && shiftPressed && p.isSprinting() && slideLeft == 0) {
+		if (ground && shiftPressed && p.isSprinting() && slideLeft == 0
+			&& !p.hasEffect(net.minecraft.world.effect.MobEffects.SLOWNESS)) {
 			slideDir = direction(p);
 			slideLeft = MoveMath.slideTicks(Loadout.stat(p, Stat.SLIDE_DISTANCE));
 			send(0);

@@ -54,6 +54,8 @@ public final class GearInit {
 
 			@Override
 			public void offerChoice(ServerPlayer player) {
+				// 前の3択が残っていたら、先頭の歯車を渡してから新しい3択にする
+				if (CHOICES.containsKey(player.getUUID())) choose(player, 0);
 				List<GearType> three = GearLogic.pickThree(player.getRandom()::nextDouble);
 				CHOICES.put(player.getUUID(), three);
 				ServerPlayNetworking.send(player, new ChoicePayload(three.get(0).ordinal(), three.get(1).ordinal(), three.get(2).ordinal()));
@@ -71,7 +73,10 @@ public final class GearInit {
 				Loadout.set(p, l);
 			}
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> CHOICES.remove(handler.getPlayer().getUUID()));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			UUID id = handler.getPlayer().getUUID();
+			server.execute(() -> CHOICES.remove(id));
+		});
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(buildCommand()));
 	}

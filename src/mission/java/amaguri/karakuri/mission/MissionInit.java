@@ -49,6 +49,7 @@ public final class MissionInit {
 	private MissionInit() {}
 
 	public static void init() {
+		MissionState.init();
 		KEvents.guards = new KEvents.GuardListener() {
 			@Override public void onGuardDown(ServerLevel level, Vec3 pos, boolean boss, ServerPlayer killer) {
 				if (job != null && level == job.level()) job.guardDown(killer);
@@ -56,6 +57,10 @@ public final class MissionInit {
 
 			@Override public void onSpotted(ServerLevel level, ServerPlayer player) {
 				if (job != null && level == job.level()) job.spotted(player);
+			}
+
+			@Override public void onStillSeen(ServerLevel level, ServerPlayer player) {
+				if (job != null && level == job.level()) job.stillSeen(player);
 			}
 
 			@Override public void onSuspicious(ServerLevel level, Vec3 pos) {
@@ -91,7 +96,10 @@ public final class MissionInit {
 		ServerTickEvents.END_SERVER_TICK.register(MissionInit::onTick);
 
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			if (job != null) job.leave(handler.player);
+			java.util.UUID id = handler.player.getUUID();
+			server.execute(() -> {
+				if (job != null) job.leave(id);
+			});
 		});
 		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) ->
 			!(job != null && entity instanceof ServerPlayer p && job.down(p)));
@@ -162,15 +170,16 @@ public final class MissionInit {
 
 	/** 戻し忘れ（切断・再起動など）を戻し、使っていない屋敷の実体を片付ける。 */
 	private static void sweepStrays(MinecraftServer server) {
-		MissionState state = MissionState.get(server);
 		ServerLevel mansion = server.getLevel(MANSION);
 		if (job == null && mansion != null) Job.sweep(server, mansion);
 		for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
 			if (!p.isAlive() || job != null && job.isMember(p.getUUID())) continue;
-			if (state.returnOf(p.getUUID()) != null) {
+			if (MissionState.returnOf(p) != null) {
 				restore(server, p);
 			} else if (job == null && p.level().dimension().equals(MANSION)
-				&& (p.gameMode() == GameType.SURVIVAL || p.gameMode() == GameType.ADVENTURE)) {
+				&& p.gameMode() != GameType.CREATIVE) {
+				// 記録のない人の保険。モードもサーバーの既定に戻す
+				p.setGameMode(server.getDefaultGameType());
 				teleport(p, overworldPoint(server, p.gameMode()), server);
 			}
 		}
@@ -195,11 +204,10 @@ public final class MissionInit {
 
 	/** 保存した場所とゲームモードに戻す。 */
 	static void restore(MinecraftServer server, ServerPlayer p) {
-		MissionState state = MissionState.get(server);
-		MissionState.ReturnPoint back = state.returnOf(p.getUUID());
+		MissionState.ReturnPoint back = MissionState.returnOf(p);
 		if (back == null) return;
 		p.setGameMode(GameType.valueOf(back.mode()));
-		if (teleport(p, back, server)) state.forget(p.getUUID());
+		if (teleport(p, back, server)) MissionState.forget(p);
 	}
 
 	private static boolean teleport(ServerPlayer p, MissionState.ReturnPoint to, MinecraftServer server) {
