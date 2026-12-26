@@ -165,9 +165,16 @@ public final class MissionInit {
 
 	private static void onTick(MinecraftServer server) {
 		ticks++;
+		long t0 = System.nanoTime();
+		boolean building = job != null && job.building();
 		if (job != null && job.tick()) job = null;
+		long t1 = System.nanoTime();
 		if (ticks % 20 == 0) sweepStrays(server);
+		long t2 = System.nanoTime();
 		demolish(server);
+		long t3 = System.nanoTime();
+		if (t3 - t0 > 100_000_000L) Karakuri.LOGGER.info("処理に時間がかかった: 仕事{}ms(建築中={}) 見回り{}ms 片付け{}ms",
+			(t1 - t0) / 1_000_000, building, (t2 - t1) / 1_000_000, (t3 - t2) / 1_000_000);
 	}
 
 	/** 終わった屋敷を少しずつ消す。建てている間は休む。 */

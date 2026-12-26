@@ -129,12 +129,51 @@ public class Shots implements FabricClientGameTest {
 				c.runOnClient(mc -> mc.options.keyUse.setDown(false));
 			}
 
-			// 動きの途中
-			for (amaguri.karakuri.Anim an : new amaguri.karakuri.Anim[] {amaguri.karakuri.Anim.SLIDE, amaguri.karakuri.Anim.BIG_JUMP, amaguri.karakuri.Anim.GLIDE, amaguri.karakuri.Anim.SWING_C, amaguri.karakuri.Anim.SPIN}) {
+			// 近接の動き（その場で再生）
+			for (amaguri.karakuri.Anim an : new amaguri.karakuri.Anim[] {amaguri.karakuri.Anim.SWING_A, amaguri.karakuri.Anim.SWING_B, amaguri.karakuri.Anim.SWING_C, amaguri.karakuri.Anim.SPIN}) {
 				s.runOnServer(m -> amaguri.karakuri.Anim.play(player(m), an, 24, 8));
 				c.waitTicks(9);
 				c.takeScreenshot("anim_" + an.name().toLowerCase());
 				c.waitTicks(24);
+			}
+			// 移動技は実際のキー操作で撮る（船の長い廊下）
+			for (int run = 0; run < 3; run++) {
+				s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 9.5, java.util.Set.of(), 0f, 6f, true));
+				c.waitTicks(20);
+				c.getInput().holdKey(o -> o.keyUp);
+				c.getInput().holdKey(o -> o.keySprint);
+				c.waitTicks(9);
+				c.takeScreenshot("move" + run + "_run");
+				c.getInput().holdKey(o -> o.keyShift);
+				c.waitTicks(6);
+				c.takeScreenshot("move" + run + "_slide");
+				c.getInput().releaseKey(o -> o.keyShift);
+				c.getInput().holdKey(o -> o.keyJump);
+				c.waitTicks(5);
+				c.takeScreenshot("move" + run + "_bigjump");
+				c.getInput().releaseKey(o -> o.keyJump);
+				c.waitTicks(2);
+				c.getInput().holdKey(o -> o.keyJump);
+				c.waitTicks(run == 0 ? 4 : 10);
+				c.takeScreenshot("move" + run + "_double_glide");
+				c.getInput().releaseKey(o -> o.keyJump);
+				c.getInput().releaseKey(o -> o.keyUp);
+				c.getInput().releaseKey(o -> o.keySprint);
+				c.waitTicks(20);
+			}
+			// 練習人形を実際に撃つ・斬る
+			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 38.0, java.util.Set.of(), 0f, 4f, true));
+			for (int slot = 0; slot < 3; slot++) {
+				int sl = slot;
+				c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(sl));
+				c.waitTicks(15);
+				c.getInput().holdKey(o -> o.keyAttack);
+				c.waitTicks(slot == 2 ? 3 : 6);
+				c.takeScreenshot("fight_" + slot + "_a");
+				c.waitTicks(4);
+				c.takeScreenshot("fight_" + slot + "_b");
+				c.getInput().releaseKey(o -> o.keyAttack);
+				c.waitTicks(30);
 			}
 			// からくり錠
 			for (int lv = 1; lv <= 3; lv++) {

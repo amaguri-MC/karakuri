@@ -155,9 +155,9 @@ public final class ViewCam {
 		}
 		dip = Math.max(-0.1, Math.min(0.5, dip));
 
-		double goal = mix(mix(3.6 + 1.0 * wide, 1.8, aim), 1.5 - 0.3 * aim, tight);
+		double goal = mix(mix(3.6 + 1.0 * wide, 2.5, aim), 1.5 - 0.3 * aim, tight);
 		if (p.isPassenger()) goal += 1;
-		double sideways = side * mix(mix(0.78, 0.62, aim), 0.34, tight);
+		double sideways = side * mix(mix(0.85, 1.0, aim), 0.34, tight);
 		double up = mix(mix(0.4 - 0.3 * (look.sliding() ? wide : 0), 0.16, aim), -0.25, tight) + smoothY - feet.y - dip;
 		dist = CameraMath.ease(dist, goal, 12, dt);
 
