@@ -16,6 +16,8 @@ final class WeaponState {
 	private long reloadEnd;
 	private long chargeStart = -1;
 	private long swapReady;
+	/** 間隔が明ける直前の入力を覚えておく期限。 */
+	private long queuedUntil = -1;
 	private int combo;
 	private long comboEnd;
 
@@ -55,11 +57,13 @@ final class WeaponState {
 		release();
 		reloadEnd = 0;
 		combo = 0;
+		queuedUntil = -1;
 		swapReady = now + SWAP_TICKS;
 	}
 
 	/** 撃たずに指を離す（画面を開いた時など）。 */
 	void cancel() {
+		queuedUntil = -1;
 		release();
 	}
 
@@ -95,7 +99,9 @@ final class WeaponState {
 			if (ready(now)) chargeStart = now;
 			return false;
 		}
-		return shoot(now, interval);
+		if (shoot(now, interval)) return true;
+		queuedUntil = now + 3;
+		return false;
 	}
 
 	/** 引き金を離した。ためた弾を撃つならためた tick、撃たないなら0。 */
@@ -115,6 +121,13 @@ final class WeaponState {
 			reloadEnd = 0;
 		}
 		if (held.mag > 0 && ammo[held.ordinal()] == 0) reload(now);
+		if (queuedUntil >= 0) {
+			if (now > queuedUntil) queuedUntil = -1;
+			else if (shoot(now, interval)) {
+				queuedUntil = -1;
+				return true;
+			}
+		}
 		if (!down) return false;
 		if (held == Weapon.ENRAI && chargeStart < 0 && ready(now)) chargeStart = now;
 		return held == Weapon.SAMIDARE && shoot(now, interval);

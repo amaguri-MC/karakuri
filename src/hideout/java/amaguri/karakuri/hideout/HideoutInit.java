@@ -71,6 +71,8 @@ public final class HideoutInit {
 
 	/** 参加し直した人（次の tick で飛行船の定位置へ）。 */
 	private static final List<UUID> REJOINED = new ArrayList<>();
+	/** 死んで復活した人（返却の時に元の場所へ飛ばさない）。 */
+	private static final java.util.Set<UUID> RESPAWNED = new java.util.HashSet<>();
 	private static int ticks;
 
 	private HideoutInit() {}
@@ -90,11 +92,15 @@ public final class HideoutInit {
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			HideoutShip.reset();
 			REJOINED.clear();
+			RESPAWNED.clear();
 			ServerLevel ship = server.getLevel(HIDEOUT);
 			if (ship != null && HideoutState.get(server).version() != HideoutPlan.VERSION) HideoutShip.startBuild(ship);
 		});
 		ServerTickEvents.END_SERVER_TICK.register(HideoutInit::onTick);
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> REJOINED.add(handler.getPlayer().getUUID()));
+		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+			if (!alive && isStashed(newPlayer)) RESPAWNED.add(newPlayer.getUUID());
+		});
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
 			if (level.dimension().equals(HIDEOUT)) HideoutShip.onLoad(entity);
 		});
@@ -151,8 +157,25 @@ public final class HideoutInit {
 			p.sendSystemMessage(Component.literal("飛行船を整備中。少し待ってからもう一度"));
 			return false;
 		}
-		if (!isStashed(p) && !deposit(server, p)) return false;
+		if (!isStashed(p)) {
+			String no = refuse(p);
+			if (no != null) {
+				p.sendSystemMessage(Component.literal(no));
+				return false;
+			}
+			if (!deposit(server, p)) return false;
+		}
+		RESPAWNED.remove(p.getUUID());
 		return toShip(p);
+	}
+
+	/** 入れない理由。入れるなら null。落下や炎の帳消し、肩のオウムの置き去りを防ぐ。 */
+	private static String refuse(ServerPlayer p) {
+		if (!p.getShoulderEntityLeft().isEmpty() || !p.getShoulderEntityRight().isEmpty()) return "肩のオウムを降ろしてから入ろう";
+		if (p.isOnFire()) return "火を消してから入ろう";
+		boolean flying = p.getAbilities().flying || p.isSpectator();
+		if (!flying && !p.onGround() && !p.isInWater() && !p.isPassenger()) return "地面に立ってから入ろう";
+		return null;
 	}
 
 	/** 持ち物を預かって空にする（同じ tick で）。保存できない品があれば何も預からず false。 */
@@ -170,7 +193,7 @@ public final class HideoutInit {
 			at.x, at.y, at.z, p.getYRot(), p.getXRot(), mode.name(), belongings);
 
 		if (!savable(server, stash)) {
-			for (ItemStack s : loose) if (!p.getInventory().add(s) || !s.isEmpty()) p.drop(s, false);
+			for (ItemStack s : loose) giveOrDrop(p, s);
 			p.sendSystemMessage(Component.literal("預かれない持ち物があるので飛行船に入れない"));
 			Karakuri.LOGGER.error("持ち物を保存形式にできない: {}", p.getName().getString());
 			return false;
@@ -266,6 +289,17 @@ public final class HideoutInit {
 		ServerPlayNetworking.send(p, MissionInit.idle());
 	}
 
+	/** 空き枠へ入れ、無ければ足元へ。作成モードで満杯でも消えない。 */
+	public static void giveOrDrop(ServerPlayer p, ItemStack s) {
+		Inventory inv = p.getInventory();
+		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+			if (!inv.getItem(i).isEmpty()) continue;
+			inv.setItem(i, s);
+			return;
+		}
+		p.drop(s, false);
+	}
+
 	private static Vec3 overworldSpawn(MinecraftServer server) {
 		BlockPos s = server.overworld().getRespawnData().pos();
 		return new Vec3(s.getX() + 0.5, s.getY(), s.getZ() + 0.5);
@@ -297,12 +331,15 @@ public final class HideoutInit {
 			// 飛行船・屋敷以外に居て預かり中なら、どんな経緯でも必ず返す
 			if (!aboard && !p.level().dimension().equals(MissionInit.MANSION)) {
 				if (isStashed(p)) {
-					giveBack(p, false);
+					// 死んで復活した人は復活地点のまま、それ以外（観戦で飛んだ等）は元の場所へ
+					giveBack(p, !RESPAWNED.remove(p.getUUID()));
 					p.sendSystemMessage(Component.literal("預かっていた持ち物を返した"));
 				}
 				continue;
 			}
 			if (!aboard || !HideoutShip.ready()) continue;
+			// 観戦メニューで船へ飛んできた参加者
+			if (isStashed(p) && p.isSpectator()) toShip(p);
 			if (p.getY() < HideoutShip.BASE_Y - 8) toSpawn(p);
 			if (ticks % 20 == 0 && p.gameMode() == GameType.ADVENTURE) p.getFoodData().setFoodLevel(20);
 		}

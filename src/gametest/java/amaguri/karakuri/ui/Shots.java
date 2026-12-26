@@ -132,6 +132,12 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks(30);
 				c.setScreen(() -> null);
 			}
+			c.waitTicks(40);
+			s.runOnServer(m -> {
+				int n = player(m).level().getEntitiesOfClass(GuardEntity.class, player(m).getBoundingBox().inflate(100)).size();
+				amaguri.karakuri.Karakuri.LOGGER.info("SHOTS dummies={}", n);
+				if (n != 3) throw new IllegalStateException("練習人形が " + n + "体");
+			});
 			// 帰ったら持ち物が元どおりで、武器は残らない
 			s.runCommand("execute as @p run karakuri home");
 			c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("overworld"), 400);

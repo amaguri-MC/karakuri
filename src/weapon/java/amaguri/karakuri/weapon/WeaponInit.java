@@ -87,6 +87,7 @@ public final class WeaponInit {
 			UUID id = handler.getPlayer().getUUID();
 			server.execute(() -> clear(id));
 		});
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> SESSIONS.clear());
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			SESSIONS.clear();
 			DROPPED.clear();

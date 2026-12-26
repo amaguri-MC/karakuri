@@ -39,8 +39,6 @@ final class HideoutShip {
 	/** 次に置くマスの通し番号。-1 は建築していない。 */
 	private static int next = -1;
 
-	/** この起動で出した実体。保存から戻った古いものは ORPHANS に入れて消す。 */
-	private static final Set<UUID> LIVE = new HashSet<>();
 	private static final List<Entity> ORPHANS = new ArrayList<>();
 	private static final Entity[] DUMMIES = new Entity[HideoutPlan.DUMMIES.size()];
 	private static final int[] WAIT = new int[HideoutPlan.DUMMIES.size()];
@@ -50,7 +48,6 @@ final class HideoutShip {
 
 	static void reset() {
 		next = -1;
-		LIVE.clear();
 		ORPHANS.clear();
 		SIGNS.clear();
 		java.util.Arrays.fill(DUMMIES, null);
@@ -144,9 +141,16 @@ final class HideoutShip {
 		return new Vec3(s.x() + 0.5, BASE_Y + s.y(), s.z() + 0.5);
 	}
 
+	/** 自分で出している最中（読み込みと区別する）。 */
+	private static boolean SPAWNING;
+
 	/** 保存から戻った看板・人形を見つける（消すのは次の tick）。 */
 	static void onLoad(Entity e) {
-		if (e.entityTags().contains(TAG) && !LIVE.contains(e.getUUID())) ORPHANS.add(e);
+		if (!e.entityTags().contains(TAG)) return;
+		// 実体そのもので照合する（同じ UUID でも、保存から戻った古い実体は片付ける）
+		boolean current = SPAWNING || SIGNS.contains(e) && !e.isRemoved();
+		for (Entity d : DUMMIES) current |= d == e && !e.isRemoved();
+		if (!current) ORPHANS.add(e);
 	}
 
 	/** 飛行船に人がいる間、看板と練習人形を揃える。 */
@@ -157,14 +161,18 @@ final class HideoutShip {
 		if (SIGNS.isEmpty() || SIGNS.stream().anyMatch(Entity::isRemoved)) {
 			SIGNS.forEach(Entity::discard);
 			SIGNS.clear();
+			SPAWNING = true;
 			for (HideoutPlan.Sign s : HideoutPlan.signs()) sign(level, s);
+			SPAWNING = false;
 		}
 		for (int i = 0; i < DUMMIES.length; i++) {
 			Entity e = DUMMIES[i];
 			if (e != null) {
 				if (e.isAlive()) continue;
+				// 倒された時だけ待つ。チャンクが外れただけならすぐ出し直す
+				boolean unloaded = e.isRemoved() && e.getRemovalReason() != Entity.RemovalReason.KILLED;
 				DUMMIES[i] = null;
-				WAIT[i] = DUMMY_DELAY;
+				WAIT[i] = unloaded ? 0 : DUMMY_DELAY;
 			}
 			if (WAIT[i] > 0) {
 				WAIT[i]--;
@@ -177,7 +185,6 @@ final class HideoutShip {
 			g.setYBodyRot(180f);
 			g.setNoAi(true);
 			g.addTag(TAG);
-			LIVE.add(g.getUUID());
 			DUMMIES[i] = g;
 		}
 	}
@@ -192,7 +199,6 @@ final class HideoutShip {
 		e.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), tag));
 		e.snapTo(s.x(), BASE_Y + s.y(), s.z(), 0f, 0f);
 		e.addTag(TAG);
-		LIVE.add(e.getUUID());
 		level.addFreshEntity(e);
 		SIGNS.add(e);
 	}

@@ -163,7 +163,7 @@ final class Job {
 					if (p == null || !p.isAlive() || p.level() == level) continue;
 					ItemStack stack = item.getItem().copy();
 					item.discard();
-					if (!p.getInventory().add(stack)) p.drop(stack, false);
+					amaguri.karakuri.hideout.HideoutInit.giveOrDrop(p, stack);
 				}
 			}
 		}
