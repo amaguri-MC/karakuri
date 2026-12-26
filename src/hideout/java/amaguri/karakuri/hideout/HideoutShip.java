@@ -94,39 +94,87 @@ final class HideoutShip {
 	private static BlockState state(int x, int y, int z) {
 		return switch (HideoutPlan.get(x, y, z)) {
 			case AIR -> Blocks.AIR.defaultBlockState();
+			case LIGHT -> Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 13);
 			case FLOOR -> Blocks.SPRUCE_PLANKS.defaultBlockState();
-			case WALL -> Blocks.OAK_PLANKS.defaultBlockState();
-			case RIB -> Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState();
+			case BOARD -> Blocks.DARK_OAK_PLANKS.defaultBlockState();
+			case PLASTER -> Blocks.SMOOTH_SANDSTONE.defaultBlockState();
+			case BRASS -> Blocks.STRIPPED_BAMBOO_BLOCK.defaultBlockState();
+			case BAND -> Blocks.CUT_COPPER.waxed().unaffected().defaultBlockState();
+			case PILLAR -> Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState();
+			case BEAM -> Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState().setValue(BlockStateProperties.AXIS, Direction.Axis.X);
 			case CEILING -> Blocks.DARK_OAK_PLANKS.defaultBlockState();
-			case TRIM -> Blocks.CUT_COPPER.waxed().unaffected().defaultBlockState();
+			case TILE -> Blocks.COPPER_BLOCK.waxed().exposed().defaultBlockState();
+			case HULL -> Blocks.SPRUCE_PLANKS.defaultBlockState();
+			case HULL_DARK -> Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState();
+			case GOLD -> Blocks.GOLD_BLOCK.defaultBlockState();
+			case WOOL_WHITE -> Blocks.WOOL.white().defaultBlockState();
+			case WOOL_BLACK -> Blocks.WOOL.black().defaultBlockState();
+			case WOOL_BROWN -> Blocks.WOOL.brown().defaultBlockState();
+			case WOOL_RED -> Blocks.WOOL.red().defaultBlockState();
+			case WOOL_ORANGE -> Blocks.WOOL.orange().defaultBlockState();
+			case WOOL_YELLOW -> Blocks.WOOL.yellow().defaultBlockState();
+			case WOOL_GREEN -> Blocks.WOOL.green().defaultBlockState();
+			case WOOL_CYAN -> Blocks.WOOL.cyan().defaultBlockState();
+			case WOOL_BLUE -> Blocks.WOOL.blue().defaultBlockState();
+			case WOOL_PURPLE -> Blocks.WOOL.purple().defaultBlockState();
+			case WOOL_PINK -> Blocks.WOOL.pink().defaultBlockState();
+			case ENVELOPE_RED -> Blocks.DYED_TERRACOTTA.red().defaultBlockState();
 			case GLASS -> Blocks.GLASS.defaultBlockState();
-			case CANVAS -> Blocks.WOOL.white().defaultBlockState();
-			case STRIPE -> Blocks.WOOL.brown().defaultBlockState();
-			case FENCE -> Blocks.SPRUCE_FENCE.defaultBlockState()
-				.setValue(BlockStateProperties.NORTH, joins(x, y, z - 1))
-				.setValue(BlockStateProperties.SOUTH, joins(x, y, z + 1))
-				.setValue(BlockStateProperties.WEST, joins(x - 1, y, z))
-				.setValue(BlockStateProperties.EAST, joins(x + 1, y, z));
+			case TINT_GLASS -> Blocks.STAINED_GLASS.lightBlue().defaultBlockState();
+			case FENCE -> connected(Blocks.SPRUCE_FENCE.defaultBlockState(), x, y, z);
+			case DARK_FENCE -> connected(Blocks.DARK_OAK_FENCE.defaultBlockState(), x, y, z);
+			case BARS -> connected(Blocks.IRON_BARS.defaultBlockState(), x, y, z);
+			case CHAIN -> Blocks.IRON_CHAIN.defaultBlockState();
+			case ROD -> Blocks.LIGHTNING_ROD.waxed().unaffected().defaultBlockState();
 			case HANGING_LANTERN -> Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
 			case LANTERN -> Blocks.LANTERN.defaultBlockState();
-			case LIGHT -> Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 13);
+			case CANDLE -> Blocks.DYED_CANDLE.white().defaultBlockState()
+				.setValue(BlockStateProperties.CANDLES, 3).setValue(BlockStateProperties.LIT, true);
+			case HAT_RED -> Blocks.CARPET.red().defaultBlockState();
+			case HAT_BLACK -> Blocks.CARPET.black().defaultBlockState();
+			case CHAIR_NORTH -> chair(Direction.NORTH);
+			case CHAIR_WEST -> chair(Direction.WEST);
+			case CHAIR_EAST -> chair(Direction.EAST);
 			case MAP_TABLE -> Blocks.CARTOGRAPHY_TABLE.defaultBlockState();
+			case GLOBE -> Blocks.GLAZED_TERRACOTTA.lightBlue().defaultBlockState();
 			case LOOM -> Blocks.LOOM.defaultBlockState();
-			case DYE_BOLT -> Blocks.WOOL.red().defaultBlockState();
 			case ARROW_BENCH -> Blocks.FLETCHING_TABLE.defaultBlockState();
 			case GRATE -> Blocks.COPPER_GRATE.waxed().unaffected().defaultBlockState();
+			case TARGET -> Blocks.TARGET.defaultBlockState();
+			case BARREL -> Blocks.BARREL.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.UP);
 			case SMITHING -> Blocks.SMITHING_TABLE.defaultBlockState();
+			case ANVIL -> Blocks.ANVIL.defaultBlockState();
+			case CRAFT -> Blocks.CRAFTING_TABLE.defaultBlockState();
+			case CUTTER -> Blocks.STONECUTTER.defaultBlockState();
+			case FURNACE -> Blocks.BLAST_FURNACE.defaultBlockState()
+				.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST).setValue(BlockStateProperties.LIT, true);
+			case BRICK -> Blocks.BRICKS.defaultBlockState();
+			case SHELF -> Blocks.BOOKSHELF.defaultBlockState();
+			case CRATE -> Blocks.HAY_BLOCK.defaultBlockState();
+			case GEAR -> Blocks.COPPER_BLOCK.waxed().unaffected().defaultBlockState();
+			case GEAR_OLD -> Blocks.CUT_COPPER.waxed().exposed().defaultBlockState();
+			case GEAR_GREEN -> Blocks.CUT_COPPER.waxed().weathered().defaultBlockState();
+			case GEAR_HUB -> Blocks.CHISELED_COPPER.waxed().unaffected().defaultBlockState();
 			case DOOR_LOW -> door(DoubleBlockHalf.LOWER);
 			case DOOR_HIGH -> door(DoubleBlockHalf.UPPER);
-			case CRATE -> Blocks.HAY_BLOCK.defaultBlockState();
-			case SHELF -> Blocks.BOOKSHELF.defaultBlockState();
-			case BLADE -> Blocks.SPRUCE_PLANKS.defaultBlockState();
+			case BLADE -> Blocks.DARK_OAK_PLANKS.defaultBlockState();
 		};
 	}
 
+	/** 柵・鉄格子のつながりは自分で決める（形の更新を止めて置くため）。 */
+	private static BlockState connected(BlockState base, int x, int y, int z) {
+		return base.setValue(BlockStateProperties.NORTH, joins(x, y, z - 1))
+			.setValue(BlockStateProperties.SOUTH, joins(x, y, z + 1))
+			.setValue(BlockStateProperties.WEST, joins(x - 1, y, z))
+			.setValue(BlockStateProperties.EAST, joins(x + 1, y, z));
+	}
+
+	private static BlockState chair(Direction back) {
+		return Blocks.DARK_OAK_STAIRS.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, back);
+	}
+
 	private static boolean joins(int x, int y, int z) {
-		HideoutPlan.Mat m = HideoutPlan.get(x, y, z);
-		return m != HideoutPlan.Mat.AIR && m != HideoutPlan.Mat.LIGHT && m != HideoutPlan.Mat.LANTERN;
+		return HideoutPlan.get(x, y, z).joinable();
 	}
 
 	private static BlockState door(DoubleBlockHalf half) {

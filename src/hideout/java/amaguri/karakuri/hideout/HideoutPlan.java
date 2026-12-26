@@ -9,16 +9,36 @@ import java.util.List;
  */
 public final class HideoutPlan {
 	/** 形を変えたら上げる（建て直しの合図）。 */
-	public static final int VERSION = 1;
-	public static final int MIN_X = -10, MAX_X = 10, MIN_Y = -3, MAX_Y = 25, MIN_Z = -3, MAX_Z = 45;
+	public static final int VERSION = 2;
+	// 建て直しはこの範囲を全部上書きする。版1の範囲より狭くしないこと
+	public static final int MIN_X = -11, MAX_X = 11, MIN_Y = -3, MAX_Y = 27, MIN_Z = -4, MAX_Z = 47;
 
 	public enum Mat {
-		AIR, FLOOR, WALL, RIB, CEILING, TRIM, GLASS, CANVAS, STRIPE, FENCE, HANGING_LANTERN, LANTERN, LIGHT,
-		MAP_TABLE, LOOM, DYE_BOLT, ARROW_BENCH, GRATE, SMITHING, DOOR_LOW, DOOR_HIGH, CRATE, SHELF, BLADE;
+		AIR, LIGHT,
+		// 壁と床と天井
+		FLOOR, BOARD, PLASTER, BRASS, BAND, PILLAR, BEAM, CEILING, TILE, HULL, HULL_DARK, GOLD,
+		// 布（敷物・反物・旗・気嚢）
+		WOOL_WHITE, WOOL_BLACK, WOOL_BROWN, WOOL_RED, WOOL_ORANGE, WOOL_YELLOW, WOOL_GREEN, WOOL_CYAN, WOOL_BLUE, WOOL_PURPLE, WOOL_PINK,
+		ENVELOPE_RED,
+		// 窓と細い物
+		GLASS, TINT_GLASS, FENCE, DARK_FENCE, BARS, CHAIN, ROD, HANGING_LANTERN, LANTERN, CANDLE, HAT_RED, HAT_BLACK,
+		CHAIR_NORTH, CHAIR_WEST, CHAIR_EAST,
+		// 家具
+		MAP_TABLE, GLOBE, LOOM, ARROW_BENCH, GRATE, TARGET, BARREL, SMITHING, ANVIL, CRAFT, CUTTER, FURNACE, BRICK, SHELF, CRATE,
+		GEAR, GEAR_OLD, GEAR_GREEN, GEAR_HUB, DOOR_LOW, DOOR_HIGH, BLADE;
 
 		/** 人が通り抜けられる。 */
 		public boolean passable() {
 			return this == AIR || this == LIGHT;
+		}
+
+		/** 柵や鉄格子がつながる相手。 */
+		public boolean joinable() {
+			return switch (this) {
+				case AIR, LIGHT, HANGING_LANTERN, LANTERN, CANDLE, CHAIN, ROD, HAT_RED, HAT_BLACK,
+					CHAIR_NORTH, CHAIR_WEST, CHAIR_EAST -> false;
+				default -> true;
+			};
 		}
 	}
 
@@ -95,128 +115,423 @@ public final class HideoutPlan {
 		Mat[] b = new Mat[SX * SY * SZ];
 		java.util.Arrays.fill(b, Mat.AIR);
 		hull(b);
-		rooms(b);
+		windows(b);
+		floors(b);
+		ceiling(b);
+		commandRoom(b);
+		dressingRoom(b);
+		armory(b);
+		corridor(b);
+		workshop(b);
 		deck(b);
-		propellers(b);
+		bowAndStern(b);
 		balloon(b);
+		lights(b);
 		return b;
 	}
 
+	/** 内壁の1本の柱状の模様（下から腰板・真鍮の帯・漆喰・梁）。 */
+	private static Mat wall(int y) {
+		return y <= 2 ? Mat.BOARD : y == 3 ? Mat.BRASS : y <= 6 ? Mat.PLASTER : Mat.BOARD;
+	}
+
 	private static void hull(Mat[] b) {
-		// 船底（下へいくほど細い）
-		fill(b, -5, -1, 1, 5, -1, 40, Mat.WALL);
-		fill(b, -3, -2, 4, 3, -2, 36, Mat.WALL);
-		fill(b, -1, -3, 8, 1, -3, 32, Mat.RIB);
-		fill(b, -7, 0, 0, 7, 0, 32, Mat.FLOOR);
+		// 船底（下へいくほど細く、前後の端はすぼむ）
+		int[][] keel = {{-1, 7, 0, 44}, {-2, 5, 2, 41}, {-3, 2, 6, 37}};
+		for (int[] k : keel)
+			for (int z = k[2]; z <= k[3]; z++) {
+				int w = Math.min(k[1], 2 + Math.min(z - k[2], k[3] - z));
+				for (int x = -w; x <= w; x++)
+					put(b, x, k[0], z, k[0] == -3 ? Mat.HULL_DARK : Math.abs(x) == w ? (k[0] == -1 ? Mat.BAND : Mat.HULL_DARK) : Mat.HULL);
+			}
 		for (int y = 1; y <= 7; y++) {
 			for (int z = 0; z <= 32; z++) {
-				Mat m = z % 4 == 0 ? Mat.RIB : Mat.WALL;
+				Mat m = z % 4 == 0 ? Mat.PILLAR : wall(y);
 				put(b, -7, y, z, m);
 				put(b, 7, y, z, m);
 			}
 			for (int x = -6; x <= 6; x++) {
-				put(b, x, y, 0, Mat.WALL);
-				put(b, x, y, 32, Mat.WALL);
+				Mat m = Math.abs(x) == 2 || Math.abs(x) == 6 ? Mat.PILLAR : wall(y);
+				put(b, x, y, 0, m);
+				put(b, x, y, 32, m);
+				put(b, x, y, -1, y == 3 || y == 7 ? Mat.BAND : Mat.HULL);
 			}
+			put(b, -7, y, -1, Mat.HULL_DARK);
+			put(b, 7, y, -1, Mat.HULL_DARK);
 		}
-		fill(b, -7, 8, 0, 7, 8, 32, Mat.CEILING);
-		for (int z = 0; z <= 32; z++) {
-			put(b, -7, 8, z, Mat.TRIM);
-			put(b, 7, 8, z, Mat.TRIM);
-		}
-		// 丸窓（真鍮の枠に十字のガラス）
-		for (int c : new int[] {6, 14, 22, 30}) {
-			for (int side : new int[] {-7, 7}) {
-				for (int dz = -1; dz <= 1; dz++)
-					for (int dy = -1; dy <= 1; dy++)
-						put(b, side, 4 + dy, c + dz, dz != 0 && dy != 0 ? Mat.TRIM : Mat.GLASS);
+		// 外板
+		for (int z = 0; z <= 32; z++)
+			for (int side : new int[] {-8, 8}) {
+				// 前後へ反り上がる帯
+				int sheer = 1 + (int) Math.round(4 * Math.pow((z - 16) / 16.0, 2));
+				for (int y = 1; y <= 7; y++) put(b, side, y, z, y == sheer ? Mat.BRASS : y < sheer ? Mat.HULL_DARK : Mat.HULL);
+				put(b, side, 0, z, Mat.BAND);
+				put(b, side, 8, z, Mat.BAND);
+				put(b, side, 9, z, Mat.DARK_FENCE);
 			}
+		// 屋根の両端を一段ずつ反らせる
+		for (int side : new int[] {-8, 8})
+			for (int i = 0; i < 4; i++) {
+				fill(b, side, 9, i, side, 12 - i - 1, i, Mat.HULL_DARK);
+				fill(b, side, 9, 32 - i, side, 12 - i - 1, 32 - i, Mat.HULL_DARK);
+				put(b, side, 12 - i, i, Mat.BRASS);
+				put(b, side, 12 - i, 32 - i, Mat.BRASS);
+			}
+		for (int x = -7; x <= 7; x++) {
+			put(b, x, 0, -1, Mat.BAND);
+			put(b, x, 8, -1, Mat.BAND);
 		}
 		// 甲板への出口
 		fill(b, -1, 1, 32, 1, 4, 32, Mat.AIR);
+		fill(b, -2, 5, 32, 2, 5, 32, Mat.BAND);
 	}
 
-	private static void rooms(Mat[] b) {
-		// 作戦室の後ろと、歯車工房の手前の仕切り
-		for (int z : new int[] {10, 20}) {
-			fill(b, -6, 1, z, 6, 7, z, Mat.WALL);
-			fill(b, -1, 1, z, 1, 4, z, Mat.AIR);
-		}
-		// 衣装部屋と武器庫（中央は廊下）
-		for (int x : new int[] {-2, 2}) {
-			fill(b, x, 1, 11, x, 7, 19, Mat.WALL);
-			fill(b, x, 1, 14, x, 4, 16, Mat.AIR);
-		}
-		// 明かり
-		for (int z : new int[] {3, 7, 13, 17, 23, 28})
-			for (int x : new int[] {-4, 0, 4}) put(b, x, 7, z, Mat.HANGING_LANTERN);
-		for (int z = 2; z <= 30; z += 4)
-			for (int x = -5; x <= 5; x += 5)
-				if (get(b, x, 5, z) == Mat.AIR) put(b, x, 5, z, Mat.LIGHT);
+	/** 側面の丸窓。内側は十字のガラス、外板は真鍮の輪。 */
+	private static void windows(Mat[] b) {
+		for (int c : new int[] {6, 14, 22, 30})
+			for (int side : new int[] {-1, 1})
+				for (int dz = -2; dz <= 2; dz++)
+					for (int dy = -2; dy <= 2; dy++) {
+						int far = Math.max(Math.abs(dz), Math.abs(dy)), sum = Math.abs(dz) + Math.abs(dy);
+						if (far <= 1) {
+							put(b, side * 7, 5 + dy, c + dz, sum == 2 ? Mat.BAND : Mat.GLASS);
+							put(b, side * 8, 5 + dy, c + dz, sum == 2 ? Mat.BAND : Mat.AIR);
+						} else if (sum < 4 && c + dz <= 32) {
+							put(b, side * 8, 5 + dy, c + dz, Mat.BAND);
+						}
+					}
+	}
 
-		// 作戦室: 広い地図の机
+	/** 敷物は床に埋め込む（通路の高さを変えない）。 */
+	private static void rug(Mat[] b, int x1, int z1, int x2, int z2, Mat edge, Mat inside) {
+		for (int z = z1; z <= z2; z++)
+			for (int x = x1; x <= x2; x++)
+				put(b, x, 0, z, x == x1 || x == x2 || z == z1 || z == z2 ? edge : inside);
+	}
+
+	private static void floors(Mat[] b) {
+		fill(b, -7, 0, 0, 7, 0, 44, Mat.FLOOR);
+		rug(b, -4, 2, 4, 8, Mat.WOOL_YELLOW, Mat.WOOL_BLUE);
+		rug(b, -5, 12, -3, 18, Mat.WOOL_PURPLE, Mat.WOOL_PINK);
+		rug(b, 3, 12, 5, 18, Mat.WOOL_BLACK, Mat.WOOL_RED);
+		for (int z = 9; z <= 31; z++) put(b, 0, 0, z, z % 4 == 0 ? Mat.WOOL_YELLOW : Mat.WOOL_RED);
+		for (int z = 23; z <= 28; z++)
+			for (int x = -6; x <= -3; x++) put(b, x, 0, z, (x + z) % 2 == 0 ? Mat.TILE : Mat.BOARD);
+		rug(b, 4, 23, 6, 27, Mat.WOOL_YELLOW, Mat.WOOL_GREEN);
+	}
+
+	private static void ceiling(Mat[] b) {
+		fill(b, -7, 8, 0, 7, 8, 32, Mat.CEILING);
+		for (int z = 0; z <= 32; z++) {
+			put(b, -7, 8, z, Mat.BAND);
+			put(b, 7, 8, z, Mat.BAND);
+		}
+		// 屋根の継ぎ目と中央の棟
+		for (int z = 4; z <= 28; z += 8) fill(b, -6, 8, z, 6, 8, z, Mat.BAND);
+		fill(b, 0, 9, 1, 0, 9, 31, Mat.HULL);
+		for (int z : new int[] {4, 8, 12, 16, 24, 28}) fill(b, -6, 7, z, 6, 7, z, Mat.BEAM);
+		// 仕切り
+		for (int z : new int[] {10, 20}) {
+			for (int y = 1; y <= 7; y++)
+				for (int x = -6; x <= 6; x++) put(b, x, y, z, Math.abs(x) == 2 || Math.abs(x) == 6 ? Mat.PILLAR : wall(y));
+			fill(b, -1, 1, z, 1, 4, z, Mat.AIR);
+			fill(b, -1, 5, z, 1, 5, z, Mat.BRASS);
+		}
+		for (int x : new int[] {-2, 2}) {
+			for (int y = 1; y <= 7; y++)
+				for (int z = 11; z <= 19; z++) put(b, x, y, z, wall(y));
+			fill(b, x, 1, 14, x, 4, 16, Mat.AIR);
+			fill(b, x, 1, 13, x, 7, 13, Mat.PILLAR);
+			fill(b, x, 1, 17, x, 7, 17, Mat.PILLAR);
+			fill(b, x, 5, 14, x, 5, 16, Mat.BRASS);
+		}
+		// 吊りランタン
+		for (int z : new int[] {3, 7, 13, 17, 23, 27})
+			for (int x : new int[] {-4, 0, 4}) {
+				put(b, x, 7, z, Mat.CHAIN);
+				put(b, x, 6, z, Mat.HANGING_LANTERN);
+			}
+	}
+
+	private static void commandRoom(Mat[] b) {
+		// 後ろの壁いっぱいの地図（架空の島々）
+		String[] map = {"BBGGBBYBB", "BGGYBBGGB", "BBGBBYGGB", "YBBBGGBBB", "BBYBGBBGG"};
+		for (int row = 0; row < map.length; row++)
+			for (int i = 0; i < 9; i++) {
+				char c = map[row].charAt(i);
+				put(b, i - 4, 6 - row, 0, c == 'G' ? Mat.WOOL_GREEN : c == 'Y' ? Mat.WOOL_YELLOW : Mat.WOOL_CYAN);
+			}
+		for (int y = 1; y <= 7; y++) {
+			put(b, -5, y, 0, Mat.PILLAR);
+			put(b, 5, y, 0, Mat.PILLAR);
+		}
+		fill(b, -4, 1, 0, 4, 1, 0, Mat.BAND);
+		fill(b, -4, 7, 0, 4, 7, 0, Mat.BAND);
 		fill(b, -2, 1, 4, 2, 1, 5, Mat.MAP_TABLE);
-		fill(b, -6, 1, 1, -5, 2, 1, Mat.SHELF);
-		fill(b, 5, 1, 1, 6, 2, 1, Mat.SHELF);
-		// 衣装部屋
+		put(b, -2, 2, 4, Mat.CANDLE);
+		put(b, 2, 2, 4, Mat.CANDLE);
+		put(b, 2, 2, 5, Mat.CANDLE);
+		for (int z = 4; z <= 5; z++) {
+			put(b, -3, 1, z, Mat.CHAIR_WEST);
+			put(b, 3, 1, z, Mat.CHAIR_EAST);
+		}
+		put(b, -1, 1, 3, Mat.CHAIR_NORTH);
+		put(b, 1, 1, 3, Mat.CHAIR_NORTH);
+		for (int x : new int[] {-6, -5, 5, 6}) {
+			fill(b, x, 1, 1, x, 2, 1, Mat.SHELF);
+			if (Math.abs(x) == 6) put(b, x, 3, 1, Mat.CANDLE);
+		}
+		// 地球儀
+		put(b, -5, 1, 3, Mat.DARK_FENCE);
+		put(b, -5, 2, 3, Mat.GLOBE);
+		put(b, -5, 3, 3, Mat.ROD);
+		put(b, 5, 1, 3, Mat.BARREL);
+		put(b, 6, 1, 3, Mat.BARREL);
+		put(b, 5, 2, 3, Mat.CANDLE);
+	}
+
+	private static void dressingRoom(Mat[] b) {
+		// 色とりどりの反物
+		Mat[] cloth = {Mat.WOOL_RED, Mat.WOOL_YELLOW, Mat.WOOL_CYAN, Mat.WOOL_PURPLE, Mat.WOOL_GREEN, Mat.WOOL_ORANGE, Mat.WOOL_PINK};
+		for (int y = 1; y <= 3; y++)
+			for (int x = -6; x <= -3; x++)
+				if (y < 3 || x < -4) put(b, x, y, 11, cloth[Math.floorMod(x + y * 3, cloth.length)]);
 		fill(b, -6, 1, 14, -6, 1, 16, Mat.LOOM);
-		fill(b, -6, 2, 14, -6, 2, 16, Mat.DYE_BOLT);
-		// 武器庫
+		put(b, -6, 2, 14, Mat.WOOL_RED);
+		put(b, -6, 2, 15, Mat.WOOL_YELLOW);
+		put(b, -6, 2, 16, Mat.WOOL_CYAN);
+		// 垂れ布（窓はふさがない）
+		for (int z : new int[] {12, 17, 18})
+			fill(b, -6, 4, z, -6, 6, z, z == 17 ? Mat.WOOL_PINK : Mat.WOOL_PURPLE);
+		// 姿見
+		fill(b, -5, 1, 19, -3, 4, 19, Mat.BAND);
+		fill(b, -4, 1, 19, -4, 3, 19, Mat.TINT_GLASS);
+		// 帽子掛け
+		put(b, -3, 1, 12, Mat.DARK_FENCE);
+		put(b, -3, 2, 12, Mat.HAT_RED);
+		put(b, -5, 1, 18, Mat.DARK_FENCE);
+		put(b, -5, 2, 18, Mat.HAT_BLACK);
+		put(b, -6, 1, 18, Mat.BARREL);
+		put(b, -6, 2, 18, Mat.CANDLE);
+	}
+
+	private static void armory(Mat[] b) {
+		// 格子の棚
+		fill(b, 3, 2, 11, 6, 3, 11, Mat.BARS);
+		fill(b, 3, 4, 11, 6, 4, 11, Mat.BEAM);
+		fill(b, 4, 1, 11, 6, 1, 11, Mat.BARREL);
 		fill(b, 6, 1, 14, 6, 1, 16, Mat.ARROW_BENCH);
 		fill(b, 6, 2, 14, 6, 2, 16, Mat.GRATE);
-		// 歯車工房
+		fill(b, 6, 3, 14, 6, 3, 16, Mat.BARS);
+		put(b, 6, 4, 12, Mat.TARGET);
+		put(b, 6, 4, 18, Mat.TARGET);
+		// 的
+		put(b, 3, 1, 19, Mat.DARK_FENCE);
+		put(b, 3, 2, 19, Mat.TARGET);
+		fill(b, 4, 1, 19, 5, 1, 19, Mat.CRATE);
+		put(b, 5, 2, 19, Mat.TARGET);
+		put(b, 4, 3, 19, Mat.TARGET);
+		put(b, 4, 2, 19, Mat.CRATE);
+		fill(b, 6, 1, 18, 6, 2, 19, Mat.BARREL);
+	}
+
+	private static void corridor(Mat[] b) {
+		// 廊下から部屋をのぞく丸窓
+		for (int x : new int[] {-2, 2})
+			for (int c : new int[] {12, 18})
+				for (int dz = -1; dz <= 1; dz++)
+					for (int dy = -1; dy <= 1; dy++)
+						put(b, x, 4 + dy, c + dz, dz != 0 && dy != 0 ? Mat.BAND : Mat.GLASS);
+	}
+
+	/** 歯車の絵。# が歯と輪、o が軸。上の行から。 */
+	private static void gear(Mat[] b, int left, int top, int z, Mat m, String... rows) {
+		for (int r = 0; r < rows.length; r++)
+			for (int i = 0; i < rows[r].length(); i++) {
+				char c = rows[r].charAt(i);
+				if (c != '.') put(b, left + i, top - r, z, c == 'o' ? Mat.GEAR_HUB : m);
+			}
+	}
+
+	private static void workshop(Mat[] b) {
+		// 歯車が映える暗い板の下地
+		fill(b, -6, 1, 32, -2, 7, 32, Mat.BOARD);
+		fill(b, 2, 1, 32, 6, 7, 32, Mat.BOARD);
+		gear(b, -6, 6, 32, Mat.GEAR, ".#.#.", "#####", ".#o#.", "#####", ".#.#.");
+		gear(b, 3, 6, 32, Mat.GEAR_OLD, ".#.", "#o#", ".#.");
+		gear(b, 4, 3, 32, Mat.GEAR_GREEN, ".#.", "#o#", ".#.");
+		// 炉と煙突（屋根の上まで）
+		fill(b, -6, 2, 22, -6, 11, 22, Mat.BRICK);
+		put(b, -6, 1, 22, Mat.FURNACE);
+		put(b, -6, 12, 22, Mat.BAND);
+		put(b, -6, 1, 24, Mat.ANVIL);
 		fill(b, -6, 1, 25, -6, 1, 26, Mat.SMITHING);
+		put(b, -6, 1, 27, Mat.CRAFT);
+		put(b, -6, 1, 28, Mat.CUTTER);
+		put(b, -6, 2, 27, Mat.CANDLE);
+		// 工具掛けと配管
+		fill(b, -6, 3, 24, -6, 3, 28, Mat.BARS);
+		fill(b, -6, 4, 24, -6, 4, 28, Mat.GEAR_OLD);
 		fill(b, -6, 1, 30, -5, 2, 31, Mat.CRATE);
 		fill(b, 5, 1, 30, 6, 1, 31, Mat.CRATE);
-		// 出口の扉
+		put(b, 6, 2, 31, Mat.LANTERN);
+		fill(b, 6, 1, 21, 6, 1, 22, Mat.BARREL);
+		put(b, 6, 2, 21, Mat.BARREL);
+		// 出口の扉と真鍮の枠
+		fill(b, 7, 1, 24, 7, 3, 26, Mat.BAND);
+		fill(b, 8, 1, 24, 8, 3, 26, Mat.BAND);
+		put(b, 8, 1, 25, Mat.AIR);
+		put(b, 8, 2, 25, Mat.AIR);
 		put(b, 7, 1, 25, Mat.DOOR_LOW);
 		put(b, 7, 2, 25, Mat.DOOR_HIGH);
 	}
 
 	private static void deck(Mat[] b) {
-		fill(b, -7, 0, 33, 7, 0, 44, Mat.FLOOR);
 		for (int z = 33; z <= 44; z++) {
-			put(b, -7, 1, z, Mat.FENCE);
-			put(b, 7, 1, z, Mat.FENCE);
+			for (int side : new int[] {-1, 1}) {
+				put(b, side * 6, 0, z, Mat.BOARD);
+				put(b, side * 7, 1, z, Mat.FENCE);
+				put(b, side * 8, 0, z, Mat.BAND);
+			}
 		}
-		for (int x = -6; x <= 6; x++) put(b, x, 1, 44, Mat.FENCE);
-		for (int z : new int[] {34, 39, 44})
+		for (int x = -6; x <= 6; x++) {
+			put(b, x, 0, 44, Mat.BOARD);
+			put(b, x, 1, 44, Mat.FENCE);
+		}
+		for (int side : new int[] {-8, 8})
+			for (int i = 0; i < 4; i++) {
+				fill(b, side, 1, 41 + i, side, 1 + i, 41 + i, Mat.HULL);
+				put(b, side, 2 + i, 41 + i, Mat.BRASS);
+			}
+		// 床の方位印
+		rug(b, -1, 35, 1, 37, Mat.WOOL_BLUE, Mat.WOOL_YELLOW);
+		put(b, 0, 0, 34, Mat.WOOL_RED);
+		put(b, 0, 0, 38, Mat.WOOL_WHITE);
+		for (int z : new int[] {33, 37, 41, 44})
 			for (int x : new int[] {-7, 7}) put(b, x, 2, z, Mat.LANTERN);
-		for (int z = 35; z <= 43; z += 4)
-			for (int x = -4; x <= 4; x += 4) put(b, x, 5, z, Mat.LIGHT);
+		put(b, -3, 2, 44, Mat.LANTERN);
+		put(b, 3, 2, 44, Mat.LANTERN);
+		// 樽と木箱
+		fill(b, -6, 1, 33, -5, 1, 34, Mat.BARREL);
+		put(b, -6, 2, 33, Mat.BARREL);
+		fill(b, 6, 1, 33, 6, 1, 34, Mat.CRATE);
+		put(b, 5, 1, 33, Mat.BARREL);
+		// 舵輪
+		String[] wheel = {".###.", "#.|.#", "#|o|#", "#.|.#", ".###."};
+		for (int r = 0; r < wheel.length; r++)
+			for (int i = 0; i < 5; i++) {
+				char c = wheel[r].charAt(i);
+				if (c != '.') put(b, i - 2, 5 - r, 43, c == '#' ? Mat.BOARD : c == 'o' ? Mat.GEAR_HUB : Mat.DARK_FENCE);
+			}
+		// 舵輪の握り
+		put(b, -3, 3, 43, Mat.GOLD);
+		put(b, 3, 3, 43, Mat.GOLD);
+		put(b, 0, 6, 43, Mat.GOLD);
+		// 旗
+		for (int x : new int[] {-6, 6}) {
+			fill(b, x, 1, 43, x, 8, 43, Mat.PILLAR);
+			fill(b, x, 6, 40, x, 8, 42, Mat.WOOL_PURPLE);
+			fill(b, x, 7, 40, x, 7, 42, Mat.WOOL_YELLOW);
+			put(b, x, 7, 40, Mat.AIR);
+			put(b, x, 9, 43, Mat.GOLD);
+		}
 	}
 
-	private static void propellers(Mat[] b) {
-		for (int x : new int[] {-4, 4}) {
-			put(b, x, 4, -1, Mat.RIB);
-			put(b, x, 4, -2, Mat.TRIM);
+	private static void bowAndStern(Mat[] b) {
+		// 船首: 反り上がる舳先
+		fill(b, -5, 0, 45, 5, 0, 45, Mat.HULL);
+		fill(b, -3, -1, 45, 3, -1, 45, Mat.HULL_DARK);
+		fill(b, -2, 0, 46, 2, 0, 46, Mat.HULL_DARK);
+		fill(b, 0, -2, 43, 0, -1, 45, Mat.HULL_DARK);
+		fill(b, 0, 0, 46, 0, 2, 46, Mat.HULL_DARK);
+		fill(b, 0, 2, 47, 0, 5, 47, Mat.HULL_DARK);
+		put(b, 0, 6, 47, Mat.GOLD);
+		put(b, 0, 7, 46, Mat.GOLD);
+		// 船尾: 高く巻く艫と舵
+		fill(b, 0, -2, -2, 0, 3, -2, Mat.HULL_DARK);
+		fill(b, 0, 3, -3, 0, 9, -3, Mat.HULL_DARK);
+		fill(b, 0, 9, -4, 0, 11, -4, Mat.HULL_DARK);
+		put(b, 0, 12, -4, Mat.GOLD);
+		put(b, 0, 12, -3, Mat.GOLD);
+		fill(b, 0, -3, -4, 0, 1, -3, Mat.WOOL_RED);
+		// プロペラ
+		for (int x : new int[] {-5, 5}) {
+			put(b, x, 4, -2, Mat.PILLAR);
+			put(b, x, 4, -3, Mat.GEAR_HUB);
 			for (int i = 1; i <= 2; i++) {
-				put(b, x + i, 4, -2, Mat.BLADE);
-				put(b, x - i, 4, -2, Mat.BLADE);
-				put(b, x, 4 + i, -2, Mat.BLADE);
-				put(b, x, 4 - i, -2, Mat.BLADE);
+				put(b, x + i, 4, -3, Mat.BLADE);
+				put(b, x - i, 4, -3, Mat.BLADE);
+				put(b, x, 4 + i, -3, Mat.BLADE);
+				put(b, x, 4 - i, -3, Mat.BLADE);
 			}
 		}
 	}
 
+	/** 気嚢の太さ（0〜1）。両端がとがる紡錘形。 */
+	private static double girth(int z) {
+		double t = (z - 21) / 24.5;
+		return Math.abs(t) >= 1 ? 0 : Math.pow(1 - t * t, 0.7);
+	}
+
 	private static boolean inBalloon(int x, int y, int z) {
-		double dx = x / 9.0, dy = (y - 19) / 6.0, dz = (z - 22) / 22.0;
-		return dx * dx + dy * dy + dz * dz <= 1.0;
+		double r = girth(z);
+		if (r <= 0) return false;
+		double dx = x / (10.0 * r), dy = (y - 19) / (7.0 * r);
+		return dx * dx + dy * dy <= 1.0;
 	}
 
 	private static void balloon(Mat[] b) {
-		for (int y = 13; y <= 25; y++)
-			for (int z = 0; z <= 44; z++)
-				for (int x = -9; x <= 9; x++) {
+		for (int y = 12; y <= 26; y++)
+			for (int z = -3; z <= 45; z++)
+				for (int x = -10; x <= 10; x++) {
 					if (!inBalloon(x, y, z)) continue;
 					if (inBalloon(x - 1, y, z) && inBalloon(x + 1, y, z) && inBalloon(x, y - 1, z)
 						&& inBalloon(x, y + 1, z) && inBalloon(x, y, z - 1) && inBalloon(x, y, z + 1)) continue;
-					put(b, x, y, z, z % 9 < 2 ? Mat.STRIPE : Mat.CANVAS);
+					double angle = Math.atan2((y - 19) / 7.0, Math.abs(x) / 10.0);
+					int panel = (int) Math.floor((angle + Math.PI / 2) / (Math.PI / 7));
+					Mat m = z <= -2 || z >= 44 ? Mat.GOLD
+						: z == 7 || z == 21 || z == 35 ? Mat.WOOL_BROWN
+						: panel == 3 ? Mat.BAND
+						: panel % 2 == 0 ? Mat.WOOL_WHITE : Mat.ENVELOPE_RED;
+					put(b, x, y, z, m);
 				}
-		// 気嚢を吊る綱
-		int[][] ropes = {{-5, 9, 8}, {5, 9, 8}, {-5, 9, 24}, {5, 9, 24}, {-6, 1, 36}, {6, 1, 36}};
-		for (int[] r : ropes)
-			for (int y = r[1]; y < MAX_Y && !inBalloon(r[0], y, r[2]); y++) put(b, r[0], y, r[2], Mat.FENCE);
+		// 尾翼（上・下・左右）
+		for (int z = -3; z <= 8; z++) {
+			int half = (int) Math.round(7 * girth(z)), wide = (int) Math.round(10 * girth(z));
+			int reach = Math.min(8, 10 - Math.max(0, z));
+			for (int d = half + 1; d <= reach; d++) {
+				put(b, 0, 19 + d, z, d == reach ? Mat.BAND : Mat.ENVELOPE_RED);
+				put(b, 0, 19 - d, z, d == reach ? Mat.BAND : Mat.ENVELOPE_RED);
+			}
+			int side = Math.min(11, 12 - Math.max(0, z));
+			for (int d = wide + 1; d <= side; d++) {
+				put(b, d, 19, z, d == side ? Mat.BAND : Mat.ENVELOPE_RED);
+				put(b, -d, 19, z, d == side ? Mat.BAND : Mat.ENVELOPE_RED);
+			}
+		}
+		// 気嚢を吊る綱（内側へ斜めに張る）
+		for (int side : new int[] {-1, 1}) {
+			rope(b, side, 8, 9, 6, 7);
+			rope(b, side, 8, 9, 6, 21);
+			rope(b, side, 7, 2, 4, 38);
+		}
+	}
+
+	private static void rope(Mat[] b, int side, int fromX, int fromY, int toX, int z) {
+		int x = fromX;
+		for (int y = fromY; y < MAX_Y && !inBalloon(side * x, y, z); y++) {
+			put(b, side * x, y, z, Mat.FENCE);
+			if (x > toX && y % 2 == 0) put(b, side * --x, y, z, Mat.FENCE);
+		}
+	}
+
+	private static void lights(Mat[] b) {
+		for (int z = 2; z <= 30; z += 4)
+			for (int x = -5; x <= 5; x += 5)
+				if (get(b, x, 5, z) == Mat.AIR) put(b, x, 5, z, Mat.LIGHT);
+		for (int z = 35; z <= 43; z += 4)
+			for (int x = -4; x <= 4; x += 4)
+				if (get(b, x, 5, z) == Mat.AIR) put(b, x, 5, z, Mat.LIGHT);
 	}
 
 	private static Mat get(Mat[] b, int x, int y, int z) {

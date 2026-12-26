@@ -67,6 +67,22 @@ public class Shots implements FabricClientGameTest {
 			c.takeScreenshot("ui_result");
 			c.setScreen(() -> null);
 
+			// 飛行船の外観（乗船前に、預かりのない観戦者として撮る）
+			Vec3 before = s.computeOnServer(m -> player(m).position());
+			s.runCommand("gamemode spectator @p");
+			String[][] outside = {{"ship_outside", "66 82 22 90 2"}, {"ship_outside_bow", "42 92 70 138 12"}, {"ship_outside_stern", "34 88 -34 30 7"}};
+			for (String[] o : outside) {
+				s.runCommand("execute in karakuri:hideout run tp @p " + o[1]);
+				c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("hideout"), 400);
+				w.getConnection().waitForChunksDownload();
+				c.waitTicks(60);
+				c.takeScreenshot(o[0]);
+			}
+			s.runCommand("execute in minecraft:overworld run tp @p " + before.x + " " + before.y + " " + before.z);
+			c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("overworld"), 400);
+			s.runCommand("gamemode survival @p");
+			w.getConnection().waitForChunksDownload();
+
 			// 飛行船アジト
 			s.runCommand("give @p diamond 7");
 			s.runOnServer(m -> player(m).setAttached(Outfit.TYPE, 0));
@@ -82,10 +98,14 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks(15);
 				c.takeScreenshot("ship_" + i);
 			}
-			s.runCommand("gamemode spectator @p");
-			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 45, player(m).getY() + 14, 60, java.util.Set.of(), 135f, 12f, true));
-			c.waitTicks(60);
-			c.takeScreenshot("ship_outside");
+			// 部屋の中（衣装部屋・武器庫・歯車工房）
+			float[][] rooms = {{-1.6f, 14.6f, 100, 10}, {2.6f, 16.4f, -100, 10}, {1.5f, 21.5f, 24, 4}};
+			for (int i = 0; i < rooms.length; i++) {
+				float[] v = rooms[i];
+				s.runOnServer(m -> player(m).teleportTo(player(m).level(), v[0], player(m).getY(), v[1], java.util.Set.of(), v[2], v[3], true));
+				c.waitTicks(15);
+				c.takeScreenshot("ship_room_" + i);
+			}
 			s.runCommand("execute as @p run karakuri lobby");
 			c.waitTicks(20);
 			c.setScreen(WeaponScreen::new);

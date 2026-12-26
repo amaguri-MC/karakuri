@@ -73,6 +73,8 @@ public final class HideoutInit {
 	private static final List<UUID> REJOINED = new ArrayList<>();
 	/** 死んで復活した人（返却の時に元の場所へ飛ばさない）。 */
 	private static final java.util.Set<UUID> RESPAWNED = new java.util.HashSet<>();
+	/** 別の次元から船へ来た人（来た時に1回だけ観戦状態を直す。船内で観戦モードにするのは自由）。 */
+	private static final java.util.Set<UUID> ARRIVED = new java.util.HashSet<>();
 	private static int ticks;
 
 	private HideoutInit() {}
@@ -93,11 +95,17 @@ public final class HideoutInit {
 			HideoutShip.reset();
 			REJOINED.clear();
 			RESPAWNED.clear();
+			ARRIVED.clear();
 			ServerLevel ship = server.getLevel(HIDEOUT);
 			if (ship != null && HideoutState.get(server).version() != HideoutPlan.VERSION) HideoutShip.startBuild(ship);
 		});
 		ServerTickEvents.END_SERVER_TICK.register(HideoutInit::onTick);
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> REJOINED.add(handler.getPlayer().getUUID()));
+		net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> {
+			if (to.dimension().equals(HIDEOUT)) ARRIVED.add(player.getUUID());
+			// 復活後に屋敷か船へ戻った人の印は用済み
+			if (to.dimension().equals(HIDEOUT) || to.dimension().equals(MissionInit.MANSION)) RESPAWNED.remove(player.getUUID());
+		});
 		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
 			if (!alive && isStashed(newPlayer)) RESPAWNED.add(newPlayer.getUUID());
 		});
@@ -174,7 +182,7 @@ public final class HideoutInit {
 		if (!p.getShoulderEntityLeft().isEmpty() || !p.getShoulderEntityRight().isEmpty()) return "肩のオウムを降ろしてから入ろう";
 		if (p.isOnFire()) return "火を消してから入ろう";
 		boolean flying = p.getAbilities().flying || p.isSpectator();
-		if (!flying && !p.onGround() && !p.isInWater() && !p.isPassenger()) return "地面に立ってから入ろう";
+		if (!flying && !p.onGround() && !p.isInWater() && !p.isPassenger() && !p.onClimbable()) return "地面に立ってから入ろう";
 		return null;
 	}
 
@@ -271,6 +279,7 @@ public final class HideoutInit {
 		// ここから外すまで同じ tick。持ち物欄は預かり物で上書きし、武器は残らない
 		List<ItemStack> leftover = stash.belongings().restoreItems(p, found);
 		p.removeAttached(STASH);
+		RESPAWNED.remove(p.getUUID());
 
 		p.stopRiding();
 		p.setGameMode(GameType.valueOf(stash.mode()));
@@ -339,7 +348,7 @@ public final class HideoutInit {
 			}
 			if (!aboard || !HideoutShip.ready()) continue;
 			// 観戦メニューで船へ飛んできた参加者
-			if (isStashed(p) && p.isSpectator()) toShip(p);
+			if (ARRIVED.remove(p.getUUID()) && isStashed(p) && p.isSpectator()) toShip(p);
 			if (p.getY() < HideoutShip.BASE_Y - 8) toSpawn(p);
 			if (ticks % 20 == 0 && p.gameMode() == GameType.ADVENTURE) p.getFoodData().setFoodLevel(20);
 		}
