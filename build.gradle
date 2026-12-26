@@ -28,6 +28,16 @@ loom {
 	}
 }
 
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'karakuri-shots'
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
 // 役割ごとのフォルダを1つの jar に束ねる（担当の衝突を避けるため）
 sourceSets {
 	main {

@@ -1,0 +1,24 @@
+name: shots
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - run: command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
+      - run: chmod +x gradlew && for i in 1 2 3; do ./gradlew gametestClasses && exit 0; sleep 45; done; exit 1
+      - run: timeout 1200 xvfb-run -a ./gradlew runClientGameTest --stacktrace
+      - if: always()
+        run: |
+          mkdir /tmp/out; find . -path '*screenshots*' -name '*.png' -exec cp {} /tmp/out/ \;
+          find . -name latest.log -path '*lient*' -exec cp {} /tmp/out/ \;
+          cd /tmp/out; git init -q -b shots; git config user.name ci; git config user.email ci@example.com
+          git add -A; git commit -qm shots
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" shots

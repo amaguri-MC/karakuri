@@ -1,0 +1,8 @@
+{
+	"schemaVersion": 1,
+	"id": "karakuri-shots",
+	"version": "1.0.0",
+	"environment": "*",
+	"entrypoints": {"fabric-client-gametest": ["amaguri.karakuri.ui.Shots"]},
+	"depends": {"karakuri": "*"}
+}
