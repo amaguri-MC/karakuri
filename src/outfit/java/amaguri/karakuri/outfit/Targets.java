@@ -24,7 +24,7 @@ final class Targets {
 	static GuardEntity aimed(ServerPlayer p, double range) {
 		ServerLevel level = p.level();
 		Vec3 eye = p.getEyePosition();
-		Vec3 look = p.getLookAngle();
+		Vec3 look = amaguri.karakuri.Aim.dir(p);
 		GuardEntity best = null;
 		double bestDist = Double.MAX_VALUE;
 		for (GuardEntity g : around(level, eye, range + 1)) {

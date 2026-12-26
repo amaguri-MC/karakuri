@@ -20,6 +20,8 @@ final class WeaponState {
 	private long queuedUntil = -1;
 	private int combo;
 	private long comboEnd;
+	/** 離したため攻撃が、間隔が明けるのを待つ期限。 */
+	private long heavyUntil = -1;
 
 	WeaponState() {
 		refill();
@@ -31,6 +33,7 @@ final class WeaponState {
 		release();
 		reloadEnd = 0;
 		combo = 0;
+		heavyUntil = -1;
 	}
 
 	Weapon held() {
@@ -47,7 +50,9 @@ final class WeaponState {
 
 	/** ため 0〜100。 */
 	int chargePercent(long now) {
-		return chargeStart < 0 ? 0 : (int) Math.round(WeaponMath.charge(now - chargeStart) * 100);
+		if (chargeStart < 0) return 0;
+		if (held != null && held.slot == Weapon.Slot.MELEE) return (int) Math.min(100, (now - chargeStart) * 100 / MeleeRules.HEAVY_HOLD);
+		return (int) Math.round(WeaponMath.charge(now - chargeStart) * 100);
 	}
 
 	/** 手の武器を伝える。変われば装填・ため・押しっぱなしを中断する。 */
@@ -58,12 +63,14 @@ final class WeaponState {
 		reloadEnd = 0;
 		combo = 0;
 		queuedUntil = -1;
+		heavyUntil = -1;
 		swapReady = now + SWAP_TICKS;
 	}
 
 	/** 撃たずに指を離す（画面を開いた時など）。 */
 	void cancel() {
 		queuedUntil = -1;
+		heavyUntil = -1;
 		release();
 	}
 
@@ -99,6 +106,7 @@ final class WeaponState {
 			if (ready(now)) chargeStart = now;
 			return false;
 		}
+		if (held.slot == Weapon.Slot.MELEE) chargeStart = now;
 		if (shoot(now, interval)) return true;
 		queuedUntil = now + 3;
 		return false;
@@ -109,6 +117,14 @@ final class WeaponState {
 		long start = chargeStart;
 		release();
 		if (start < 0) return 0;
+		if (held != null && held.slot == Weapon.Slot.MELEE) {
+			// ため攻撃は consumeHeavy で出す
+			if (MeleeRules.heavy(now - start)) {
+				queuedUntil = -1;
+				heavyUntil = now + 40;
+			}
+			return 0;
+		}
 		int ticks = (int) Math.min(WeaponMath.FULL_CHARGE, now - start);
 		return ticks > 0 && shoot(now, interval) ? ticks : 0;
 	}
@@ -133,10 +149,24 @@ final class WeaponState {
 		return held == Weapon.SAMIDARE && shoot(now, interval);
 	}
 
-	/** 近接を1回振った。3連の3発目なら true。 */
-	boolean combo(long now, int interval) {
+	/** 離したため攻撃を出せるなら true（1回だけ）。間隔中なら明けるまで待つ。 */
+	boolean consumeHeavy(long now, int interval) {
+		if (heavyUntil < 0) return false;
+		if (now > heavyUntil) {
+			heavyUntil = -1;
+			return false;
+		}
+		if (!shoot(now, interval)) return false;
+		heavyUntil = -1;
+		combo = 0;
+		return true;
+	}
+
+	/** 近接を1回振った。連撃の段 1〜3 を返す。 */
+	int combo(long now, int interval) {
 		if (now > comboEnd) combo = 0;
 		comboEnd = now + interval + 15;
-		return ++combo % 3 == 0;
+		combo = combo % 3 + 1;
+		return combo;
 	}
 }

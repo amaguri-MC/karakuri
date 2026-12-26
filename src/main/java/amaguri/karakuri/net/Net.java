@@ -22,5 +22,11 @@ public final class Net {
 		PayloadTypeRegistry.serverboundPlay().register(TriggerPayload.TYPE, TriggerPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(HideoutPayload.TYPE, HideoutPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(AmmoPayload.TYPE, AmmoPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(AimPayload.TYPE, AimPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(HackMovePayload.TYPE, HackMovePayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(AnimPayload.TYPE, AnimPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(HitPayload.TYPE, HitPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(HackOpenPayload.TYPE, HackOpenPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(HackStatePayload.TYPE, HackStatePayload.CODEC);
 	}
 }

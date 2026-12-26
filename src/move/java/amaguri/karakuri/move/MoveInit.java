@@ -25,6 +25,11 @@ public final class MoveInit {
 		Tools.addEnergy(player, amount);
 	}
 
+	/** スライディング中か（weapon が滑り斬りに使う）。 */
+	public static boolean isSliding(ServerPlayer player) {
+		return MoveServer.isSliding(player);
+	}
+
 	/** 足音の届く距離。 */
 	public static double noiseRadius(ServerPlayer player) {
 		if (player.isSpectator()) return 0;

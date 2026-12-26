@@ -42,12 +42,12 @@ fabricApi {
 sourceSets {
 	main {
 		java {
-			srcDirs += ['src/move/java', 'src/guard/java', 'src/mission/java', 'src/gear/java', 'src/outfit/java', 'src/weapon/java', 'src/hideout/java']
+			srcDirs += ['src/move/java', 'src/guard/java', 'src/mission/java', 'src/gear/java', 'src/outfit/java', 'src/weapon/java', 'src/hideout/java', 'src/hack/java']
 		}
 	}
 	client {
 		java {
-			srcDirs += ['src/moveclient/java', 'src/guardclient/java', 'src/ui/java', 'src/outfitclient/java', 'src/weaponclient/java']
+			srcDirs += ['src/moveclient/java', 'src/guardclient/java', 'src/ui/java', 'src/outfitclient/java', 'src/weaponclient/java', 'src/view/java', 'src/fx/java', 'src/hackclient/java']
 		}
 	}
 }

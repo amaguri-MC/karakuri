@@ -104,9 +104,47 @@ public class WeaponTests {
 	@GameTest
 	public void combo(GameTestHelper h) {
 		WeaponState s = holding(Weapon.KURONEKO);
-		check(h, !s.combo(10, 7) && !s.combo(17, 7) && s.combo(24, 7), "3発目");
-		check(h, !s.combo(31, 7) && !s.combo(100, 7) && !s.combo(107, 7) && s.combo(114, 7), "間が空くと最初から");
+		check(h, s.combo(10, 7) == 1 && s.combo(17, 7) == 2 && s.combo(24, 7) == 3, "3段");
+		check(h, s.combo(31, 7) == 1 && s.combo(100, 7) == 1 && s.combo(107, 7) == 2 && s.combo(114, 7) == 3, "間が空くと最初から");
 		check(h, WeaponMath.meleeInterval(22, 2) == 11 && WeaponMath.meleeInterval(7, 1) == 7, "近接の速さ");
+		h.succeed();
+	}
+
+	@GameTest
+	public void meleeMoves(GameTestHelper h) {
+		check(h, MeleeRules.pick(false, false, false) == MeleeRules.Move.COMBO, "連撃");
+		check(h, MeleeRules.pick(false, false, true) == MeleeRules.Move.AIR, "空中");
+		check(h, MeleeRules.pick(false, true, true) == MeleeRules.Move.SLIDE, "滑り優先");
+		check(h, MeleeRules.pick(true, true, true) == MeleeRules.Move.HEAVY, "ためが最優先");
+		check(h, MeleeRules.falling(false, -0.3, false) && !MeleeRules.falling(false, 0.3, false)
+			&& !MeleeRules.falling(true, -0.3, false) && !MeleeRules.falling(false, -0.3, true), "落下中だけ");
+		check(h, !MeleeRules.heavy(11) && MeleeRules.heavy(12), "0.6秒");
+		check(h, MeleeRules.power(MeleeRules.Move.COMBO, 3) > MeleeRules.power(MeleeRules.Move.COMBO, 2)
+			&& MeleeRules.power(MeleeRules.Move.COMBO, 2) > MeleeRules.power(MeleeRules.Move.COMBO, 1), "段で強く");
+		check(h, MeleeRules.arc(90, MeleeRules.Move.AIR) == 360 && MeleeRules.arc(360, MeleeRules.Move.HEAVY) == 360, "扇");
+		check(h, MeleeRules.lunge(9, 3) == 2 && MeleeRules.lunge(1, 3) == 0 && Math.abs(MeleeRules.lunge(3, 3) - 1.2) < 1.0e-6, "吸い付き");
+		check(h, MeleeRules.damage(10, true, true) == 30 && MeleeRules.damage(10, false, false) == 10, "会心と頭");
+		check(h, MeleeRules.headshot(1.2, 0, 1.55) && !MeleeRules.headshot(0.8, 0, 1.55), "頭の高さ");
+		Vec3 m = MeleeRules.muzzle(Vec3.ZERO, 1.62, 0);
+		check(h, m.x < 0 && m.z > 0 && m.y > 1, "銃口は右前");
+		h.succeed();
+	}
+
+	@GameTest
+	public void heavyHold(GameTestHelper h) {
+		WeaponState s = holding(Weapon.TACHIKIRI);
+		check(h, s.pull(10, 22), "押した時は普通の一振り");
+		check(h, s.chargePercent(16) == 50, "ため表示");
+		check(h, s.letGo(22, 22) == 0, "離す");
+		check(h, !s.consumeHeavy(22, 31), "間隔中は待つ");
+		check(h, s.consumeHeavy(32, 31) && !s.consumeHeavy(33, 31), "明けたら1回だけ");
+		s.pull(70, 22);
+		s.letGo(75, 22);
+		check(h, !s.consumeHeavy(100, 31), "短い押しはためにならない");
+		s.pull(100, 22);
+		s.letGo(115, 22);
+		s.cancel();
+		check(h, !s.consumeHeavy(130, 31), "中止で消える");
 		h.succeed();
 	}
 }

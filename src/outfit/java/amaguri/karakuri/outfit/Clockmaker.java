@@ -164,7 +164,7 @@ final class Clockmaker {
 		double bestSq = Double.MAX_VALUE;
 		for (GuardEntity g : Targets.around(p.level(), p.getEyePosition(), 6.5)) {
 			double sq = Targets.center(g).distanceToSqr(p.getEyePosition());
-			if (sq < bestSq && OutfitMath.inFront(p.getEyePosition(), p.getLookAngle(), Targets.center(g), 5 + g.getBbWidth() / 2)
+			if (sq < bestSq && OutfitMath.inFront(p.getEyePosition(), amaguri.karakuri.Aim.dir(p), Targets.center(g), 5 + g.getBbWidth() / 2)
 				&& p.hasLineOfSight(g)) {
 				best = g;
 				bestSq = sq;

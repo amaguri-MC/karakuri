@@ -123,10 +123,28 @@ public class Shots implements FabricClientGameTest {
 				c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(w2.slot.ordinal()));
 				c.waitTicks(15);
 				c.takeScreenshot("weapon_" + w2.name().toLowerCase());
-				c.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
-				c.waitTicks(3);
-				c.takeScreenshot("weapon3_" + w2.name().toLowerCase());
-				c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+				c.runOnClient(mc -> mc.options.keyUse.setDown(true));
+				c.waitTicks(12);
+				c.takeScreenshot("aim_" + w2.name().toLowerCase());
+				c.runOnClient(mc -> mc.options.keyUse.setDown(false));
+			}
+
+			// 動きの途中
+			for (amaguri.karakuri.Anim an : new amaguri.karakuri.Anim[] {amaguri.karakuri.Anim.SLIDE, amaguri.karakuri.Anim.BIG_JUMP, amaguri.karakuri.Anim.GLIDE, amaguri.karakuri.Anim.SWING_C, amaguri.karakuri.Anim.SPIN}) {
+				s.runOnServer(m -> amaguri.karakuri.Anim.play(player(m), an, 24, 8));
+				c.waitTicks(9);
+				c.takeScreenshot("anim_" + an.name().toLowerCase());
+				c.waitTicks(24);
+			}
+			// からくり錠
+			for (int lv = 1; lv <= 3; lv++) {
+				int level = lv;
+				s.runOnServer(m -> amaguri.karakuri.hack.HackInit.start(player(m), level, "見本の錠", (p, ok) -> {}));
+				c.waitTicks(25);
+				c.takeScreenshot("hack_" + lv);
+				c.runOnClient(mc -> { if (mc.gui.screen() != null) mc.gui.screen().onClose(); });
+				c.waitTicks(20);
+				c.setScreen(() -> null);
 			}
 
 			for (int i = 0; i < 4; i++) {
@@ -147,6 +165,34 @@ public class Shots implements FabricClientGameTest {
 				});
 				c.waitTicks(60);
 				c.takeScreenshot("mission_" + n + "_play");
+				if (n == 2) {
+					s.runCommand("kill @e[type=karakuri:guard]");
+					Vec3[] fan = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.fan());
+					for (int k = 0; k < 2; k++) {
+						s.runOnServer(m -> {
+							ServerPlayer p = player(m);
+							p.teleportTo(p.level(), fan[1].x, fan[1].y, fan[1].z, java.util.Set.of(), 0f, 0f, true);
+							p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, fan[0]);
+						});
+						c.waitTicks(30);
+						c.takeScreenshot(k == 0 ? "vent_closed" : "vent_open");
+						if (k == 0 && !s.computeOnServer(m -> amaguri.karakuri.mission.Probe.breakFan(player(m)))) throw new IllegalStateException("換気扇が開かない");
+					}
+				}
+				if (n == 0 || n == 3) {
+					s.runCommand("kill @e[type=karakuri:guard]");
+					var rooms2 = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.rooms());
+					int k = 0;
+					for (var room : rooms2) {
+						if (k >= 12) break;
+						s.runOnServer(m -> {
+							ServerPlayer p = player(m);
+							p.teleportTo(p.level(), room.at().x, room.at().y, room.at().z, java.util.Set.of(), 30f, -4f, true);
+						});
+						c.waitTicks(25);
+						c.takeScreenshot("room" + n + "_" + (k++) + "_" + room.name().toLowerCase());
+					}
+				}
 				s.runCommand("execute as @p run karakuri stop");
 				c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("hideout"), 400);
 				c.waitTicks(30);

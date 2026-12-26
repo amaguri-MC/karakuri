@@ -43,7 +43,7 @@ final class Shadow {
 		if (p.isPassenger()) return false;
 		ServerLevel level = p.level();
 		Vec3 eye = p.getEyePosition();
-		BlockHitResult hit = level.clip(new ClipContext(eye, eye.add(p.getLookAngle().scale(16)),
+		BlockHitResult hit = level.clip(new ClipContext(eye, eye.add(amaguri.karakuri.Aim.dir(p).scale(16)),
 			ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
 		if (hit.getType() == HitResult.Type.MISS || hit.getDirection() != Direction.UP) return false;
 		Vec3 point = hit.getLocation();

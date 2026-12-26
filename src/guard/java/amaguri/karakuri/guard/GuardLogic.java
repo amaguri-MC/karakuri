@@ -8,6 +8,8 @@ public final class GuardLogic {
 	public static final double MAX_ELEVATION = 60;
 	public static final double BACK_ANGLE = 120;
 	public static final double STOMP_RADIUS = 5;
+	/** 攻撃の予備動作（0.4秒）。 */
+	public static final int WINDUP = 8;
 
 	private GuardLogic() {}
 

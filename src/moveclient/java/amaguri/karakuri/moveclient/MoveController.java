@@ -1,9 +1,11 @@
 package amaguri.karakuri.moveclient;
 
+import amaguri.karakuri.Anim;
 import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Stat;
 import amaguri.karakuri.move.MoveMath;
 import amaguri.karakuri.net.MovePayload;
+import amaguri.karakuri.view.Anims;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -43,7 +45,19 @@ final class MoveController {
 	}
 
 	private static void send(int move) {
-		if (ClientPlayNetworking.canSend(MovePayload.TYPE)) ClientPlayNetworking.send(new MovePayload(move));
+		if (!ClientPlayNetworking.canSend(MovePayload.TYPE)) return;
+		ClientPlayNetworking.send(new MovePayload(move));
+		// 通信を待たずに自分の体を動かす。長さは MoveServer と同じ
+		LocalPlayer p = Minecraft.getInstance().player;
+		if (p == null) return;
+		switch (move) {
+			case 0 -> Anims.local(Anim.SLIDE, MoveMath.slideTicks(Loadout.stat(p, Stat.SLIDE_DISTANCE)), 0);
+			case 1 -> Anims.local(Anim.BIG_JUMP, MoveMath.airTicks(MoveMath.bigJumpVelocity(Loadout.stat(p, Stat.JUMP_HEIGHT))), 0);
+			case 2 -> Anims.local(Anim.DOUBLE_JUMP, MoveMath.DOUBLE_JUMP_ANIM, 0);
+			case 3 -> Anims.local(Anim.WALL_KICK, MoveMath.WALL_KICK_ANIM, 0);
+			case 4 -> Anims.local(Anim.GLIDE, MoveMath.glideTicks(Loadout.stat(p, Stat.GLIDE_TIME)), 0);
+			default -> Anims.localStop(Anim.GLIDE);
+		}
 	}
 
 	private static void stopGlide() {

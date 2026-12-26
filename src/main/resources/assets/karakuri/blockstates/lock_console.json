@@ -1,0 +1,1 @@
+{"variants": {"facing=north": {"model": "karakuri:block/lock_console"}, "facing=east": {"model": "karakuri:block/lock_console", "y": 90}, "facing=south": {"model": "karakuri:block/lock_console", "y": 180}, "facing=west": {"model": "karakuri:block/lock_console", "y": 270}}}

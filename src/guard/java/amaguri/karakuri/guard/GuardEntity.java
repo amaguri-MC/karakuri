@@ -56,6 +56,8 @@ public class GuardEntity extends PathfinderMob {
 	private static final EntityDataAccessor<Integer> DATA_GAUGE = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Boolean> DATA_BOSS = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Boolean> DATA_STOMP = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.BOOLEAN);
+	/** 攻撃の予備動作の残り tick。 */
+	private static final EntityDataAccessor<Integer> DATA_WINDUP = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.INT);
 
 	private static final ResourceKey<DamageType> PUPPET = ResourceKey.create(Registries.DAMAGE_TYPE, Karakuri.id("puppet"));
 
@@ -79,6 +81,8 @@ public class GuardEntity extends PathfinderMob {
 	private int age;
 	private int suspiciousCooldown;
 	private int attackCooldown;
+	/** 振りかぶっている相手。 */
+	private ServerPlayer windupTarget;
 	private int stompTimer;
 	private int stompWindup;
 	private boolean downReported;
@@ -142,6 +146,11 @@ public class GuardEntity extends PathfinderMob {
 		return entityData.get(DATA_STOMP);
 	}
 
+	/** 予備動作の残り tick。0 なら構えていない。 */
+	public int windup() {
+		return entityData.get(DATA_WINDUP);
+	}
+
 	@Override
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		super.defineSynchedData(builder);
@@ -149,6 +158,7 @@ public class GuardEntity extends PathfinderMob {
 		builder.define(DATA_GAUGE, 0);
 		builder.define(DATA_BOSS, false);
 		builder.define(DATA_STOMP, false);
+		builder.define(DATA_WINDUP, 0);
 	}
 
 	@Override
@@ -226,6 +236,11 @@ public class GuardEntity extends PathfinderMob {
 		if (drowsyTicks > 0) drowsyTicks--;
 		if (OutfitInit.bound(this)) {
 			getNavigation().stop();
+			entityData.set(DATA_WINDUP, 0);
+			return;
+		}
+		if (windup() > 0) {
+			windUp(level);
 			return;
 		}
 
@@ -407,15 +422,36 @@ public class GuardEntity extends PathfinderMob {
 	private void chase(ServerLevel level, ServerPlayer target, boolean slowed) {
 		getLookControl().setLookAt(target, 30, 30);
 		walk(target.position(), CHASE_SPEED, slowed, 1.0);
-		if (attackCooldown == 0 && isWithinMeleeAttackRange(target) && hasLineOfSight(target)
-			&& !OutfitInit.sightBlocked(level, getEyePosition(), target.getEyePosition())) {
+		if (attackCooldown == 0 && canStrike(level, target)) {
 			attackCooldown = slowed ? 60 : 20;
-			swing(InteractionHand.MAIN_HAND);
-			playSound(SoundEvents.WOOD_HIT, 1.0f, 0.7f);
-			target.hurtServer(level, puppetDamage(level),
-				WeaponInit.shielded(target, position(),
-					OutfitInit.thiefDamage(target, (float) getAttributeValue(Attributes.ATTACK_DAMAGE))));
+			windupTarget = target;
+			entityData.set(DATA_WINDUP, GuardLogic.WINDUP);
+			playSound(SoundEvents.TRIPWIRE_CLICK_ON, 1.0f, 0.6f);
+			playSound(SoundEvents.GRINDSTONE_USE, 0.4f, 1.8f);
 		}
+	}
+
+	private boolean canStrike(ServerLevel level, ServerPlayer target) {
+		return isWithinMeleeAttackRange(target) && hasLineOfSight(target)
+			&& !OutfitInit.sightBlocked(level, getEyePosition(), target.getEyePosition());
+	}
+
+	/** 足を止めて振りかぶり、終わりに間合いに残っていれば当てる（避けられる）。 */
+	private void windUp(ServerLevel level) {
+		getNavigation().stop();
+		ServerPlayer target = windupTarget;
+		if (target != null) getLookControl().setLookAt(target, 30, 30);
+		int left = windup() - 1;
+		entityData.set(DATA_WINDUP, left);
+		if (left > 0) return;
+		windupTarget = null;
+		swing(InteractionHand.MAIN_HAND);
+		playSound(SoundEvents.WOOD_HIT, 1.0f, 0.7f);
+		playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 0.6f, 0.7f);
+		if (target == null || !eligible(target) || target.level() != level || !canStrike(level, target)) return;
+		target.hurtServer(level, puppetDamage(level),
+			WeaponInit.shielded(target, position(),
+				OutfitInit.thiefDamage(target, (float) getAttributeValue(Attributes.ATTACK_DAMAGE))));
 	}
 
 	/** 難易度で減らない専用ダメージ（ピースフルでも当たる）。 */

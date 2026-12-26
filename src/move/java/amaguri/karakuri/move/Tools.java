@@ -1,5 +1,6 @@
 package amaguri.karakuri.move;
 
+import amaguri.karakuri.Anim;
 import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Outfit;
 import amaguri.karakuri.Stat;
@@ -133,6 +134,7 @@ final class Tools {
 		if (used) {
 			s.energy -= cost;
 			sync(player, s);
+			Anim.play(player, Anim.SKILL, MoveMath.SKILL_ANIM, index);
 		}
 	}
 
@@ -177,7 +179,7 @@ final class Tools {
 		if (player.isPassenger()) return false;
 		ServerLevel level = player.level();
 		Vec3 eye = player.getEyePosition();
-		Vec3 end = eye.add(player.getLookAngle().scale(WIRE_RANGE));
+		Vec3 end = eye.add(amaguri.karakuri.Aim.dir(player).scale(WIRE_RANGE));
 		BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
 		if (hit.getType() == HitResult.Type.MISS) return false;
 		Vec3 target = hit.getLocation();

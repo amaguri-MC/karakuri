@@ -1,5 +1,7 @@
 package amaguri.karakuri.outfitclient;
 
+import amaguri.karakuri.view.Anims;
+import amaguri.karakuri.view.PoseData;
 import java.time.LocalTime;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -42,6 +44,10 @@ final class OutfitModel extends EntityModel<AvatarRenderState> {
 
 		float age = state.ageInTicks;
 		float walk = Math.min(1f, state.walkAnimationSpeed);
+		PoseData pose = Anims.pose(state);
+		float wind = pose == null ? 0f : pose.wind();
+		// 体が傾いた分だけ、布や下げ物は重力の向きへ残る
+		float hang = pose == null ? -body.xRot : pose.hang();
 
 		ModelPart cape = child(body, "cape1");
 		if (cape != null) {
@@ -49,7 +55,10 @@ final class OutfitModel extends EntityModel<AvatarRenderState> {
 			float idle = 0.08f + 0.02f * (float) Math.sin(age * 0.07f);
 			float run = walk * (0.7f + 0.06f * (float) Math.sin(state.walkAnimationPos * 1.2f));
 			float lean = (float) Math.toRadians(state.capeLean * 0.5f + state.capeFlap);
-			float sway = Math.max(0.05f, Math.min(1.2f, idle + Math.max(run, lean)));
+			// 技の間は風を受けて大きくはためく
+			float blow = wind * (0.55f + 0.1f * (float) Math.sin(age * 1.1f));
+			float sway = pose == null ? Math.max(0.05f, Math.min(1.2f, idle + Math.max(run, lean)))
+				: Math.max(0.05f, Math.min(2f, idle + Math.max(run * 0.6f, blow) + Math.max(0f, hang)));
 			cape.xRot = sway * 0.75f;
 			ModelPart middle = child(cape, "cape2");
 			if (middle != null) {
@@ -66,12 +75,12 @@ final class OutfitModel extends EntityModel<AvatarRenderState> {
 		// ぶら下がる物は体が傾いても下を向く
 		ModelPart lantern = child(body, "lantern");
 		if (lantern != null) {
-			lantern.xRot = -body.xRot + walk * 0.15f * (float) Math.sin(state.walkAnimationPos * 0.9f);
+			lantern.xRot = Math.max(-1.4f, Math.min(1.4f, hang)) + walk * 0.15f * (float) Math.sin(state.walkAnimationPos * 0.9f);
 			lantern.zRot = 0.04f * (float) Math.sin(age * 0.09f);
 		}
 		ModelPart pendulum = child(body, "pendulum");
 		if (pendulum != null) {
-			pendulum.xRot = -body.xRot;
+			pendulum.xRot = Math.max(-0.2f, Math.min(1.6f, hang));
 			pendulum.zRot = 0.25f * (float) Math.sin(age * 0.15f);
 		}
 

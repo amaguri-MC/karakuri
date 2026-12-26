@@ -28,8 +28,29 @@ public final class MissionRules {
 		return (int) Math.round(60 * 20 * minEscapeTime);
 	}
 
-	public static int switchesNeeded(int players) {
-		return players >= 2 ? 2 : 1;
+	/** 仕掛けの元栓を閉めている時間。 */
+	public static final int HAZARD_TICKS = 90 * 20;
+	/** 眠り鈴が鳴るまでの揺れ。 */
+	public static final int BELL_LIMIT = 40;
+
+	/** 見つかってから宝が封じられるまで（20〜40秒）。遠いほど猶予がある。 */
+	public static int sealTicks(double distance) {
+		return (int) Math.round(Math.max(20, Math.min(40, 20 + distance / 4)) * 20);
+	}
+
+	/** 影踏みの床の段階。0=A組が光る 1=次はB組 2=B組が光る 3=次はA組。1組 3.5 秒（最後の1秒が合図）。 */
+	public static int glowPhase(int age) {
+		int t = Math.floorMod(age, 140);
+		return t < 50 ? 0 : t < 70 ? 1 : t < 120 ? 2 : 3;
+	}
+
+	/** その段階での床の見た目。0〜3 以外は止めている間。合図の間は次に光る組が橙色になり、いまの組はまだ光る。 */
+	static Mat glow(int phase, boolean groupA) {
+		return switch (phase) {
+			case 0, 1 -> groupA ? Mat.GLOW : phase == 1 ? Mat.GLOW_SOON : Mat.GLOW_OFF;
+			case 2, 3 -> !groupA ? Mat.GLOW : phase == 3 ? Mat.GLOW_SOON : Mat.GLOW_OFF;
+			default -> Mat.GLOW_OFF;
+		};
 	}
 
 	/** 大時計の耐久。近くの人形は4体ぶんまで効く。 */

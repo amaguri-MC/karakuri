@@ -16,6 +16,10 @@ public final class MoveMath {
 	public static final int GLIDE_HOLD_TICKS = 5;
 	public static final int GLIDE_TICKS = 60;
 	public static final double GLIDE_FALL = 0.08;
+	/** 体の動きの長さ（tick）。 */
+	public static final int DOUBLE_JUMP_ANIM = 14;
+	public static final int WALL_KICK_ANIM = 10;
+	public static final int SKILL_ANIM = 14;
 
 	private MoveMath() {}
 

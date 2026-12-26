@@ -7,7 +7,9 @@ import amaguri.karakuri.MissionType;
 import amaguri.karakuri.Stat;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.guard.Guards;
+import amaguri.karakuri.hack.HackInit;
 import amaguri.karakuri.hideout.HideoutInit;
+import amaguri.karakuri.move.MoveInit;
 import amaguri.karakuri.net.MissionSyncPayload;
 import amaguri.karakuri.net.ResultPayload;
 import amaguri.karakuri.net.TelopPayload;
@@ -19,6 +21,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -38,14 +41,15 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LeverBlock;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /** 進行中の仕事（同時に1つ）。サーバースレッド専用。 */
 final class Job {
-	private static final String PROP_TAG = "karakuri_prop";
+	static final String PROP_TAG = "karakuri_prop";
+
+	private record Blueprint(MansionPlan plan, MansionBuilder builder) {}
 
 	private enum Phase { BUILD, RUN, ESCAPE, OVER }
 
@@ -67,9 +71,10 @@ final class Job {
 	private final MinecraftServer server;
 	private final ServerLevel level;
 	private final MissionType type;
-	private final MansionPlan plan;
-	private final MansionPlan.Mat[] blueprint;
-	private final MansionBuilder builder;
+	private final CompletableFuture<Blueprint> drawing;
+	private MansionPlan plan;
+	private MansionBuilder builder;
+	private Machines machines;
 	private final int slot;
 	private final int originX;
 	private final Random random = new Random();
@@ -105,9 +110,22 @@ final class Job {
 	private ItemEntity springItem;
 	// お宝・鍵
 	private final boolean[] taken = new boolean[3];
-	private final boolean[] opened = new boolean[3];
-	private final boolean[][] levers = new boolean[3][2];
+	/** 封じられたお宝（その1つだけ失敗）。 */
+	private final boolean[] sealed = new boolean[3];
+	/** 続けてしくじった回数。1回目は物音だけ、2回目で警報。 */
+	private final int[] fumbles = new int[3];
+	private int sealing = -1;
+	private int sealAt;
 	private final ItemEntity[] prizes = new ItemEntity[3];
+	// 仕掛け
+	private final boolean[] gateOpen = new boolean[8];
+	private final Set<BlockPos> usedChests = new java.util.HashSet<>();
+	private final Set<Integer> usedConsoles = new java.util.HashSet<>();
+	/** 部屋番号 → 仕掛けが動き出す age。 */
+	private final Map<Integer, Integer> stopped90 = new java.util.HashMap<>();
+	private double bellGauge;
+	private int bonusOil;
+	private int bonusGears;
 	// 親方
 	private Mob bossGuard;
 
@@ -115,15 +133,16 @@ final class Job {
 		this.server = server;
 		this.level = level;
 		this.type = type;
-		this.plan = new MansionPlan(random.nextLong(), type);
-		this.blueprint = plan.blueprint();
 		MissionState state = MissionState.get(server);
-		if (state.forced() >= 0) MansionBuilder.force(level, state.forced(), false);
 		this.slot = state.nextSlot();
 		this.originX = slot * MansionBuilder.SPACING;
-		state.setForced(slot);
-		MansionBuilder.force(level, slot, true);
-		this.builder = new MansionBuilder(blueprint, originX);
+		long seed = random.nextLong();
+		int at = slot;
+		// 設計図はワールドに触らないので、別スレッドで組む
+		this.drawing = CompletableFuture.supplyAsync(() -> {
+			MansionPlan p = new MansionPlan(seed, type);
+			return new Blueprint(p, new MansionBuilder(p.grid, at));
+		});
 		for (ServerPlayer p : joiners) {
 			Member m = new Member();
 			m.name = p.getName().getString();
@@ -140,6 +159,14 @@ final class Job {
 		return (phase == Phase.RUN || phase == Phase.ESCAPE) && members.containsKey(id);
 	}
 
+	boolean building() {
+		return phase == Phase.BUILD;
+	}
+
+	int slot() {
+		return slot;
+	}
+
 	ServerLevel level() {
 		return level;
 	}
@@ -153,7 +180,7 @@ final class Job {
 		List<Entity> all = new ArrayList<>();
 		level.getAllEntities().forEach(all::add);
 		for (Entity e : all) {
-			if (e instanceof GuardEntity) {
+			if (e instanceof GuardEntity || !(e instanceof ItemEntity) && e.entityTags().contains(PROP_TAG)) {
 				e.discard();
 			} else if (e instanceof ItemEntity item) {
 				if (item.entityTags().contains(PROP_TAG) || WeaponInit.of(item.getItem()) != null) {
@@ -171,21 +198,36 @@ final class Job {
 
 	// ===== 座標 =====
 
-	private BlockPos pos(MansionPlan.Spot s) {
+	private BlockPos pos(Spot s) {
 		return new BlockPos(originX + s.x(), MansionBuilder.BASE_Y + s.y(), s.z());
 	}
 
 	/** ブロックの中央の足元。 */
-	private Vec3 vec(MansionPlan.Spot s) {
+	private Vec3 vec(Spot s) {
 		return new Vec3(originX + s.x() + 0.5, MansionBuilder.BASE_Y + s.y(), s.z() + 0.5);
 	}
 
 	private Vec3 entranceSpawn() {
-		return vec(MansionPlan.at(plan.entrance, 7, 1, 4));
+		return vec(plan.spawn());
 	}
 
 	private Vec3 exitPoint() {
-		return vec(MansionPlan.at(plan.entrance, 7, 1, 7)).add(0.5, 0, 0.5);
+		double[] e = plan.exit();
+		return new Vec3(originX + e[0], MansionBuilder.BASE_Y + e[1], e[2]);
+	}
+
+	/** その人がいる部屋の番号（通路なら -1）。 */
+	private int roomOf(Vec3 v) {
+		MansionPlan.Room m = plan.roomAt(v.x - originX, v.y - MansionBuilder.BASE_Y, v.z);
+		return m == null ? -1 : m.index;
+	}
+
+	private boolean stoppedNow(int room) {
+		return stopped90.getOrDefault(room, 0) > age;
+	}
+
+	private void set(Spot s, Mat m) {
+		level.setBlock(pos(s), MansionBuilder.plain(m), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 	}
 
 	private static boolean near(Vec3 a, Vec3 b, double r) {
@@ -235,7 +277,8 @@ final class Job {
 	private void toEntrance(ServerPlayer p) {
 		Vec3 v = entranceSpawn();
 		p.stopRiding();
-		p.teleportTo(level, v.x, v.y, v.z, Set.of(), 0f, 0f, true);
+		// 玄関の奥（大階段）を向く
+		p.teleportTo(level, v.x, v.y, v.z, Set.of(), new float[] {180f, -90f, 0f, 90f}[plan.entrance.brush.dir(2)], 0f, true);
 		p.setDeltaMovement(Vec3.ZERO);
 		p.resetFallDistance();
 	}
@@ -296,17 +339,23 @@ final class Job {
 		return g;
 	}
 
-	/** 玄関と（必要なら）親方の間以外の部屋に配る。 */
-	private void spawnPatrol(int count) {
-		List<Integer> cells = new ArrayList<>(plan.rooms.keySet());
-		cells.remove(Integer.valueOf(plan.entrance));
-		if (type == MissionType.BOSS) cells.remove(Integer.valueOf(plan.boss));
-		java.util.Collections.shuffle(cells, random);
+	/** 部屋の持ち場を順に回る道。 */
+	private List<Vec3> route(MansionPlan.Room m, int turn) {
+		List<Vec3> route = new ArrayList<>();
+		for (Spot s : m.posts) route.add(vec(s));
+		java.util.Collections.rotate(route, turn);
+		return route;
+	}
+
+	/** 目標と、その近くの部屋から順に配る。玄関・宝物庫・閉まった親方の間には置かない。 */
+	private void spawnPatrol(int count, List<MansionPlan.Room> around) {
+		java.util.LinkedHashSet<MansionPlan.Room> rooms = new java.util.LinkedHashSet<>();
+		for (MansionPlan.Room m : around) if (!m.kind.vault()) rooms.add(m);
+		for (int i = 0; i < 3; i++) for (MansionPlan.Room m : around) rooms.add(plan.nearRooms(m).get(i));
+		List<MansionPlan.Room> list = new ArrayList<>(rooms);
 		for (int i = 0; i < count; i++) {
-			int cell = cells.get(i % cells.size());
-			List<Vec3> route = new ArrayList<>();
-			for (MansionPlan.Spot s : MansionPlan.patrolPoints(cell)) route.add(vec(s));
-			java.util.Collections.rotate(route, i);
+			MansionPlan.Room m = list.get(i % list.size());
+			List<Vec3> route = route(m, i / list.size() * 2);
 			spawnGuard(route.get(0), false, route);
 		}
 	}
@@ -324,7 +373,7 @@ final class Job {
 			spottedTotal++;
 		}
 		m.lastSpot = age;
-		raiseAlarm();
+		raiseAlarm(p.position());
 	}
 
 	/** 見られ続けている間は警報を延ばす（見つかった回数は増やさない）。 */
@@ -335,15 +384,36 @@ final class Job {
 	}
 
 	private void raiseAlarm() {
+		raiseAlarm(null);
+	}
+
+	/** at は見つかった場所。お宝泥棒では、いちばん近い宝が封じられ始める。 */
+	private void raiseAlarm(Vec3 at) {
 		double min = 1;
 		for (ServerPlayer p : activePlayers()) min = Math.min(min, Loadout.stat(p, Stat.ESCAPE_TIME));
 		if (alert != Alert.ALARM) {
 			telopAll("見つかった！", 2);
-			sound(entranceSpawn(), SoundEvents.BELL_BLOCK, 1.2f);
 			for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.BELL_BLOCK, 1.2f);
+			if (type == MissionType.HEIST && phase == Phase.RUN && sealing < 0) beginSeal(at);
 		}
 		alert = Alert.ALARM;
 		alertEnd = age + MissionRules.alarmTicks(min);
+	}
+
+	private void beginSeal(Vec3 at) {
+		if (at == null) at = activePlayers().isEmpty() ? entranceSpawn() : activePlayers().get(0).position();
+		double best = Double.MAX_VALUE;
+		for (int t = 0; t < 3; t++) {
+			if (taken[t] || sealed[t]) continue;
+			double d = vec(plan.targets.get(t).focus).distanceTo(at);
+			if (d < best) {
+				best = d;
+				sealing = t;
+			}
+		}
+		if (sealing < 0) return;
+		sealAt = age + MissionRules.sealTicks(best);
+		telopAll("宝物庫が封じられていく！ あと" + (sealAt - age) / 20 + "秒", 2);
 	}
 
 	void suspicious() {
@@ -354,20 +424,176 @@ final class Job {
 
 	// ===== 右クリック =====
 
-	/** スイッチを入れる。 */
-	void pull(ServerPlayer p, BlockPos at) {
-		if (!playing(p.getUUID()) || !members.get(p.getUUID()).active() || type != MissionType.HEIST) return;
-		for (int t = 0; t < 3; t++) {
-			if (!plan.switchTrap[t]) continue;
-			for (int i = 0; i < 2; i++) {
-				if (!pos(MansionPlan.lever(plan.targets.get(t), i)).equals(at) || levers[t][i]) continue;
-				levers[t][i] = true;
-				BlockState s = level.getBlockState(at);
-				if (s.is(Blocks.LEVER)) level.setBlock(at, s.setValue(LeverBlock.POWERED, true), 3);
-				sound(p.position(), SoundEvents.LEVER_CLICK, 1f);
-				telop(p, "スイッチを入れた", 0);
+	/** からくり錠の台・宝箱。設備なら true。 */
+	boolean use(ServerPlayer p, BlockPos at) {
+		if (!playing(p.getUUID()) || !members.get(p.getUUID()).active() || p.level() != level) return false;
+		if (p.distanceToSqr(Vec3.atCenterOf(at)) > 36) return false;
+		for (Spot s : plan.chests) if (pos(s).equals(at)) {
+			if (usedChests.add(at.immutable())) openChest(p, at);
+			return true;
+		}
+		if (type == MissionType.HEIST) for (int t = 0; t < 3; t++) if (pos(plan.targets.get(t).focus).equals(at)) {
+			steal(p, t);
+			return true;
+		}
+		for (int i = 0; i < plan.consoles.size(); i++) {
+			MansionPlan.Console c = plan.consoles.get(i);
+			if (!pos(c.pos()).equals(at)) continue;
+			console(p, i, c);
+			return true;
+		}
+		return false;
+	}
+
+	private void openChest(ServerPlayer p, BlockPos at) {
+		level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+		sound(p.position(), SoundEvents.CHEST_OPEN, 1.1f);
+		level.sendParticles(ParticleTypes.WAX_OFF, at.getX() + 0.5, at.getY() + 0.6, at.getZ() + 0.5, 14, 0.3, 0.3, 0.3, 0.1);
+		// 受け取りは成功した時（途中でやめて稼げないように）
+		if (random.nextInt(3) == 0) {
+			bonusGears++;
+			telopAll("隠し箱から歯車！（成功すれば全員がもらえる）", 1);
+		} else {
+			bonusOil += 10;
+			telopAll("隠し箱から油 10！（成功すれば全員がもらえる）", 1);
+		}
+	}
+
+	/** 錠を開け始める。結果が来た時に、まだ続けてよいかをもう一度見る。 */
+	private void hack(ServerPlayer p, int level, String title, HackInit.Result then) {
+		if (HackInit.busy(p)) return;
+		HackInit.start(p, level, title, (who, ok) -> {
+			if (phase != Phase.RUN && phase != Phase.ESCAPE || !playing(who.getUUID())) return;
+			then.done(who, ok);
+		});
+	}
+
+	private void console(ServerPlayer p, int index, MansionPlan.Console c) {
+		switch (c.kind()) {
+			case GATE -> {
+				if (gateOpen[c.target()]) {
+					telop(p, "この格子はもう開いている", 0);
+					return;
+				}
+				hack(p, 1, "錠前格子", (who, ok) -> {
+					if (!ok || gateOpen[c.target()]) return;
+					gateOpen[c.target()] = true;
+					for (Spot s : plan.gates.get(c.target()).blocks()) set(s, Mat.AIR);
+					sound(vec(c.pos()), SoundEvents.IRON_DOOR_OPEN, 0.8f);
+					telopAll("錠前格子が開いた", 1);
+				});
+			}
+			case ALARM -> {
+				if (alert != Alert.ALARM) {
+					telop(p, "警報盤：いまは静かだ", 0);
+					return;
+				}
+				hack(p, 2, "警報盤", (who, ok) -> {
+					if (!ok || alert != Alert.ALARM) return;
+					alert = Alert.SEARCH;
+					alertEnd = age + MissionRules.SEARCH_TICKS;
+					if (sealing >= 0) telopAll("警報を止めた！ 封鎖も止まった", 1);
+					else telopAll("警報を止めた！", 1);
+					sealing = -1;
+					sound(vec(c.pos()), SoundEvents.BEACON_DEACTIVATE, 1.4f);
+				});
+			}
+			case HAZARD -> {
+				if (stoppedNow(c.target())) {
+					telop(p, "仕掛けは止まっている（あと" + (stopped90.get(c.target()) - age) / 20 + "秒）", 0);
+					return;
+				}
+				hack(p, 2, "仕掛けの元栓", (who, ok) -> {
+					if (!ok) return;
+					stopped90.put(c.target(), age + MissionRules.HAZARD_TICKS);
+					bellGauge = 0;
+					sound(vec(c.pos()), SoundEvents.BEACON_DEACTIVATE, 1f);
+					telopAll("仕掛けが90秒止まる！", 1);
+				});
+			}
+			case POSTS -> {
+				if (usedConsoles.contains(index)) {
+					telop(p, "持ち場盤はもう書き換えた", 0);
+					return;
+				}
+				hack(p, 2, "人形の持ち場盤", (who, ok) -> {
+					if (!ok || !usedConsoles.add(index)) return;
+					telopAll(moveGuards(vec(c.pos())) + "体の持ち場を遠くへ変えた", 1);
+				});
+			}
+			case BONUS -> {
+				if (usedConsoles.contains(index)) return;
+				hack(p, 3, "忘れられた宝箱", (who, ok) -> {
+					if (usedConsoles.contains(index)) return;
+					if (!ok) {
+						fumble(who, 0, vec(c.pos()));
+						return;
+					}
+					usedConsoles.add(index);
+					bonusGears++;
+					bonusOil += 15;
+					set(c.pos(), Mat.GILT);
+					sound(who.position(), SoundEvents.CHEST_OPEN, 0.8f);
+					telopAll("おまけの宝を手に入れた！（成功すれば全員がもらえる）", 1);
+				});
 			}
 		}
+	}
+
+	/** 近くの、まだ気づいていない人形を遠い部屋へ配置換えする。止めた数には入れない。 */
+	private int moveGuards(Vec3 at) {
+		List<MansionPlan.Room> far = new ArrayList<>(plan.nearRooms(plan.rooms.get(Math.max(0, roomOf(at)))));
+		java.util.Collections.reverse(far);
+		int moved = 0;
+		for (Mob g : List.copyOf(guards)) {
+			if (moved >= 4) break;
+			if (g == bossGuard || !g.isAlive() || g.position().distanceTo(at) > 40 || !(g instanceof GuardEntity e) || e.mood() == GuardEntity.SPOTTED) continue;
+			List<Vec3> route = route(far.get(moved % Math.min(4, far.size())), moved);
+			float health = g.getHealth();
+			level.sendParticles(ParticleTypes.POOF, g.getX(), g.getY() + 0.8, g.getZ(), 12, 0.3, 0.5, 0.3, 0.02);
+			guards.remove(g);
+			g.discard();
+			Mob n = spawnGuard(route.get(0), false, route);
+			if (n != null) n.setHealth(health);
+			moved++;
+		}
+		return moved;
+	}
+
+	/** 錠のしくじり。中断・時間切れも同じ知らせで来るので、1回目は物音だけにする。 */
+	private void fumble(ServerPlayer p, int t, Vec3 at) {
+		if (++fumbles[t] < 2) {
+			telop(p, "錠がきしんだ…次にしくじると警報だ", 2);
+			sound(at, SoundEvents.ANVIL_LAND, 1.8f);
+			for (Mob g : guards) if (g instanceof GuardEntity e && g.position().distanceTo(at) < Vents.NOISE) e.hear(at);
+			return;
+		}
+		fumbles[t] = 0;
+		trip(p, "からくり錠が警報を鳴らした！");
+	}
+
+	private void steal(ServerPlayer p, int t) {
+		if (phase != Phase.RUN || taken[t]) return;
+		if (sealed[t]) {
+			telop(p, "この宝はもう封じられた", 2);
+			return;
+		}
+		Vec3 at = vec(plan.targets.get(t).focus);
+		hack(p, 3, "お宝の錠", (who, ok) -> {
+			if (phase != Phase.RUN || taken[t] || sealed[t]) return;
+			if (!ok) {
+				fumble(who, t, at);
+				return;
+			}
+			taken[t] = true;
+			goals++;
+			if (sealing == t) sealing = -1;
+			if (prizes[t] != null) prizes[t].discard();
+			set(plan.targets.get(t).focus, Mat.BRASS);
+			telopAll(who.getName().getString() + " がお宝を盗んだ！（" + goals + "/3）", 1);
+			sound(who.position(), SoundEvents.EXPERIENCE_ORB_PICKUP, 1f);
+			heistDone();
+		});
 	}
 
 	// ===== 毎tick =====
@@ -381,7 +607,7 @@ final class Job {
 			return true;
 		}
 		if (phase == Phase.BUILD) {
-			if (builder.step(level)) begin();
+			build();
 			return phase == Phase.OVER;
 		}
 		tickMembers();
@@ -391,6 +617,8 @@ final class Job {
 		}
 		tickGuards();
 		tickAlert();
+		machines.tick(activePlayers(), this::stoppedNow);
+		tickTraps();
 		if (phase == Phase.RUN) {
 			switch (type) {
 				case SWEEP -> tickSweep();
@@ -421,6 +649,24 @@ final class Job {
 		return false;
 	}
 
+	private void build() {
+		if (builder == null) {
+			if (!drawing.isDone()) return;
+			try {
+				Blueprint b = drawing.join();
+				plan = b.plan;
+				builder = b.builder;
+			} catch (RuntimeException e) {
+				amaguri.karakuri.Karakuri.LOGGER.error("屋敷を組めなかった", e);
+				telopAll("屋敷の準備に失敗した。もう一度受けてほしい", 2);
+				end(false);
+				return;
+			}
+		}
+		if (builder.step(level)) begin();
+		else if (age % 40 == 0) telopAll("屋敷を準備中… " + builder.percent() + "%", 0);
+	}
+
 	private void begin() {
 		// 準備中に帰った人は外す
 		members.keySet().removeIf(id -> player(id) == null || !player(id).isAlive() || !HideoutInit.isStashed(player(id)));
@@ -429,6 +675,8 @@ final class Job {
 			return;
 		}
 		phase = Phase.RUN;
+		machines = new Machines(level, plan, originX);
+		Vents.begin(level, plan, originX, machines);
 		startAge = age;
 		players = members.size();
 		revives = MissionRules.revives(players);
@@ -444,24 +692,24 @@ final class Job {
 		switch (type) {
 			case SWEEP -> {
 				goalTotal = 2;
-				spawnPatrol(MissionRules.sweepTotal(players) / 2);
+				spawnPatrol(MissionRules.sweepTotal(players) / 2, plan.targets.subList(0, 2));
 				sweepWave = 1;
 			}
 			case WIND -> {
 				goalTotal = 3;
-				spawnPatrol(2 + players);
-				springPos = vec(MansionPlan.center(plan.spring));
+				spawnPatrol(4 + players, plan.targets);
+				springPos = vec(plan.spring.focus);
 				springItem = prop(springPos, Items.CLOCK);
 			}
 			case HEIST -> {
 				goalTotal = 3;
-				spawnPatrol(3 + players * 2);
-				for (int t = 0; t < 3; t++) prizes[t] = prop(vec(MansionPlan.center(plan.targets.get(t))).add(0, 1.1, 0), Items.EMERALD);
+				spawnPatrol(4 + players * 2, plan.targets);
+				for (int t = 0; t < 3; t++) prizes[t] = prop(vec(plan.targets.get(t).focus).add(0, 1.1, 0), new Item[] {Items.EMERALD, Items.HEART_OF_THE_SEA, Items.NAUTILUS_SHELL}[t]);
 			}
 			case BOSS -> {
 				goalTotal = 3;
-				spawnPatrol(3 + players * 2);
-				for (int k = 0; k < 2; k++) prizes[k] = prop(vec(MansionPlan.center(plan.targets.get(k))).add(0, 1.1, 0), Items.TRIPWIRE_HOOK);
+				spawnPatrol(4 + players * 2, plan.targets);
+				for (int k = 0; k < 2; k++) prizes[k] = prop(vec(plan.targets.get(k).focus).add(0, 1.1, 0), Items.TRIPWIRE_HOOK);
 			}
 		}
 		sync();
@@ -506,15 +754,15 @@ final class Job {
 				telop(p, "復活！", 0);
 			}
 			if (!m.active()) continue;
-			if (p.getY() < MansionBuilder.BASE_Y - 8) toEntrance(p);
-			else if (p.onGround() && p.getY() >= MansionBuilder.BASE_Y + 0.9) m.safe = p.position();
+			if (p.getY() < MansionBuilder.BASE_Y - 4) toEntrance(p);
+			else if (p.onGround()) m.safe = p.position();
 		}
 	}
 
 	private void tickGuards() {
 		for (var it = guards.iterator(); it.hasNext();) {
 			Mob g = it.next();
-			if (g.isAlive() && g.getY() < MansionBuilder.BASE_Y - 8) g.discard();
+			if (g.isAlive() && g.getY() < MansionBuilder.BASE_Y - 4) g.discard();
 			if (!g.isAlive()) {
 				stopped++;
 				it.remove();
@@ -524,6 +772,7 @@ final class Job {
 
 	private void tickAlert() {
 		if (alert == Alert.CALM || age < alertEnd) return;
+		sealing = -1;
 		if (alert == Alert.ALARM) {
 			alert = Alert.SEARCH;
 			alertEnd = age + MissionRules.SEARCH_TICKS;
@@ -546,7 +795,7 @@ final class Job {
 		if (sweepWave == 1) {
 			sweepWave = 2;
 			int total = MissionRules.sweepTotal(players);
-			spawnPatrol(total - total / 2);
+			spawnPatrol(total - total / 2, plan.targets.subList(2, 4));
 			telopAll("第2波！", 2);
 		} else {
 			escape();
@@ -563,8 +812,7 @@ final class Job {
 	}
 
 	private void tickWind() {
-		MansionPlan.Spot clockSpot = MansionPlan.center(plan.targets.get(goals));
-		Vec3 clock = vec(clockSpot);
+		Vec3 clock = vec(plan.targets.get(goals).focus);
 		if (defending) {
 			defend(clock);
 			return;
@@ -599,20 +847,19 @@ final class Job {
 	}
 
 	private void defend(Vec3 clock) {
-		int cell = plan.targets.get(goals);
+		MansionPlan.Room room = plan.targets.get(goals);
 		int elapsed = MissionRules.DEFEND_TICKS - (defendEnd - age);
 		if (elapsed % 100 == 1) {
-			List<Vec3> around = List.of(vec(MansionPlan.at(cell, 7, 1, 6)), vec(MansionPlan.at(cell, 8, 1, 7)),
-				vec(MansionPlan.at(cell, 7, 1, 8)), vec(MansionPlan.at(cell, 6, 1, 7)));
-			List<Integer> from = plan.linked(cell);
-			from.remove(Integer.valueOf(plan.entrance));
-			if (from.isEmpty()) from = List.of(cell);
+			List<Vec3> around = new ArrayList<>();
+			for (int d = 0; d < 4; d++) around.add(vec(room.focus.add(Grid.DX[d], 0, Grid.DZ[d])));
+			// 扉と、時計から離れた持ち場から湧く
+			List<Vec3> from = new ArrayList<>();
+			for (Spot s : plan.entries(room)) from.add(vec(s));
+			for (Spot s : room.posts) if (s.distance(room.focus) > 8) from.add(vec(s));
 			int wave = 2 + players / 2;
 			for (int i = 0; i < wave && guards.size() < MissionRules.MAX_GUARDS; i++) {
-				int room = from.get(random.nextInt(from.size()));
-				List<MansionPlan.Spot> points = MansionPlan.patrolPoints(room);
 				int k = random.nextInt(around.size());
-				spawnGuard(vec(points.get(random.nextInt(points.size()))), false, List.of(around.get(k), around.get((k + 1) % around.size())));
+				spawnGuard(from.get(random.nextInt(from.size())), false, List.of(around.get(k), around.get((k + 1) % around.size())));
 			}
 		}
 		if (age % 20 == 0) {
@@ -639,7 +886,7 @@ final class Job {
 			if (goals >= 3) {
 				escape();
 			} else {
-				springPos = vec(MansionPlan.at(cell, 7, 1, 9));
+				springPos = vec(room.focus.add(1, 0, 1));
 				springItem = prop(springPos, Items.CLOCK);
 				pickupAfter = age + 20;
 				telopAll("巻き終わった！ 次の大時計へ（" + goals + "/3）", 1);
@@ -648,53 +895,125 @@ final class Job {
 	}
 
 	private void tickHeist() {
-		List<ServerPlayer> here = activePlayers();
-		for (int t = 0; t < 3; t++) {
-			if (taken[t]) continue;
-			int cell = plan.targets.get(t);
-			Vec3 center = vec(MansionPlan.center(cell));
-			if (plan.switchTrap[t] && !opened[t]) {
-				int on = (levers[t][0] ? 1 : 0) + (levers[t][1] ? 1 : 0);
-				int present = (int) members.values().stream().filter(m -> !m.out).count();
-				if (on < MissionRules.switchesNeeded(present)) continue;
-				opened[t] = true;
-				for (int x = 6; x <= 8; x++) for (int z = 6; z <= 8; z++) {
-					if (x == 7 && z == 7) continue;
-					for (int y = 1; y <= 2; y++) level.setBlock(pos(MansionPlan.at(cell, x, y, z)), Blocks.AIR.defaultBlockState(), 3);
-				}
-				telopAll("檻が開いた！", 1);
-				sound(center, SoundEvents.IRON_DOOR_OPEN, 1f);
-			}
-			if (!plan.switchTrap[t]) trap(here, cell);
-			for (ServerPlayer p : here) {
-				if (!near(p.position(), center, 1.8)) continue;
-				taken[t] = true;
-				goals++;
-				if (prizes[t] != null) prizes[t].discard();
-				telopAll("お宝を盗んだ！（" + goals + "/3）", 1);
-				sound(p.position(), SoundEvents.EXPERIENCE_ORB_PICKUP, 1f);
-				break;
-			}
+		if (sealing < 0) return;
+		int left = sealAt - age;
+		if (left > 0) {
+			if (left % 200 == 0 || left == 100) telopAll("封鎖まで あと" + left / 20 + "秒", 2);
+			if (left % 20 == 0) sound(vec(plan.targets.get(sealing).focus), SoundEvents.PISTON_EXTEND, 0.7f);
+			return;
 		}
-		if (goals >= 3) escape();
+		int t = sealing;
+		sealing = -1;
+		sealed[t] = true;
+		if (prizes[t] != null) prizes[t].discard();
+		set(plan.targets.get(t).focus, Mat.IRON);
+		sound(vec(plan.targets.get(t).focus), SoundEvents.ANVIL_LAND, 0.6f);
+		telopAll("お宝が1つ封じられた…", 2);
+		heistDone();
 	}
 
-	/** 光る床を踏むと警報。 */
-	private void trap(List<ServerPlayer> here, int cell) {
-		for (ServerPlayer p : here) {
-			Member m = members.get(p.getUUID());
-			if (!p.onGround() || age - m.lastTrap < 60) continue;
-			BlockPos under = BlockPos.containing(p.getX(), p.getY() - 0.05, p.getZ());
-			if (under.getY() != MansionBuilder.BASE_Y) continue;
-			int x = under.getX() - originX, z = under.getZ();
-			MansionPlan.Spot o = MansionPlan.at(cell, 0, 0, 0);
-			if (x < o.x() || x >= o.x() + MansionPlan.ROOM || z < o.z() || z >= o.z() + MansionPlan.ROOM) continue;
-			if (MansionPlan.get(blueprint, x, 0, z) != MansionPlan.Mat.GLOW) continue;
-			m.lastTrap = age;
-			m.spotted++;
-			spottedTotal++;
-			raiseAlarm();
-			telop(p, "光る床を踏んだ！", 2);
+	/** 盗むか封じられるかで全部片づいたら、1つでも盗めていれば脱出へ。 */
+	private void heistDone() {
+		int done = 0;
+		for (int t = 0; t < 3; t++) if (taken[t] || sealed[t]) done++;
+		if (done < 3) return;
+		if (goals > 0) {
+			escape();
+		} else {
+			telopAll("お宝は全部封じられた…", 2);
+			pendingEnd = false;
+		}
+	}
+
+	// ===== 宝物庫の仕掛け =====
+
+	/** 仕掛けに引っかかった。続けて鳴らないよう3秒あける。 */
+	private void trip(ServerPlayer p, String text) {
+		Member m = members.get(p.getUUID());
+		if (m == null || age - m.lastTrap < 60) return;
+		m.lastTrap = age;
+		m.spotted++;
+		spottedTotal++;
+		raiseAlarm(p.position());
+		telop(p, text, 2);
+	}
+
+	private void tickTraps() {
+		for (MansionPlan.Room m : plan.rooms) if (m.kind == RoomKind.VAULT_GLOW) glowFloor(m);
+		boolean ringing = false;
+		for (ServerPlayer p : activePlayers()) {
+			int room = roomOf(p.position());
+			if (room < 0 || stoppedNow(room)) continue;
+			switch (plan.rooms.get(room).kind) {
+				case VAULT_BEAM -> {
+					if (machines.touchesBeam(p, room)) trip(p, "光の糸に触れた！");
+				}
+				case VAULT_BLADE -> {
+					Vec3 push = machines.touchesBlade(p, room);
+					if (push != null && age - members.get(p.getUUID()).lastTrap >= 15) {
+						members.get(p.getUUID()).lastTrap = age;
+						p.hurtServer(level, level.damageSources().generic(), 4f);
+						p.setDeltaMovement(push);
+						p.hurtMarked = true;
+						sound(p.position(), SoundEvents.GRINDSTONE_USE, 1.6f);
+						suspicious();
+					}
+				}
+				case VAULT_GLOW -> {
+					if (p.onGround() && under(p) == Mat.GLOW) trip(p, "光る床を踏んだ！");
+				}
+				case VAULT_BELL -> {
+					// 絨毯の上は静か。板の上は足音ぶんだけ鈴が揺れる
+					Mat floor = under(p);
+					if (!p.onGround() || floor != Mat.SPRUCE && floor != Mat.BEAM_LIGHT || onCarpet(p)) continue;
+					double noise = MoveInit.noiseRadius(p);
+					if (noise < 3) continue;
+					ringing = true;
+					double before = bellGauge;
+					bellGauge += noise / 6;
+					if (age % 6 == 0) level.playSound(null, p.blockPosition(), SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.BLOCKS, 0.7f, 0.8f + (float) (bellGauge / MissionRules.BELL_LIMIT));
+					if (before < MissionRules.BELL_LIMIT / 2.0 && bellGauge >= MissionRules.BELL_LIMIT / 2.0) telop(p, "鈴が揺れている…静かに！", 2);
+					if (bellGauge < MissionRules.BELL_LIMIT) continue;
+					bellGauge = 0;
+					trip(p, "眠っていた人形が起きた！");
+					MansionPlan.Room m = plan.rooms.get(room);
+					for (int i = 0; i < 2 && guards.size() < MissionRules.MAX_GUARDS; i++) {
+						List<Vec3> route = route(m, i + 1);
+						spawnGuard(route.get(0), false, route);
+					}
+				}
+				default -> {
+				}
+			}
+		}
+		if (!ringing) bellGauge = Math.max(0, bellGauge - 0.5);
+	}
+
+	/** 足の下の床（絨毯は無視）。 */
+	private Mat under(ServerPlayer p) {
+		BlockPos b = BlockPos.containing(p.getX(), p.getY() - 0.1, p.getZ());
+		int x = b.getX() - originX, y = b.getY() - MansionBuilder.BASE_Y;
+		Mat m = plan.grid.get(x, y, b.getZ());
+		if (m == Mat.GLOW || m == Mat.GLOW_OFF) return level.getBlockState(b).is(Blocks.SEA_LANTERN) ? Mat.GLOW : Mat.GLOW_OFF;
+		return m;
+	}
+
+	private boolean onCarpet(ServerPlayer p) {
+		return plan.grid.get((int) Math.floor(p.getX()) - originX, (int) Math.floor(p.getY() + 0.05) - MansionBuilder.BASE_Y, (int) Math.floor(p.getZ())) == Mat.RED_CARPET;
+	}
+
+	private int glowPhase = -1;
+
+	/** 影踏みの床。2組が交互に光り、変わる1秒前に橙色で知らせる。 */
+	private void glowFloor(MansionPlan.Room m) {
+		int next = stoppedNow(m.index) ? 9 : MissionRules.glowPhase(age);
+		if (next == glowPhase) return;
+		glowPhase = next;
+		int y = m.layer * MansionPlan.CELL;
+		for (int z = m.cz * 8; z < (m.cz + m.d()) * 8; z++) for (int x = m.cx * 8; x < (m.cx + m.w()) * 8; x++) {
+			Mat first = plan.grid.get(x, y, z);
+			if (first != Mat.GLOW && first != Mat.GLOW_OFF) continue;
+			set(new Spot(x, y, z), MissionRules.glow(next, first == Mat.GLOW));
 		}
 	}
 
@@ -708,7 +1027,7 @@ final class Job {
 		}
 		for (int k = 0; k < 2; k++) {
 			if (taken[k]) continue;
-			Vec3 center = vec(MansionPlan.center(plan.targets.get(k)));
+			Vec3 center = vec(plan.targets.get(k).focus);
 			for (ServerPlayer p : activePlayers()) {
 				if (!near(p.position(), center, 1.8)) continue;
 				taken[k] = true;
@@ -720,11 +1039,8 @@ final class Job {
 			}
 		}
 		if (goals < 2) return;
-		for (MansionPlan.Spot s : MansionPlan.doorway(plan.boss, plan.linked(plan.boss).get(0)))
-			level.setBlock(pos(s), Blocks.AIR.defaultBlockState(), 3);
-		List<Vec3> route = new ArrayList<>();
-		for (MansionPlan.Spot s : MansionPlan.patrolPoints(plan.boss)) route.add(vec(s));
-		bossGuard = spawnGuard(vec(MansionPlan.center(plan.boss)), true, route);
+		for (Spot s : plan.bossDoor) set(s, Mat.AIR);
+		bossGuard = spawnGuard(vec(plan.boss.focus), true, route(plan.boss, 0));
 		telopAll("親方の間が開いた！", 2);
 		for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.IRON_DOOR_OPEN, 0.5f);
 	}
@@ -746,10 +1062,10 @@ final class Job {
 					int done = sweepWave == 1 ? total / 2 - guards.size() : total - guards.size();
 					progress = Math.max(0, done);
 					objective = "人形を止めろ（第" + sweepWave + "波）";
-					if (!guards.isEmpty() && guards.size() <= 3) marker = guards.get(0).position();
+					// 屋敷が広いので、いちばん近い人形へ案内する（人ごとに変える）
 				}
 				case WIND -> {
-					Vec3 clock = vec(MansionPlan.center(plan.targets.get(goals))).add(0, 2, 0);
+					Vec3 clock = vec(plan.targets.get(goals).focus).add(0, 2, 0);
 					if (defending) {
 						objective = "大時計を守れ（耐久 " + clockHp + "）";
 						marker = clock;
@@ -763,8 +1079,12 @@ final class Job {
 					}
 				}
 				case HEIST -> {
-					objective = "お宝を盗め";
-					for (int t = 0; t < 3 && marker == null; t++) if (!taken[t]) marker = vec(MansionPlan.center(plan.targets.get(t))).add(0, 1, 0);
+					objective = sealing >= 0 ? "封鎖の前に盗め！" : "お宝を盗め";
+					if (sealing >= 0) {
+						marker = vec(plan.targets.get(sealing).focus).add(0, 1, 0);
+						seconds = Math.max(0, (sealAt - age) / 20);
+					}
+					for (int t = 0; t < 3 && marker == null; t++) if (!taken[t] && !sealed[t]) marker = vec(plan.targets.get(t).focus).add(0, 1, 0);
 				}
 				case BOSS -> {
 					if (bossGuard != null) {
@@ -775,17 +1095,21 @@ final class Job {
 					} else {
 						objective = "鍵を集めろ";
 						total = 2;
-						for (int k = 0; k < 2 && marker == null; k++) if (!taken[k]) marker = vec(MansionPlan.center(plan.targets.get(k))).add(0, 1, 0);
+						for (int k = 0; k < 2 && marker == null; k++) if (!taken[k]) marker = vec(plan.targets.get(k).focus).add(0, 1, 0);
 					}
 				}
 			}
 		}
 		if (seconds < 0 && alert == Alert.ALARM) seconds = Math.max(0, (alertEnd - age) / 20);
-		MissionSyncPayload payload = new MissionSyncPayload(true, type.ordinal(), alert.ordinal(), progress, total, seconds, objective,
-			marker != null, marker == null ? 0f : (float) marker.x, marker == null ? 0f : (float) marker.y, marker == null ? 0f : (float) marker.z);
 		for (UUID id : members.keySet()) {
 			ServerPlayer p = player(id);
-			if (p != null) ServerPlayNetworking.send(p, payload);
+			if (p == null) continue;
+			Vec3 to = marker;
+			if (type == MissionType.SWEEP && phase == Phase.RUN) {
+				for (Mob g : guards) if (to == null || g.position().distanceToSqr(p.position()) < to.distanceToSqr(p.position())) to = g.position();
+			}
+			ServerPlayNetworking.send(p, new MissionSyncPayload(true, type.ordinal(), alert.ordinal(), progress, total, seconds, objective,
+				to != null, to == null ? 0f : (float) to.x, to == null ? 0f : (float) to.y, to == null ? 0f : (float) to.z));
 		}
 	}
 
@@ -806,7 +1130,8 @@ final class Job {
 			for (UUID id : members.keySet()) {
 				ServerPlayer p = player(id);
 				if (p == null) continue;
-				int oil = success ? MissionRules.oil(goalTotal, Loadout.stat(p, Stat.TREASURE_VALUE)) : 0;
+				// お宝泥棒は盗めた個数ぶん。隠し箱などの分は後から足す
+				int oil = success ? MissionRules.oil(type == MissionType.HEIST ? goals : goalTotal, Loadout.stat(p, Stat.TREASURE_VALUE)) + bonusOil : 0;
 				ServerPlayNetworking.send(p, new ResultPayload(success, type.ordinal(),
 					List.of("止めた数", "見つかった回数", "倒れた回数", "稼いだ油"),
 					List.of(stopped + "体", spottedTotal + "回", downsTotal + "回", Integer.toString(oil)), blunder));
@@ -815,7 +1140,7 @@ final class Job {
 					KEvents.drops.addOil(p, oil);
 					KEvents.drops.addPower(p, 1);
 					// お宝の歯車は成功した時だけまとめて渡す（途中でやめて稼げないように）
-					if (type == MissionType.HEIST) for (int i = 0; i < 3; i++) KEvents.drops.giveRandom(p);
+					for (int i = 0; i < (type == MissionType.HEIST ? goals : 0) + bonusGears; i++) KEvents.drops.giveRandom(p);
 					KEvents.drops.offerChoice(p);
 				}
 			}
@@ -835,7 +1160,6 @@ final class Job {
 		members.clear();
 		sweep(server, level);
 		guards.clear();
-		MansionBuilder.force(level, slot, false);
-		MissionState.get(server).setForced(-1);
+		Vents.clear();
 	}
 }

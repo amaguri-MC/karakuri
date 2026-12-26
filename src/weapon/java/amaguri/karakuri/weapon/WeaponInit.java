@@ -1,10 +1,12 @@
 package amaguri.karakuri.weapon;
 
+import amaguri.karakuri.Anim;
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.net.AmmoPayload;
 import amaguri.karakuri.net.TriggerPayload;
 import amaguri.karakuri.net.WeaponSelectPayload;
+import amaguri.karakuri.move.MoveInit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -19,6 +21,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.Registry;
@@ -48,6 +51,7 @@ public final class WeaponInit {
 	private static final class Session {
 		final WeaponState state = new WeaponState();
 		AmmoPayload sent;
+		boolean reloading;
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -65,6 +69,7 @@ public final class WeaponInit {
 				new WeaponItem(new Item.Properties().setId(key).stacksTo(1), w));
 		}
 
+		PayloadTypeRegistry.clientboundPlay().register(ShotPayload.TYPE, ShotPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(WeaponSelectPayload.TYPE, (payload, context) -> select(context.player(), payload.weapon()));
 		ServerPlayNetworking.registerGlobalReceiver(TriggerPayload.TYPE, (payload, context) -> trigger(context.player(), payload.action()));
 
@@ -184,7 +189,8 @@ public final class WeaponInit {
 			if (state.pull(now, interval)) attack(p, state, w, 0, interval);
 		} else if (action == 1) {
 			int charge = state.letGo(now, interval(p, w));
-			if (charge > 0) Combat.fire(p, w, charge, now);
+			if (charge > 0) attack(p, state, w, charge, interval(p, w));
+			heavy(p, state, w);
 		} else if (action == 2) {
 			state.reload(now);
 		} else if (action == 3) {
@@ -194,8 +200,30 @@ public final class WeaponInit {
 	}
 
 	private static void attack(ServerPlayer p, WeaponState state, Weapon w, int charge, int interval) {
-		if (w.slot == Weapon.Slot.MELEE) Combat.swing(p, w, state.combo(now, interval));
-		else Combat.fire(p, w, charge, now);
+		if (w.slot != Weapon.Slot.MELEE) {
+			Anim.play(p, w == Weapon.MAWARI || w == Weapon.YOBISUZU ? Anim.THROW : Anim.FIRE, Math.min(10, interval), w.ordinal());
+			Combat.fire(p, w, charge, now);
+			return;
+		}
+		MeleeRules.Move move = MeleeRules.pick(false, MoveInit.isSliding(p),
+			MeleeRules.falling(p.onGround(), p.getKnownMovement().y, p.isInWater()));
+		int stage = move == MeleeRules.Move.COMBO ? state.combo(now, interval) : 1;
+		Anim anim = switch (move) {
+			case AIR -> Anim.SPIN;
+			case SLIDE -> Anim.SWING_C;
+			default -> stage == 1 ? Anim.SWING_A : stage == 2 ? Anim.SWING_B : Anim.SWING_C;
+		};
+		Anim.play(p, anim, Math.max(6, Math.min(16, interval)), w.ordinal());
+		Combat.swing(p, w, move, stage);
+	}
+
+	/** 離したため攻撃を出す。 */
+	private static void heavy(ServerPlayer p, WeaponState state, Weapon w) {
+		if (w.slot != Weapon.Slot.MELEE) return;
+		int interval = MeleeRules.heavyInterval(interval(p, w));
+		if (!state.consumeHeavy(now, interval)) return;
+		Anim.play(p, Anim.HEAVY, Math.max(10, Math.min(20, interval)), w.ordinal());
+		Combat.swing(p, w, MeleeRules.Move.HEAVY, 1);
 	}
 
 	private static void tick(MinecraftServer server) {
@@ -214,6 +242,7 @@ public final class WeaponInit {
 			if (w != null) {
 				int interval = interval(p, w);
 				if (s.state.tick(now, interval)) attack(p, s.state, w, 0, interval);
+				heavy(p, s.state, w);
 			}
 			sync(p, s);
 		}
@@ -259,6 +288,9 @@ public final class WeaponInit {
 	/** 変わった時だけ本人へ送る。 */
 	private static void sync(ServerPlayer p, Session s) {
 		Weapon w = s.state.held();
+		boolean reloading = w != null && s.state.reloadLeft(now) > 0;
+		if (reloading && !s.reloading) Anim.play(p, Anim.RELOAD, w.reload, w.ordinal());
+		s.reloading = reloading;
 		AmmoPayload next = w == null ? new AmmoPayload(-1, 0, 0, 0)
 			: new AmmoPayload(w.ordinal(), s.state.ammo(), s.state.reloadLeft(now), s.state.chargePercent(now));
 		if (next.equals(s.sent) || !ServerPlayNetworking.canSend(p, AmmoPayload.TYPE)) return;

@@ -2,6 +2,7 @@ package amaguri.karakuri;
 
 import amaguri.karakuri.gear.GearInit;
 import amaguri.karakuri.guard.GuardInit;
+import amaguri.karakuri.hack.HackInit;
 import amaguri.karakuri.hideout.HideoutInit;
 import amaguri.karakuri.mission.MissionInit;
 import amaguri.karakuri.move.MoveInit;
@@ -31,6 +32,8 @@ public class Karakuri implements ModInitializer {
 		GearInit.init();
 		MoveInit.init();
 		OutfitInit.init();
+		Aim.init();
+		HackInit.init();
 		WeaponInit.init();
 		HideoutInit.init();
 		MissionInit.init();

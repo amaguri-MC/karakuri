@@ -45,12 +45,14 @@ public final class MissionInit {
 	public static final ResourceKey<Level> MANSION = ResourceKey.create(Registries.DIMENSION, Karakuri.id("mansion"));
 
 	private static Job job;
+	private static MansionBuilder.Demolition demolition;
 	private static int ticks;
 
 	private MissionInit() {}
 
 	public static void init() {
 		MissionState.init();
+		MansionBlocks.init();
 		KEvents.guards = new KEvents.GuardListener() {
 			@Override public void onGuardDown(ServerLevel level, Vec3 pos, boolean boss, ServerPlayer killer) {
 				if (job != null && level == job.level()) job.guardDown(killer);
@@ -105,13 +107,9 @@ public final class MissionInit {
 		});
 
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			// 前回の残りは、番号を覚えているので順に片付く
 			job = null;
-			MissionState state = MissionState.get(server);
-			ServerLevel level = server.getLevel(MANSION);
-			if (level != null && state.forced() >= 0) {
-				MansionBuilder.force(level, state.forced(), false);
-				state.setForced(-1);
-			}
+			demolition = null;
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> stop());
 
@@ -124,10 +122,13 @@ public final class MissionInit {
 		BlockPos pos = hit.getBlockPos();
 		BlockState state = level.getBlockState(pos);
 		boolean table = state.is(Blocks.SMITHING_TABLE);
-		if (!table && !state.is(Blocks.LEVER)) return InteractionResult.PASS;
+		boolean device = state.is(MansionBlocks.CONSOLE) || state.is(Blocks.CHEST);
+		// 炉・樽などの画面は開かせない
+		boolean container = state.hasBlockEntity();
+		if (!table && !device && !container) return InteractionResult.PASS;
 		if (player instanceof ServerPlayer p && hand == InteractionHand.MAIN_HAND) {
 			if (table) ServerPlayNetworking.send(p, new OpenBoardPayload(0));
-			else if (job != null) job.pull(p, pos);
+			else if (device && job != null) job.use(p, pos);
 		}
 		return InteractionResult.SUCCESS;
 	}
@@ -166,6 +167,25 @@ public final class MissionInit {
 		ticks++;
 		if (job != null && job.tick()) job = null;
 		if (ticks % 20 == 0) sweepStrays(server);
+		demolish(server);
+	}
+
+	/** 終わった屋敷を少しずつ消す。建てている間は休む。 */
+	private static void demolish(MinecraftServer server) {
+		if (job != null && job.building()) return;
+		ServerLevel level = server.getLevel(MANSION);
+		if (level == null) return;
+		MissionState state = MissionState.get(server);
+		if (demolition == null) {
+			if (ticks % 20 != 0) return;
+			int slot = state.nextDirty(job == null ? -1 : job.slot());
+			if (slot < 0) return;
+			demolition = new MansionBuilder.Demolition(slot);
+		}
+		if (demolition.step(level)) {
+			state.cleaned(demolition.slot);
+			demolition = null;
+		}
 	}
 
 	/** 戻し忘れ（切断・再起動など）を戻し、使っていない屋敷の実体を片付ける。 */

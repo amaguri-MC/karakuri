@@ -1,0 +1,1 @@
+{"variants": {"facing=north": {"model": "karakuri:block/vent"}, "facing=east": {"model": "karakuri:block/vent", "y": 90}, "facing=south": {"model": "karakuri:block/vent", "y": 180}, "facing=west": {"model": "karakuri:block/vent", "y": 270}}}

@@ -59,7 +59,7 @@ final class Firework {
 		Cracker(ServerPlayer p) {
 			super(p, 40);
 			pos = p.getEyePosition().add(0, -0.2, 0);
-			vel = p.getLookAngle().scale(1.1);
+			vel = amaguri.karakuri.Aim.dir(p).scale(1.1);
 			ball = Effects.prop(p.level(), pos, Items.FIRE_CHARGE);
 		}
 

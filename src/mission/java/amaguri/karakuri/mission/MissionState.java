@@ -3,6 +3,8 @@ package amaguri.karakuri.mission;
 import amaguri.karakuri.Karakuri;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.server.MinecraftServer;
@@ -27,20 +29,24 @@ public class MissionState extends SavedData {
 
 	public static final Codec<MissionState> CODEC = RecordCodecBuilder.create(i -> i.group(
 		Codec.INT.optionalFieldOf("slot", 0).forGetter(s -> s.slot),
-		Codec.INT.optionalFieldOf("forced", -1).forGetter(s -> s.forced)
+		Codec.INT.optionalFieldOf("forced", -1).forGetter(s -> -1),
+		Codec.INT.listOf().optionalFieldOf("dirty", List.of()).forGetter(s -> List.copyOf(s.dirty))
 	).apply(i, MissionState::new));
 
 	public static final SavedDataType<MissionState> TYPE = new SavedDataType<>(
 		Karakuri.id("mission"), MissionState::new, CODEC, DataFixTypes.LEVEL);
 
 	private int slot = 0;
-	private int forced = -1;
+	/** 建てたまま片付いていない屋敷の番号。 */
+	private final List<Integer> dirty = new ArrayList<>();
 
 	public MissionState() {}
 
-	private MissionState(int slot, int forced) {
+	/** forced は旧版が固定したままの番号。 */
+	private MissionState(int slot, int forced, List<Integer> dirty) {
 		this.slot = slot;
-		this.forced = forced;
+		this.dirty.addAll(dirty);
+		if (forced >= 0 && !dirty.contains(forced)) this.dirty.add(forced);
 	}
 
 	public static MissionState get(MinecraftServer server) {
@@ -63,18 +69,22 @@ public class MissionState extends SavedData {
 		p.removeAttached(RETURN);
 	}
 
-	public int nextSlot() {
+	/** 新しい場所。片付けるまで覚えておく。 */
+	int nextSlot() {
 		slot++;
+		dirty.add(slot);
 		setDirty();
 		return slot;
 	}
 
-	public int forced() {
-		return forced;
+	/** 次に片付ける番号。無ければ -1。building は使用中の番号。 */
+	int nextDirty(int building) {
+		for (int d : dirty) if (d != building) return d;
+		return -1;
 	}
 
-	public void setForced(int slot) {
-		forced = slot;
+	void cleaned(int slot) {
+		dirty.remove(Integer.valueOf(slot));
 		setDirty();
 	}
 }

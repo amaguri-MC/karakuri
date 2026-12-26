@@ -1,5 +1,6 @@
 package amaguri.karakuri.move;
 
+import amaguri.karakuri.Anim;
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Stat;
@@ -107,6 +108,7 @@ final class MoveServer {
 			if (s.gliding) {
 				s.gliding = false;
 				s.safeUntil = now + 30;
+				Anim.play(player, Anim.NONE, 0, 0);
 			}
 			return;
 		}
@@ -116,18 +118,27 @@ final class MoveServer {
 			case 0 -> {
 				s.slideUntil = now + MoveMath.slideTicks(Loadout.stat(player, Stat.SLIDE_DISTANCE));
 				effect(player, 6, SoundEvents.WOOL_STEP, 0.6f, 0.7f);
+				Anim.play(player, Anim.SLIDE, (int) (s.slideUntil - now), 0);
 			}
 			case 1 -> {
 				int air = MoveMath.airTicks(MoveMath.bigJumpVelocity(Loadout.stat(player, Stat.JUMP_HEIGHT)));
 				s.safeUntil = Math.max(s.safeUntil, now + air + 10);
 				effect(player, 14, SoundEvents.BREEZE_JUMP, 0.5f, 1.0f);
+				Anim.play(player, Anim.BIG_JUMP, air, 0);
 			}
-			case 2 -> effect(player, 8, SoundEvents.PHANTOM_FLAP, 0.4f, 1.6f);
-			case 3 -> effect(player, 8, SoundEvents.WOOL_STEP, 0.8f, 1.4f);
+			case 2 -> {
+				effect(player, 8, SoundEvents.PHANTOM_FLAP, 0.4f, 1.6f);
+				Anim.play(player, Anim.DOUBLE_JUMP, MoveMath.DOUBLE_JUMP_ANIM, 0);
+			}
+			case 3 -> {
+				effect(player, 8, SoundEvents.WOOL_STEP, 0.8f, 1.4f);
+				Anim.play(player, Anim.WALL_KICK, MoveMath.WALL_KICK_ANIM, 0);
+			}
 			default -> {
 				s.gliding = true;
 				s.glideUntil = now + glideMax - s.glided;
 				effect(player, 4, SoundEvents.PHANTOM_FLAP, 0.3f, 1.2f);
+				Anim.play(player, Anim.GLIDE, (int) (s.glideUntil - now), 0);
 			}
 		}
 	}
@@ -153,6 +164,7 @@ final class MoveServer {
 				if (now > s.glideUntil) {
 					s.gliding = false;
 					s.safeUntil = now + 30;
+					Anim.play(player, Anim.NONE, 0, 0);
 				} else {
 					player.resetFallDistance();
 				}

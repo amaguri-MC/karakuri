@@ -1,10 +1,13 @@
 package amaguri.karakuri.weapon;
 
+import amaguri.karakuri.Aim;
 import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Stat;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.guard.GuardLogic;
+import amaguri.karakuri.mission.Vents;
+import amaguri.karakuri.net.HitPayload;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,8 +15,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -40,7 +45,11 @@ final class Combat {
 	private static final int BELL_TICKS = 120;
 	private static final int DROWSY_TICKS = 60;
 
-	private record Hit(Vec3 end, GuardEntity guard) {}
+	/** block は壁で止まった時のブロック。 */
+	private record Hit(Vec3 end, GuardEntity guard, BlockPos block) {}
+
+	/** HitPayload の kind に足す印。 */
+	private static final int CRIT = 4, HEAD = 8;
 
 	private record Bell(UUID owner, ResourceKey<Level> level, Vec3 pos, long until) {}
 
@@ -81,22 +90,38 @@ final class Combat {
 				bestSq = from.distanceToSqr(at);
 			}
 		}
-		return new Hit(bestAt, best);
+		BlockPos block = best == null && wall.getType() != HitResult.Type.MISS ? wall.getBlockPos() : null;
+		return new Hit(bestAt, best, block);
 	}
 
-	private static void trail(ServerLevel level, ParticleOptions type, Vec3 from, Vec3 to, double step) {
-		Vec3 line = to.subtract(from);
-		double len = line.length();
-		if (len < 1.0e-4) return;
-		Vec3 dir = line.scale(1 / len);
-		for (double d = 1; d < len; d += step) {
-			Vec3 at = from.add(dir.scale(d));
-			level.sendParticles(type, at.x, at.y - 0.15, at.z, 1, 0, 0, 0, 0);
+	/** 本人と周りの画面へ演出を送る。 */
+	private static void show(ServerPlayer p, Weapon w, int kind, int arg, Vec3 from, Vec3 to) {
+		ShotPayload payload = new ShotPayload(p.getId(), w.ordinal(), kind, arg, from, to);
+		if (p.connection != null && ServerPlayNetworking.canSend(p, ShotPayload.TYPE)) ServerPlayNetworking.send(p, payload);
+		for (ServerPlayer o : PlayerLookup.tracking(p)) {
+			if (o != p && ServerPlayNetworking.canSend(o, ShotPayload.TYPE)) ServerPlayNetworking.send(o, payload);
 		}
 	}
 
-	private static void sound(ServerLevel level, Vec3 at, SoundEvent s, float volume, float pitch) {
-		level.playSound(null, at.x, at.y, at.z, s, SoundSource.PLAYERS, volume, pitch);
+	private static void tracer(ServerPlayer p, Weapon w, Vec3 from, Hit hit) {
+		show(p, w, ShotPayload.TRACER, hit.guard != null ? 2 : hit.block != null ? 1 : 0, from, hit.end);
+	}
+
+	private static boolean crit(ServerPlayer p) {
+		return p.getRandom().nextDouble() < MeleeRules.CRIT_CHANCE;
+	}
+
+	private static boolean head(GuardEntity g, Vec3 at) {
+		return MeleeRules.headshot(at.y, g.getY(), g.getBbHeight());
+	}
+
+	/** 実際に減った体力を本人の画面へ。 */
+	private static void report(ServerPlayer p, GuardEntity g, float before, Vec3 at, boolean behind, boolean crit, boolean head) {
+		if (p.connection == null || !ServerPlayNetworking.canSend(p, HitPayload.TYPE)) return;
+		float dealt = before - Math.max(0, g.getHealth());
+		int kind = !g.isAlive() ? 2 : dealt <= 0 ? 3 : behind ? 1 : 0;
+		if (dealt > 0) kind |= (crit ? CRIT : 0) | (head ? HEAD : 0);
+		ServerPlayNetworking.send(p, new HitPayload(g.getId(), Math.max(0, dealt), kind, at.x, at.y, at.z));
 	}
 
 	/** 当たった手応え。本人にだけ鳴らす。 */
@@ -114,77 +139,96 @@ final class Combat {
 		}
 	}
 
-	/** 射撃のダメージ。背後からは2倍（近接扱いではないので一撃にはならない）。 */
-	private static void shot(ServerPlayer p, GuardEntity g, float amount, boolean quiet) {
+	/** 射撃のダメージ。背後からは2倍（近接扱いではないので一撃にはならない）。会心と頭は呼び出し側の値。 */
+	private static void shot(ServerPlayer p, GuardEntity g, float amount, boolean quiet, Vec3 at, boolean crit, boolean head) {
 		if (!g.isAlive() || amount <= 0) return;
 		ServerLevel level = p.level();
-		if (GuardLogic.isBehind(g.yBodyRot, p.getX() - g.getX(), p.getZ() - g.getZ())) amount *= 2;
+		boolean behind = GuardLogic.isBehind(g.yBodyRot, p.getX() - g.getX(), p.getZ() - g.getZ());
+		amount = MeleeRules.damage(behind ? amount * 2 : amount, crit, false);
 		DamageSource source = new DamageSource(
 			level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(DamageTypes.ARROW), null, p);
 		// 連射や同時の着弾が無敵時間で消えないようにする
 		g.invulnerableTime = 0;
+		float before = g.getHealth();
 		Vec3 motion = g.getDeltaMovement();
 		if (quiet) g.hurtQuietly(level, source, amount);
 		else g.hurtServer(level, source, amount);
 		g.setDeltaMovement(motion);
+		report(p, g, before, at, behind, crit, head);
+	}
+
+	/** 会心と頭を抽選・判定して撃ち込む。 */
+	private static void strike(ServerPlayer p, GuardEntity g, float amount, boolean quiet, Vec3 at) {
+		boolean head = head(g, at);
+		shot(p, g, head ? amount * MeleeRules.HEAD_POWER : amount, quiet, at, crit(p), head);
 	}
 
 	// ===== 射撃 =====
 
+	/** 銃口と、そこから照準の指す点への向き。 */
+	private record Line(Vec3 from, Vec3 dir) {}
+
+	private static Line line(ServerPlayer p, double range) {
+		Vec3 eye = p.getEyePosition();
+		Vec3 dir = Aim.dir(p);
+		Vec3 target = ray(p, eye, dir, range).end;
+		Vec3 muzzle = MeleeRules.muzzle(p.position(), p.getEyeHeight(), MeleeRules.yawOf(dir, p.getYRot()));
+		// 壁に張り付いている時や目の前を狙う時は目から
+		if (!clear(p, eye, muzzle) || target.distanceToSqr(eye) < 4) return new Line(eye, dir);
+		return new Line(muzzle, target.subtract(muzzle).normalize());
+	}
+
 	/** charge は遠雷のためた tick。 */
 	static void fire(ServerPlayer p, Weapon w, int charge, long now) {
 		ServerLevel level = p.level();
-		Vec3 eye = p.getEyePosition();
-		Vec3 look = p.getLookAngle();
+		Line line = line(p, w.range);
+		Vec3 from = line.from;
+		Vec3 look = line.dir;
 		p.swing(InteractionHand.MAIN_HAND, true);
+		double power = WeaponMath.charge(charge);
+		WeaponSounds.use(level, from, w, w == Weapon.ENRAI ? (float) power : 0);
 		switch (w) {
-			case SAMIDARE -> {
-				sound(level, eye, SoundEvents.CROSSBOW_SHOOT, 0.5f, 1.6f);
-				single(p, eye, look, w.range, w.damage, ParticleTypes.CRIT, 1.0, 1.4f);
-			}
-			case ENRAI -> {
-				double power = WeaponMath.charge(charge);
-				sound(level, eye, SoundEvents.FIREWORK_ROCKET_BLAST, 1.2f, (float) (1.2 - 0.6 * power));
-				single(p, eye, look, w.range, (float) (w.damage * power), ParticleTypes.END_ROD, 0.7, 0.7f);
-			}
-			case HAYAUCHI -> {
-				sound(level, eye, SoundEvents.DISPENSER_LAUNCH, 0.8f, 1.5f);
-				single(p, eye, look, w.range, w.damage, ParticleTypes.CRIT, 2.0, 1.1f);
-			}
+			case SAMIDARE -> single(p, w, from, look, w.damage, 1.4f);
+			case ENRAI -> single(p, w, from, look, (float) (w.damage * power), 0.7f);
+			case HAYAUCHI -> single(p, w, from, look, w.damage, 1.1f);
 			case NEMURI -> {
-				sound(level, eye, SoundEvents.SNOWBALL_THROW, 0.2f, 2.0f);
-				Hit hit = ray(p, eye, look, w.range);
-				trail(level, ParticleTypes.WHITE_SMOKE, eye, hit.end, 1.5);
+				Hit hit = ray(p, from, look, w.range + 1);
+				tracer(p, w, from, hit);
 				if (hit.guard != null) {
 					hit.guard.drowse(DROWSY_TICKS);
-					shot(p, hit.guard, w.damage, true);
+					strike(p, hit.guard, w.damage, true, hit.end);
 					ping(p, 1.8f);
 				}
+				vent(p, hit, w.damage);
 			}
-			case TAIRIN -> tairin(p, w, eye, look);
-			case TOORIAME -> tooriame(p, w, eye, look);
-			case MAWARI -> mawari(p, w, eye, look);
-			case YOBISUZU -> yobisuzu(p, w, eye, look, now);
+			case TAIRIN -> tairin(p, w, from, look);
+			case TOORIAME -> tooriame(p, w, from, look);
+			case MAWARI -> mawari(p, w, from, look);
+			case YOBISUZU -> yobisuzu(p, w, from, look, now);
 			default -> {}
 		}
 		noise(p, p.position(), w.noise);
 	}
 
-	private static void single(ServerPlayer p, Vec3 eye, Vec3 dir, double range, float damage,
-			ParticleOptions particle, double step, float pitch) {
-		Hit hit = ray(p, eye, dir, range);
-		trail(p.level(), particle, eye, hit.end, step);
+	private static void vent(ServerPlayer p, Hit hit, float damage) {
+		if (hit.block != null) Vents.hit(p.level(), hit.block, p, damage);
+	}
+
+	private static void single(ServerPlayer p, Weapon w, Vec3 from, Vec3 dir, float damage, float pitch) {
+		Hit hit = ray(p, from, dir, w.range + 1);
+		tracer(p, w, from, hit);
 		if (hit.guard != null) {
-			shot(p, hit.guard, damage, false);
+			strike(p, hit.guard, damage, false, hit.end);
 			ping(p, pitch);
 		}
+		vent(p, hit, damage);
 	}
 
 	private static void tairin(ServerPlayer p, Weapon w, Vec3 eye, Vec3 look) {
 		ServerLevel level = p.level();
-		sound(level, eye, SoundEvents.FIREWORK_ROCKET_LAUNCH, 1.0f, 0.7f);
-		Hit hit = ray(p, eye, look, w.range);
-		trail(level, ParticleTypes.FIREWORK, eye, hit.end, 1.0);
+		Hit hit = ray(p, eye, look, w.range + 1);
+		tracer(p, w, eye, hit);
+		vent(p, hit, w.damage);
 		// 壁の中から爆ぜないように少し手前
 		Vec3 at = hit.end.subtract(look.scale(0.2));
 		for (int color : new int[] {0xE8473F, 0xF2B134, 0x4A8FE0}) {
@@ -192,11 +236,13 @@ final class Combat {
 		}
 		level.sendParticles(ParticleTypes.FIREWORK, at.x, at.y, at.z, 30, 0.1, 0.1, 0.1, 0.15);
 		sound(level, at, SoundEvents.FIREWORK_ROCKET_BLAST, 2.0f, 1.0f);
+		sound(level, at, SoundEvents.GENERIC_EXPLODE.value(), 1.0f, 1.1f);
+		show(p, w, ShotPayload.BLAST, 0, at, at);
 		boolean any = false;
 		for (GuardEntity g : guards(level, new AABB(at, at).inflate(WeaponMath.BLAST_RADIUS + 1))) {
 			double ratio = WeaponMath.falloff(Math.sqrt(g.getBoundingBox().distanceToSqr(at)));
 			if (ratio <= 0 || g != hit.guard && !clear(p, at, center(g))) continue;
-			shot(p, g, (float) (w.damage * ratio), false);
+			shot(p, g, (float) (w.damage * ratio), false, center(g), crit(p), false);
 			any = true;
 		}
 		if (any) ping(p, 0.9f);
@@ -204,30 +250,37 @@ final class Combat {
 	}
 
 	private static void tooriame(ServerPlayer p, Weapon w, Vec3 eye, Vec3 look) {
-		ServerLevel level = p.level();
-		sound(level, eye, SoundEvents.DISPENSER_LAUNCH, 1.0f, 0.6f);
-		sound(level, eye, SoundEvents.BREEZE_JUMP, 0.5f, 1.8f);
 		Map<GuardEntity, Float> total = new LinkedHashMap<>();
+		Map<GuardEntity, Vec3> where = new LinkedHashMap<>();
+		Set<GuardEntity> heads = new HashSet<>();
+		Map<BlockPos, Float> blocks = new LinkedHashMap<>();
 		for (int i = 0; i < WeaponMath.PELLETS; i++) {
 			Hit hit = ray(p, eye, WeaponMath.pellet(look, i), w.range);
-			trail(level, ParticleTypes.SMOKE, eye, hit.end, 2.0);
-			if (hit.guard != null) total.merge(hit.guard, w.damage, Float::sum);
+			tracer(p, w, eye, hit);
+			if (hit.block != null) blocks.merge(hit.block, w.damage, Float::sum);
+			if (hit.guard == null) continue;
+			boolean head = head(hit.guard, hit.end);
+			total.merge(hit.guard, head ? w.damage * MeleeRules.HEAD_POWER : w.damage, Float::sum);
+			where.putIfAbsent(hit.guard, hit.end);
+			if (head) heads.add(hit.guard);
 		}
-		total.forEach((g, amount) -> shot(p, g, amount, false));
+		total.forEach((g, amount) -> shot(p, g, amount, false, where.get(g), crit(p), heads.contains(g)));
+		blocks.forEach((pos, amount) -> Vents.hit(p.level(), pos, p, amount));
 		if (!total.isEmpty()) ping(p, 1.0f);
 	}
 
 	private static void mawari(ServerPlayer p, Weapon w, Vec3 eye, Vec3 look) {
 		ServerLevel level = p.level();
-		sound(level, eye, SoundEvents.SNOWBALL_THROW, 0.7f, 0.6f);
-		Hit hit = ray(p, eye, look, w.range);
-		trail(level, ParticleTypes.WAX_ON, eye, hit.end, 0.8);
+		Hit hit = ray(p, eye, look, w.range + 1);
+		tracer(p, w, eye, hit);
+		vent(p, hit, w.damage);
 		GuardEntity g = hit.guard;
+		Vec3 at = hit.end;
 		Set<GuardEntity> done = new HashSet<>();
 		while (g != null) {
 			done.add(g);
 			Vec3 from = center(g);
-			shot(p, g, w.damage, false);
+			strike(p, g, w.damage, false, at);
 			sound(level, from, SoundEvents.CHAIN_HIT, 0.6f, 1.2f + 0.2f * done.size());
 			ping(p, 1.0f + 0.2f * done.size());
 			if (done.size() >= WeaponMath.CHAIN_TARGETS) break;
@@ -240,15 +293,18 @@ final class Combat {
 					best = d;
 				}
 			}
-			if (g != null) trail(level, ParticleTypes.WAX_ON, from, center(g), 0.8);
+			if (g != null) {
+				at = center(g);
+				show(p, w, ShotPayload.TRACER, 2, from, at);
+			}
 		}
 	}
 
 	private static void yobisuzu(ServerPlayer p, Weapon w, Vec3 eye, Vec3 look, long now) {
 		ServerLevel level = p.level();
-		sound(level, eye, SoundEvents.SNOWBALL_THROW, 0.3f, 1.2f);
-		Hit hit = ray(p, eye, look, w.range);
-		trail(level, ParticleTypes.NOTE, eye, hit.end, 2.0);
+		Hit hit = ray(p, eye, look, w.range + 1);
+		tracer(p, w, eye, hit);
+		vent(p, hit, w.damage);
 		Vec3 at = hit.guard != null ? hit.guard.position() : hit.end.subtract(look.scale(0.3));
 		// 床に落とす
 		BlockHitResult floor = level.clip(new ClipContext(at, at.add(0, -16, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
@@ -281,7 +337,7 @@ final class Combat {
 			for (GuardEntity g : guards(level, new AABB(at, at).inflate(WeaponMath.BELL_RADIUS + 1))) {
 				if (g.getBoundingBox().distanceToSqr(at) > WeaponMath.BELL_RADIUS * WeaponMath.BELL_RADIUS
 					|| !clear(p, at, center(g))) continue;
-				shot(p, g, Weapon.YOBISUZU.damage, true);
+				shot(p, g, Weapon.YOBISUZU.damage, true, center(g), crit(p), false);
 				any = true;
 			}
 			if (any) ping(p, 1.5f);
@@ -311,57 +367,101 @@ final class Combat {
 
 	// ===== 近接 =====
 
-	/** third は黒猫の3発目。 */
-	static void swing(ServerPlayer p, Weapon w, boolean third) {
+	static void swing(ServerPlayer p, Weapon w, MeleeRules.Move move, int stage) {
 		ServerLevel level = p.level();
 		p.swing(InteractionHand.MAIN_HAND, true);
-		float damage = (float) (w.damage * Loadout.stat(p, Stat.MELEE_DAMAGE));
-		if (third && w == Weapon.KURONEKO) damage *= 1.5f;
-		effects(p, w, third);
+		Vec3 aim = Aim.dir(p);
+		float yaw = MeleeRules.yawOf(aim, p.getYRot());
+		double range = MeleeRules.range(w.range, move);
+		double arc = MeleeRules.arc(WeaponMath.arc(w), move);
+		float damage = (float) (w.damage * Loadout.stat(p, Stat.MELEE_DAMAGE)) * MeleeRules.power(move, stage);
+		Vec3 front = p.position().add(Vec3.directionFromRotation(0, yaw).scale(1.6)).add(0, 1.1, 0);
+		WeaponSounds.use(level, front, w, move == MeleeRules.Move.HEAVY ? 1 : (stage - 1) / 2f);
+		if (move == MeleeRules.Move.HEAVY || move == MeleeRules.Move.AIR) WeaponSounds.impact(level, front);
+		show(p, w, switch (move) {
+			case COMBO -> ShotPayload.COMBO;
+			case HEAVY -> ShotPayload.HEAVY;
+			case AIR -> ShotPayload.AIR;
+			case SLIDE -> ShotPayload.SLIDE;
+		}, stage, p.position(), aim);
+
+		// 吸い付き・滑り込み。速度で動かすので壁は抜けない
+		GuardEntity near = null;
+		double lunge = 0;
+		if (move == MeleeRules.Move.SLIDE) {
+			push(p, yaw, 2);
+		} else if (move != MeleeRules.Move.AIR) {
+			near = lungeTarget(p, yaw, range);
+			if (near != null) {
+				lunge = MeleeRules.lunge(flat(p, near) - near.getBbWidth() / 2, range);
+				if (lunge > 0.1) push(p, yaw, lunge);
+			}
+		}
+
+		Vec3 eye = p.getEyePosition();
 		boolean any = false;
-		for (GuardEntity g : guards(level, p.getBoundingBox().inflate(w.range + 2))) {
+		for (GuardEntity g : guards(level, p.getBoundingBox().inflate(range + MeleeRules.MAX_LUNGE + 2))) {
 			double dx = g.getX() - p.getX();
 			double dz = g.getZ() - p.getZ();
 			double flat = Math.sqrt(dx * dx + dz * dz);
 			AABB box = g.getBoundingBox();
-			if (flat - g.getBbWidth() / 2 > w.range || box.maxY < p.getY() - 1 || box.minY > p.getY() + 3) continue;
-			if (flat > 0.5 && !WeaponMath.inArc(p.getYRot(), dx, dz, WeaponMath.arc(w))) continue;
+			double reach = g == near ? range + lunge : range;
+			if (flat - g.getBbWidth() / 2 > reach || box.maxY < p.getY() - (move == MeleeRules.Move.AIR ? 3 : 1)
+				|| box.minY > p.getY() + 3) continue;
+			if (flat > 0.5 && !WeaponMath.inArc(yaw, dx, dz, arc)) continue;
 			if (!p.hasLineOfSight(g)) continue;
+			// 照準が頭を通っていれば頭
+			Vec3 aimed = box.inflate(0.15).clip(eye, eye.add(aim.scale(reach + 3))).orElse(null);
+			boolean head = aimed != null && head(g, aimed);
+			boolean crit = crit(p);
+			boolean behind = GuardLogic.isBehind(g.yBodyRot, p.getX() - g.getX(), p.getZ() - g.getZ());
+			float before = g.getHealth();
 			g.invulnerableTime = 0;
-			g.hurtServer(level, level.damageSources().playerAttack(p), damage);
+			g.hurtServer(level, level.damageSources().playerAttack(p), MeleeRules.damage(damage, crit, head));
+			report(p, g, before, aimed != null ? aimed : center(g), behind, crit, head);
 			if (w == Weapon.KAZEKIRI && !g.isBoss() && flat > 1.0e-4) g.push(dx / flat * 1.2, 0.3, dz / flat * 1.2);
 			any = true;
 		}
-		if (any) ping(p, third ? 1.6f : 1.0f);
+		// 換気扇などのブロック
+		BlockHitResult block = level.clip(new ClipContext(eye, eye.add(aim.scale(range + 0.5)),
+			ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+		if (block.getType() != HitResult.Type.MISS) Vents.hit(level, block.getBlockPos(), p, damage);
+		if (any) ping(p, stage >= 3 || move == MeleeRules.Move.HEAVY ? 1.6f : 1.0f);
 		noise(p, p.position(), w.noise);
 	}
 
-	private static void effects(ServerPlayer p, Weapon w, boolean third) {
-		ServerLevel level = p.level();
-		Vec3 front = p.position().add(Vec3.directionFromRotation(0, p.getYRot()).scale(1.6)).add(0, 1.1, 0);
-		switch (w) {
-			case KURONEKO -> {
-				sound(level, front, third ? SoundEvents.PLAYER_ATTACK_CRIT : SoundEvents.PLAYER_ATTACK_STRONG, 0.6f, 1.5f);
-				level.sendParticles(ParticleTypes.CRIT, front.x, front.y, front.z, third ? 14 : 5, 0.4, 0.2, 0.4, 0.05);
-			}
-			case TACHIKIRI -> {
-				sound(level, front, SoundEvents.SHEEP_SHEAR, 1.0f, 0.6f);
-				sound(level, front, SoundEvents.PLAYER_ATTACK_SWEEP, 1.0f, 0.6f);
-				level.sendParticles(ParticleTypes.SWEEP_ATTACK, front.x, front.y, front.z, 3, 0.8, 0.1, 0.8, 0);
-			}
-			case FURIKO -> {
-				sound(level, front, SoundEvents.CHAIN_HIT, 1.0f, 0.7f);
-				for (int i = 0; i < 32; i++) {
-					double a = Math.PI * 2 * i / 32;
-					level.sendParticles(ParticleTypes.CRIT, p.getX() + Math.cos(a) * w.range, p.getY() + 1,
-						p.getZ() + Math.sin(a) * w.range, 1, 0, 0, 0, 0);
-				}
-			}
-			default -> {
-				sound(level, front, SoundEvents.PLAYER_ATTACK_SWEEP, 0.8f, 1.5f);
-				sound(level, front, SoundEvents.BREEZE_JUMP, 0.6f, 1.4f);
-				level.sendParticles(ParticleTypes.SMALL_GUST, front.x, front.y, front.z, 5, 0.6, 0.3, 0.6, 0);
+	private static double flat(ServerPlayer p, GuardEntity g) {
+		double dx = g.getX() - p.getX();
+		double dz = g.getZ() - p.getZ();
+		return Math.sqrt(dx * dx + dz * dz);
+	}
+
+	/** 正面（左右45度）で、吸い付けば届く一番近い相手。 */
+	private static GuardEntity lungeTarget(ServerPlayer p, float yaw, double range) {
+		GuardEntity best = null;
+		double bestFlat = range + MeleeRules.MAX_LUNGE;
+		for (GuardEntity g : guards(p.level(), p.getBoundingBox().inflate(bestFlat + 1))) {
+			double f = flat(p, g);
+			if (f <= bestFlat && Math.abs(g.getY() - p.getY()) < 1.5
+				&& WeaponMath.inArc(yaw, g.getX() - p.getX(), g.getZ() - p.getZ(), 90) && p.hasLineOfSight(g)) {
+				best = g;
+				bestFlat = f;
 			}
 		}
+		return best;
+	}
+
+	/** およそ distance ブロック前へ。地上で着く先に床が無ければ動かさない。 */
+	private static void push(ServerPlayer p, float yaw, double distance) {
+		Vec3 dir = Vec3.directionFromRotation(0, yaw);
+		if (p.onGround()) {
+			Vec3 to = p.position().add(dir.scale(distance + 0.3));
+			if (p.level().clip(new ClipContext(to.add(0, 0.5, 0), to.add(0, -1.5, 0), ClipContext.Block.COLLIDER,
+				ClipContext.Fluid.NONE, p)).getType() == HitResult.Type.MISS) return;
+		}
+		// 地上は摩擦で速さの約2.2倍、空中は約8倍進む
+		double speed = distance * (p.onGround() ? 0.45 : 0.14);
+		p.setDeltaMovement(dir.x * speed, Math.min(0, p.getKnownMovement().y), dir.z * speed);
+		p.hurtMarked = true;
 	}
 }

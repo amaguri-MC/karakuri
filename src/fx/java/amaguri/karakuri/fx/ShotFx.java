@@ -1,0 +1,116 @@
+package amaguri.karakuri.fx;
+
+import amaguri.karakuri.Weapon;
+import amaguri.karakuri.weapon.ShotPayload;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.Vec3;
+
+/** 撃った・振った知らせから、武器ごとの軌跡を作る。 */
+final class ShotFx {
+	private ShotFx() {}
+
+	private static int color(Weapon w) {
+		return switch (w) {
+			case SAMIDARE -> 0xFFD070;
+			case ENRAI -> 0x90D8FF;
+			case TAIRIN -> 0xFF8050;
+			case TOORIAME -> 0xB8C8E0;
+			case HAYAUCHI -> 0xFFE8A0;
+			case MAWARI -> 0xF0B040;
+			case NEMURI -> 0x80C080;
+			case YOBISUZU -> 0xFFD840;
+			case KURONEKO -> 0xC0A0FF;
+			case TACHIKIRI -> 0xFF7060;
+			case FURIKO -> 0xFFC850;
+			case KAZEKIRI -> 0x90FFD8;
+		};
+	}
+
+	static void accept(ShotPayload s) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null || mc.player == null || s.weapon() < 0 || s.weapon() >= Weapon.values().length) return;
+		Weapon w = Weapon.values()[s.weapon()];
+		boolean own = s.entity() == mc.player.getId();
+		int color = color(w);
+		switch (s.kind()) {
+			case ShotPayload.TRACER -> tracer(s, w, own, color);
+			case ShotPayload.BLAST -> {
+				Effects.flash(s.to(), 2.6f, color, 220);
+				Effects.sparks(s.to(), 40, 0.55, 0xFFC060);
+				Effects.chips(s.to(), 18, 0x6A5848);
+				double d = mc.player.position().distanceTo(s.to());
+				if (d < 12) Shake.add((float) (2.4 * (1 - d / 12)));
+			}
+			default -> swing(s, w, own, color);
+		}
+	}
+
+	private static void tracer(ShotPayload s, Weapon w, boolean own, int color) {
+		float width = switch (w) {
+			case ENRAI -> 0.09f;
+			case TOORIAME -> 0.018f;
+			case NEMURI -> 0.012f;
+			case MAWARI -> 0.07f;
+			default -> 0.03f;
+		};
+		Effects.streak(s.from(), s.to(), width, color, w == Weapon.ENRAI ? 260 : w == Weapon.MAWARI ? 220 : 130);
+		if (w != Weapon.NEMURI && w != Weapon.YOBISUZU && w != Weapon.MAWARI) {
+			Effects.flash(s.from(), w == Weapon.ENRAI || w == Weapon.TAIRIN ? 0.42f : 0.2f, color, 60);
+			if (own) Shake.add(switch (w) {
+				case ENRAI -> 1.6f;
+				case TAIRIN -> 1.1f;
+				case TOORIAME -> 0.8f;
+				case HAYAUCHI -> 0.35f;
+				default -> 0.15f;
+			});
+		}
+		if (s.arg() == 1) {
+			// 壁に当たった: 火花と破片
+			Vec3 at = s.to().add(s.from().subtract(s.to()).normalize().scale(0.05));
+			Effects.sparks(at, w == Weapon.TOORIAME ? 3 : 8, 0.22, 0xFFD890);
+			Effects.chips(at, w == Weapon.TOORIAME ? 1 : 4, 0x8A7460);
+		} else if (s.arg() == 2) {
+			Effects.sparks(s.to(), w == Weapon.TOORIAME ? 3 : 10, 0.28, color);
+		}
+	}
+
+	/** 斬撃の帯。from は足元、to は向き。 */
+	private static void swing(ShotPayload s, Weapon w, boolean own, int color) {
+		Vec3 aim = s.to();
+		Vec3 front = aim.multiply(1, 0, 1);
+		front = front.lengthSqr() < 1.0e-4 ? new Vec3(0, 0, 1) : front.normalize();
+		Vec3 right = new Vec3(-front.z, 0, front.x);
+		Vec3 up = new Vec3(0, 1, 0);
+		double reach = w.range;
+		int id = s.entity();
+		double half = Math.toRadians(70);
+		switch (s.kind()) {
+			case ShotPayload.HEAVY -> {
+				Effects.arc(id, 1.1, front, right.scale(0.94).add(up.scale(0.34)), reach * 0.35, reach + 0.8,
+					-Math.PI, Math.PI * 0.7, color, 160, 320);
+				Effects.arc(id, 1.0, front, right, reach * 0.6, reach + 0.6, -Math.PI, Math.PI * 0.7, 0xFFFFFF, 160, 240);
+				if (own) Shake.add(1.8f);
+			}
+			case ShotPayload.AIR -> {
+				Effects.arc(id, 0.7, front, right, reach * 0.4, reach + 0.6, -Math.PI, Math.PI, color, 110, 280);
+				Effects.arc(id, 0.15, front, right, reach * 0.8, reach + 1.4, 0, Math.PI * 2, 0xC8B8A0, 180, 340);
+				if (own) Shake.add(1.4f);
+			}
+			case ShotPayload.SLIDE -> Effects.arc(id, 0.45, front, right, reach * 0.35, reach + 0.5, -half * 1.3, half * 1.3, color, 120, 260);
+			default -> {
+				// 1段目は右から左、2段目は左から右へ斜め、3段目は振り下ろし
+				if (w == Weapon.FURIKO) {
+					Effects.arc(id, 1.0, front, s.arg() == 2 ? right.scale(-1) : right, reach * 0.7, reach,
+						-Math.PI, Math.PI, color, 160, 300);
+				} else if (s.arg() >= 3) {
+					Effects.arc(id, 1.1, front, up, reach * 0.35, reach + 0.3, Math.toRadians(110), Math.toRadians(-50), color, 90, 280);
+				} else {
+					double side = s.arg() == 2 ? -1 : 1;
+					Vec3 v = right.scale(0.92).add(up.scale(0.39 * side));
+					Effects.arc(id, 1.05, front, v.normalize(), reach * 0.4, reach, half * side, -half * side, color, 80, 220);
+				}
+				if (own) Shake.add(s.arg() >= 3 ? 0.7f : 0.2f);
+			}
+		}
+	}
+}

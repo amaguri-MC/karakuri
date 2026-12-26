@@ -7,93 +7,254 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LadderBlock;
-import net.minecraft.world.level.block.LanternBlock;
-import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
-/** 設計図をワールドに少しずつ置く。 */
+/** 設計図をワールドに少しずつ置く／片付ける。 */
 final class MansionBuilder {
-	static final int BASE_Y = 64;
+	/** 設計図の y=0 の高さ。1階の床は 64。 */
+	static final int BASE_Y = 56;
 	static final int SPACING = 1024;
-	/** 1tick に使う時間の上限。 */
-	private static final long BUDGET_NANOS = 10_000_000L;
-	private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+	private static final long BUILD_NANOS = 15_000_000L;
+	private static final long CLEAN_NANOS = 4_000_000L;
+	private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE;
+	private static final int CHUNKS = Grid.SIZE >> 4;
+	private static final Direction[] DIRS = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
 
-	private record Placement(BlockPos pos, BlockState state) {}
+	/** チャンクごとの設計図の添字（下の段から）。空のチャンクは持たない。 */
+	private record Part(int cx, int cz, int[] cells) {}
 
-	private final List<Placement> queue = new ArrayList<>();
-	private int next;
+	private final Grid grid;
+	private final int originX;
+	private final List<Part> parts = new ArrayList<>();
+	private final int total;
+	private int part, next, placed;
 
-	MansionBuilder(MansionPlan.Mat[] b, int originX) {
-		// 下の段から置く
-		for (int y = MansionPlan.MIN_Y; y <= MansionPlan.MAX_Y; y++)
-			for (int z = 0; z < MansionPlan.SIZE; z++)
-				for (int x = 0; x < MansionPlan.SIZE; x++) {
-					MansionPlan.Mat m = MansionPlan.get(b, x, y, z);
-					if (m != MansionPlan.Mat.AIR) queue.add(new Placement(new BlockPos(originX + x, BASE_Y + y, z), state(m)));
-				}
-		addLights(b, originX);
+	/** ワールドには触らないので、別スレッドで作れる。 */
+	MansionBuilder(Grid grid, int slot) {
+		this.grid = grid;
+		originX = slot * SPACING;
+		int count = 0;
+		int[] buffer = new int[16 * 16 * (Grid.MAX_Y - Grid.MIN_Y + 1)];
+		for (int cz = 0; cz < CHUNKS; cz++) for (int cx = 0; cx < CHUNKS; cx++) {
+			int n = 0;
+			for (int y = Grid.MIN_Y; y <= Grid.MAX_Y; y++) for (int z = cz * 16; z < cz * 16 + 16; z++) for (int x = cx * 16; x < cx * 16 + 16; x++) {
+				int i = Grid.index(x, y, z);
+				if (grid.at(i) != Mat.AIR) buffer[n++] = i;
+			}
+			if (n > 0) parts.add(new Part(cx, cz, java.util.Arrays.copyOf(buffer, n)));
+			count += n;
+		}
+		total = count;
 	}
 
-	/** 動画で見やすいよう、部屋の空中に見えない明かりを足す。 */
-	private void addLights(MansionPlan.Mat[] b, int originX) {
-		BlockState light = Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 13);
-		for (int z = 3; z < MansionPlan.SIZE; z += 5)
-			for (int x = 3; x < MansionPlan.SIZE; x += 5)
-				if (MansionPlan.get(b, x, 0, z) != MansionPlan.Mat.AIR && MansionPlan.get(b, x, 4, z) == MansionPlan.Mat.AIR)
-					queue.add(new Placement(new BlockPos(originX + x, BASE_Y + 4, z), light));
-	}
-
-	/** 置き終わったら true。 */
+	/** 置き終わったら true。使うチャンクだけを、置く直前に読み込んで固定する。 */
 	boolean step(ServerLevel level) {
 		long start = System.nanoTime();
-		while (next < queue.size()) {
-			Placement p = queue.get(next++);
-			level.setBlock(p.pos, p.state, FLAGS);
-			if (System.nanoTime() - start > BUDGET_NANOS) break;
+		while (part < parts.size()) {
+			Part p = parts.get(part);
+			if (next == 0) level.setChunkForced((originX >> 4) + p.cx, p.cz, true);
+			while (next < p.cells.length) {
+				int i = p.cells[next++];
+				int x = i % Grid.SIZE, z = i / Grid.SIZE % Grid.SIZE, y = i / (Grid.SIZE * Grid.SIZE) + Grid.MIN_Y;
+				level.setBlock(new BlockPos(originX + x, BASE_Y + y, z), state(grid, x, y, z), FLAGS);
+				placed++;
+				if ((next & 15) == 0 && System.nanoTime() - start > BUILD_NANOS) return false;
+			}
+			part++;
+			next = 0;
+			if (System.nanoTime() - start > BUILD_NANOS) break;
 		}
-		return next >= queue.size();
+		return part >= parts.size();
 	}
 
-	/** 屋敷のチャンク（周囲1チャンクも）を読み込み固定する／外す。 */
-	static void force(ServerLevel level, int slot, boolean on) {
-		int cx = (slot * SPACING) >> 4;
-		int n = MansionPlan.SIZE >> 4;
-		for (int x = -1; x <= n; x++) for (int z = -1; z <= n; z++) level.setChunkForced(cx + x, z, on);
+	int percent() {
+		return total == 0 ? 100 : (int) (100L * placed / total);
 	}
 
-	private static BlockState state(MansionPlan.Mat m) {
+	/** 終わった屋敷を少しずつ消して、読み込みの固定も外す。 */
+	static final class Demolition {
+		final int slot;
+		private int chunk, section, cell;
+
+		Demolition(int slot) {
+			this.slot = slot;
+		}
+
+		boolean step(ServerLevel level) {
+			long start = System.nanoTime();
+			while (chunk < CHUNKS * CHUNKS) {
+				int cx = (slot * SPACING >> 4) + chunk % CHUNKS, cz = chunk / CHUNKS;
+				if (section == 0 && cell == 0) level.setChunkForced(cx, cz, true);
+				LevelChunkSection[] sections = level.getChunk(cx, cz).getSections();
+				while (section < sections.length) {
+					if (cell == 0 && sections[section].hasOnlyAir()) {
+						section++;
+						continue;
+					}
+					int y = level.getMinY() + section * 16;
+					while (cell < 4096) {
+						// 上から消す
+						int c = 4095 - cell++;
+						if (!sections[section].getBlockState(c & 15, c >> 8, c >> 4 & 15).isAir())
+							level.setBlock(new BlockPos(cx * 16 + (c & 15), y + (c >> 8), cz * 16 + (c >> 4 & 15)), Blocks.AIR.defaultBlockState(), FLAGS);
+						if ((cell & 63) == 0 && System.nanoTime() - start > CLEAN_NANOS) return false;
+					}
+					cell = 0;
+					section++;
+				}
+				level.setChunkForced(cx, cz, false);
+				section = 0;
+				chunk++;
+				if (System.nanoTime() - start > CLEAN_NANOS) break;
+			}
+			return chunk >= CHUNKS * CHUNKS;
+		}
+	}
+
+	/** 1マスだけの状態（途中で置き直す時にも使う）。 */
+	static BlockState state(Grid g, int x, int y, int z) {
+		int i = Grid.index(x, y, z);
+		Mat m = g.at(i);
+		Direction d = DIRS[g.dir(i)];
+		boolean flip = g.flipped(i);
 		return switch (m) {
-			case AIR -> Blocks.AIR.defaultBlockState();
-			case FLOOR -> Blocks.SPRUCE_PLANKS.defaultBlockState();
-			case TILE -> Blocks.POLISHED_ANDESITE.defaultBlockState();
-			case PAPER -> Blocks.BIRCH_PLANKS.defaultBlockState();
-			case WALL, CEILING -> Blocks.DARK_OAK_PLANKS.defaultBlockState();
-			case PILLAR -> Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState();
-			case BEAM -> Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState();
-			case SHELF -> Blocks.BOOKSHELF.defaultBlockState();
-			case STONE -> Blocks.SMOOTH_STONE.defaultBlockState();
-			case CRATE -> Blocks.HAY_BLOCK.defaultBlockState();
-			case MOSS -> Blocks.MOSS_BLOCK.defaultBlockState();
-			case BRASS, EXIT -> Blocks.GOLD_BLOCK.defaultBlockState();
-			case COPPER -> Blocks.CUT_COPPER.waxed().unaffected().defaultBlockState();
-			case DIAL -> Blocks.CHISELED_COPPER.waxed().unaffected().defaultBlockState();
-			case LANTERN -> Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
-			case LAMP, GLOW -> Blocks.SEA_LANTERN.defaultBlockState();
-			case LADDER_SOUTH -> Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH);
-			case LADDER_NORTH -> Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH);
-			case TABLE -> Blocks.SMITHING_TABLE.defaultBlockState();
-			case LEVER_SOUTH_WALL -> lever(Direction.NORTH);
-			case LEVER_EAST_WALL -> lever(Direction.WEST);
-			case BOSS_DOOR -> Blocks.IRON_BLOCK.defaultBlockState();
-			case CAGE -> Blocks.COPPER_GRATE.waxed().unaffected().defaultBlockState();
+			case BEAM, BEAM_LIGHT -> plain(m).setValue(BlockStateProperties.AXIS, d.getAxis());
+			case ST_DARK, ST_MARBLE, ST_STONE, ST_COPPER, ST_DEEP -> plain(m).setValue(BlockStateProperties.HORIZONTAL_FACING, d).setValue(BlockStateProperties.HALF, flip ? Half.TOP : Half.BOTTOM);
+			case FENCE, BARS, PANE -> plain(m).setValue(BlockStateProperties.NORTH, joins(g, x, y, z - 1)).setValue(BlockStateProperties.SOUTH, joins(g, x, y, z + 1))
+				.setValue(BlockStateProperties.WEST, joins(g, x - 1, y, z)).setValue(BlockStateProperties.EAST, joins(g, x + 1, y, z));
+			case VINE -> {
+				BlockState s = plain(m).setValue(switch (d) {
+					case EAST -> BlockStateProperties.EAST;
+					case SOUTH -> BlockStateProperties.SOUTH;
+					case WEST -> BlockStateProperties.WEST;
+					default -> BlockStateProperties.NORTH;
+				}, true);
+				yield s;
+			}
+			case LADDER, FURNACE, CHEST, VENT, GATE, CONSOLE, PICTURE_SKY, PICTURE_RED, PICTURE_GOLD, PICTURE_GREEN -> plain(m).setValue(BlockStateProperties.HORIZONTAL_FACING, d);
+			default -> plain(m);
 		};
 	}
 
-	private static BlockState lever(Direction facing) {
-		return Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, facing);
+	private static boolean joins(Grid g, int x, int y, int z) {
+		Mat m = g.get(x, y, z);
+		return m == Mat.FENCE || m == Mat.BARS || m == Mat.PANE || m.form == Mat.Form.FULL || m.form == Mat.Form.GLASS && m != Mat.LEAF && m != Mat.BLOSSOM;
+	}
+
+	static BlockState plain(Mat m) {
+		return switch (m) {
+			case AIR -> Blocks.AIR.defaultBlockState();
+			case SPRUCE -> Blocks.SPRUCE_PLANKS.defaultBlockState();
+			case DARKWOOD -> Blocks.DARK_OAK_PLANKS.defaultBlockState();
+			case PALE -> Blocks.BIRCH_PLANKS.defaultBlockState();
+			case PARQUET -> Blocks.OAK_PLANKS.defaultBlockState();
+			case MARBLE -> Blocks.SMOOTH_QUARTZ.defaultBlockState();
+			case ANDESITE -> Blocks.POLISHED_ANDESITE.defaultBlockState();
+			case BLACKTILE -> Blocks.POLISHED_BLACKSTONE.defaultBlockState();
+			case PLASTER -> Blocks.SMOOTH_SANDSTONE.defaultBlockState();
+			case ROSEWOOD -> Blocks.MANGROVE_PLANKS.defaultBlockState();
+			case TEAL -> Blocks.DARK_PRISMARINE.defaultBlockState();
+			case NAVY -> Blocks.CONCRETE.blue().defaultBlockState();
+			case BRICK -> Blocks.BRICKS.defaultBlockState();
+			case STONEBRICK -> Blocks.STONE_BRICKS.defaultBlockState();
+			case MOSSBRICK -> Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
+			case DEEPBRICK -> Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+			case DEEPTILE -> Blocks.DEEPSLATE_TILES.defaultBlockState();
+			case TUFF -> Blocks.TUFF_BRICKS.defaultBlockState();
+			case COPPER -> Blocks.CUT_COPPER.waxed().unaffected().defaultBlockState();
+			case COPPER_OLD -> Blocks.CUT_COPPER.waxed().weathered().defaultBlockState();
+			case COPPER_GREEN -> Blocks.CUT_COPPER.waxed().oxidized().defaultBlockState();
+			case CHISEL, FOOTHOLD -> Blocks.CHISELED_COPPER.waxed().unaffected().defaultBlockState();
+			case GRATE -> Blocks.COPPER_GRATE.waxed().unaffected().defaultBlockState();
+			case BRASS, EXIT -> Blocks.GOLD_BLOCK.defaultBlockState();
+			case GILT -> Blocks.STRIPPED_BAMBOO_BLOCK.defaultBlockState();
+			case IRON -> Blocks.IRON_BLOCK.defaultBlockState();
+			case SMOOTH -> Blocks.SMOOTH_STONE.defaultBlockState();
+			case PILLAR, BEAM -> Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState();
+			case PILLAR_PALE -> Blocks.QUARTZ_PILLAR.defaultBlockState();
+			case BEAM_LIGHT -> Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState();
+			case SHELF -> Blocks.BOOKSHELF.defaultBlockState();
+			case GLASS -> Blocks.GLASS.defaultBlockState();
+			case AMBER -> Blocks.STAINED_GLASS.orange().defaultBlockState();
+			case RUBY -> Blocks.STAINED_GLASS.red().defaultBlockState();
+			case SKY -> Blocks.STAINED_GLASS.lightBlue().defaultBlockState();
+			case JADE -> Blocks.STAINED_GLASS.lime().defaultBlockState();
+			case MOSS -> Blocks.MOSS_BLOCK.defaultBlockState();
+			case SOIL -> Blocks.COARSE_DIRT.defaultBlockState();
+			case GRASS -> Blocks.GRASS_BLOCK.defaultBlockState();
+			case LEAF -> Blocks.AZALEA_LEAVES.defaultBlockState().setValue(BlockStateProperties.PERSISTENT, true);
+			case BLOSSOM -> Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState().setValue(BlockStateProperties.PERSISTENT, true);
+			case TRUNK -> Blocks.JUNGLE_LOG.defaultBlockState();
+			case PETAL_RED -> Blocks.WOOL.red().defaultBlockState();
+			case PETAL_PINK -> Blocks.WOOL.pink().defaultBlockState();
+			case WHITE -> Blocks.WOOL.white().defaultBlockState();
+			case GREEN -> Blocks.WOOL.green().defaultBlockState();
+			case BLUE -> Blocks.WOOL.blue().defaultBlockState();
+			case BLACK -> Blocks.WOOL.black().defaultBlockState();
+			case CRIMSON -> Blocks.CONCRETE.red().defaultBlockState();
+			case ST_DARK -> Blocks.DARK_OAK_STAIRS.defaultBlockState();
+			case ST_MARBLE -> Blocks.SMOOTH_QUARTZ_STAIRS.defaultBlockState();
+			case ST_STONE -> Blocks.STONE_BRICK_STAIRS.defaultBlockState();
+			case ST_COPPER -> Blocks.CUT_COPPER_STAIRS.waxed().unaffected().defaultBlockState();
+			case ST_DEEP -> Blocks.DEEPSLATE_TILE_STAIRS.defaultBlockState();
+			case SL_DARK -> Blocks.DARK_OAK_SLAB.defaultBlockState();
+			case SL_MARBLE -> Blocks.SMOOTH_QUARTZ_SLAB.defaultBlockState();
+			case SL_STONE -> Blocks.STONE_BRICK_SLAB.defaultBlockState();
+			case SL_COPPER -> Blocks.CUT_COPPER_SLAB.waxed().unaffected().defaultBlockState();
+			case TOP_DARK -> top(Blocks.DARK_OAK_SLAB);
+			case TOP_MARBLE -> top(Blocks.SMOOTH_QUARTZ_SLAB);
+			case TOP_STONE -> top(Blocks.STONE_BRICK_SLAB);
+			case TOP_COPPER -> top(Blocks.CUT_COPPER_SLAB.waxed().unaffected());
+			case RED_CARPET -> Blocks.CARPET.red().defaultBlockState();
+			case GOLD_CARPET -> Blocks.CARPET.yellow().defaultBlockState();
+			case GREEN_CARPET -> Blocks.CARPET.green().defaultBlockState();
+			case BLUE_CARPET -> Blocks.CARPET.blue().defaultBlockState();
+			case MOSS_CARPET -> Blocks.MOSS_CARPET.defaultBlockState();
+			case FENCE -> Blocks.DARK_OAK_FENCE.defaultBlockState();
+			case BARS -> Blocks.COPPER_BARS.waxed().unaffected().defaultBlockState();
+			case CHAIN -> Blocks.IRON_CHAIN.defaultBlockState();
+			case PANE -> Blocks.GLASS_PANE.defaultBlockState();
+			case VINE -> Blocks.VINE.defaultBlockState();
+			case FERN -> Blocks.FERN.defaultBlockState();
+			case FLOWER_RED -> Blocks.POPPY.defaultBlockState();
+			case FLOWER_BLUE -> Blocks.CORNFLOWER.defaultBlockState();
+			case FLOWER_WHITE -> Blocks.AZURE_BLUET.defaultBlockState();
+			case WATER -> Blocks.WATER.defaultBlockState();
+			case LILY -> Blocks.LILY_PAD.defaultBlockState();
+			case LADDER -> Blocks.LADDER.defaultBlockState();
+			case LANTERN -> Blocks.LANTERN.defaultBlockState();
+			case HANG_LANTERN -> Blocks.LANTERN.defaultBlockState().setValue(BlockStateProperties.HANGING, true);
+			case SEA, GLOW -> Blocks.SEA_LANTERN.defaultBlockState();
+			case BULB -> Blocks.COPPER_BULB.waxed().unaffected().defaultBlockState().setValue(BlockStateProperties.LIT, true);
+			case CANDLES -> Blocks.DYED_CANDLE.white().defaultBlockState().setValue(BlockStateProperties.CANDLES, 3).setValue(BlockStateProperties.LIT, true);
+			case ROD -> Blocks.END_ROD.defaultBlockState();
+			case SHROOM -> Blocks.SHROOMLIGHT.defaultBlockState();
+			case FROG -> Blocks.OCHRE_FROGLIGHT.defaultBlockState();
+			case LIGHT -> Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 13);
+			case BARREL -> Blocks.BARREL.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.UP);
+			case HAY -> Blocks.HAY_BLOCK.defaultBlockState();
+			case TABLE -> Blocks.SMITHING_TABLE.defaultBlockState();
+			case FURNACE -> Blocks.BLAST_FURNACE.defaultBlockState().setValue(BlockStateProperties.LIT, true);
+			case CAULDRON -> Blocks.CAULDRON.defaultBlockState();
+			case PICTURE_SKY -> Blocks.GLAZED_TERRACOTTA.lightBlue().defaultBlockState();
+			case PICTURE_RED -> Blocks.GLAZED_TERRACOTTA.red().defaultBlockState();
+			case PICTURE_GOLD -> Blocks.GLAZED_TERRACOTTA.yellow().defaultBlockState();
+			case PICTURE_GREEN -> Blocks.GLAZED_TERRACOTTA.green().defaultBlockState();
+			case GLOW_SOON -> Blocks.CONCRETE.orange().defaultBlockState();
+			case GLOW_OFF -> Blocks.CONCRETE.gray().defaultBlockState();
+			case VENT -> MansionBlocks.VENT.defaultBlockState();
+			case GATE -> MansionBlocks.GATE.defaultBlockState();
+			case CONSOLE -> MansionBlocks.CONSOLE.defaultBlockState();
+			case CHEST -> Blocks.CHEST.defaultBlockState();
+		};
+	}
+
+	private static BlockState top(Block slab) {
+		return slab.defaultBlockState().setValue(BlockStateProperties.SLAB_TYPE, SlabType.TOP);
 	}
 }
