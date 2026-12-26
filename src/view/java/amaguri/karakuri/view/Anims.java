@@ -270,14 +270,15 @@ public final class Anims {
 
 	/** カメラが近すぎる時は、半透明、さらに近ければ描かない。 */
 	private static void hide(AvatarRenderState s, double near) {
-		if (near >= 1.05) return;
-		s.isInvisible = true;
-		s.isInvisibleToPlayer = near < 0.95;
-		s.shadowPieces.clear();
+		// 武器は体より先に画面を塞ぐので、早めに消す
 		if (near < 1.4) {
 			s.rightHandItemState.clear();
 			s.leftHandItemState.clear();
 		}
+		if (near >= 1.05) return;
+		s.isInvisible = true;
+		s.isInvisibleToPlayer = near < 0.95;
+		s.shadowPieces.clear();
 	}
 
 	/** この描画の姿勢。無ければ null（バニラのまま）。 */
