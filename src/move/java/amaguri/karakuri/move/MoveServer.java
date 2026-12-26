@@ -42,6 +42,8 @@ final class MoveServer {
 		int doubles;
 		int kicks;
 		int glided;
+		/** 最後に接地していた tick。 */
+		long groundAt = -1000;
 		float energy = 100f;
 		long nextAbility;
 	}
@@ -93,6 +95,8 @@ final class MoveServer {
 		if (!player.isAlive() || player.isSpectator() || player.isPassenger() || player.getAbilities().flying) return;
 		State s = state(player);
 		if (now < s.nextMove[move]) return;
+		if (player.onGround()) s.groundAt = now;
+		if (move <= 1 && now - s.groundAt > 6) return;
 		if (move == 2 && s.doubles >= 1 || move == 3 && s.kicks >= MoveMath.MAX_WALL_KICKS) return;
 		int glideMax = MoveMath.glideTicks(Loadout.stat(player, Stat.GLIDE_TIME)) + 10;
 		if (move == 4 && s.glided >= glideMax) return;
@@ -138,7 +142,8 @@ final class MoveServer {
 		now++;
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			State s = state(player);
-			if (player.onGround()) {
+			if (player.onGround()) s.groundAt = now;
+			if (player.onGround() || player.isInWater() || player.onClimbable()) {
 				s.doubles = 0;
 				s.kicks = 0;
 				s.glided = 0;

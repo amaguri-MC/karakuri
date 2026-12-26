@@ -326,7 +326,9 @@ final class Job {
 
 	/** 見られ続けている間は警報を延ばす（見つかった回数は増やさない）。 */
 	void stillSeen(ServerPlayer p) {
-		if (playing(p.getUUID()) && members.get(p.getUUID()).active()) raiseAlarm();
+		if (!playing(p.getUUID()) || !members.get(p.getUUID()).active()) return;
+		if (alert == Alert.ALARM) alertEnd = Math.max(alertEnd, age + 100);
+		else raiseAlarm();
 	}
 
 	private void raiseAlarm() {
