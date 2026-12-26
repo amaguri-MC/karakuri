@@ -136,19 +136,21 @@ final class Job {
 		MissionState state = MissionState.get(server);
 		this.slot = state.nextSlot();
 		this.originX = slot * MansionBuilder.SPACING;
-		long seed = random.nextLong();
-		int at = slot;
-		// 設計図はワールドに触らないので、別スレッドで組む
-		this.drawing = CompletableFuture.supplyAsync(() -> {
-			MansionPlan p = new MansionPlan(seed, type);
-			return new Blueprint(p, new MansionBuilder(p.grid, at));
-		});
+		// 設計図はワールドに触らないので、別スレッドで組む。まれに時間のかかる種があるので、2通り組んで先にできた方を使う
+		this.drawing = draw(type, random.nextLong(), slot).applyToEither(draw(type, random.nextLong(), slot), b -> b);
 		for (ServerPlayer p : joiners) {
 			Member m = new Member();
 			m.name = p.getName().getString();
 			members.put(p.getUUID(), m);
 			telop(p, type.jaName + "：屋敷を準備中…", 0);
 		}
+	}
+
+	private static CompletableFuture<Blueprint> draw(MissionType type, long seed, int slot) {
+		return CompletableFuture.supplyAsync(() -> {
+			MansionPlan p = new MansionPlan(seed, type);
+			return new Blueprint(p, new MansionBuilder(p.grid, slot));
+		});
 	}
 
 	boolean isMember(UUID id) {

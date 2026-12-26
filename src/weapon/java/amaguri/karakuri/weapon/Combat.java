@@ -464,4 +464,8 @@ final class Combat {
 		p.setDeltaMovement(dir.x * speed, Math.min(0, p.getKnownMovement().y), dir.z * speed);
 		p.hurtMarked = true;
 	}
+
+	private static void sound(ServerLevel level, Vec3 at, net.minecraft.sounds.SoundEvent s, float volume, float pitch) {
+		level.playSound(null, at.x, at.y, at.z, s, net.minecraft.sounds.SoundSource.PLAYERS, volume, pitch);
+	}
 }
