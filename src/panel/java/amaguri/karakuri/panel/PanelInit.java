@@ -22,6 +22,10 @@ public final class PanelInit {
 		});
 		// ダメージ数字は fx の描画を包んでオンオフする
 		try {
+			HudElementRegistry.replaceElement(net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.FOOD_BAR, original -> (g, delta) -> {
+				net.minecraft.client.Minecraft m = net.minecraft.client.Minecraft.getInstance();
+				if (m.level == null || !amaguri.karakuri.Realms.ours(m.level)) original.extractRenderState(g, delta);
+			});
 			HudElementRegistry.replaceElement(Karakuri.id("damage_numbers"), original -> (g, delta) -> {
 				if (PanelConfig.damageNumbers) original.extractRenderState(g, delta);
 			});

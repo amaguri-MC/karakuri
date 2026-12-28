@@ -265,7 +265,7 @@ final class Pages {
 		move("滑空", "空中で[" + jump + "]を押し続ける。" + Guide.num(3 * stat.applyAsDouble(Stat.GLIDE_TIME)) + "秒。");
 		move("受け身", "[" + sprint + "]を短く押すか[" + PanelInit.keyName(MoveClientInit.ROLL_KEY) + "]。約5m転がり、出だしの0.3秒ほどは敵の攻撃が当たらない。");
 		move("糸吊り", "空中で[" + PanelInit.keyName(o.keyUse) + "]。操り糸に吊られ、約3秒ゆっくり落ちながら狙える。");
-		text("移動技の直後は落下の傷を受けにくい。足音は歩き6m・走り12m・しゃがみ1m・滑り8m（歯車で"
+		text("落下の傷はない。足音は歩き6m・走り12m・しゃがみ1m・滑り8m（歯車で"
 			+ Guide.num(stat.applyAsDouble(Stat.NOISE) * 100) + "%）。", Pen.SOFT, 0);
 		gap(5);
 

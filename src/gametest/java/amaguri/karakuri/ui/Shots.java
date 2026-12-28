@@ -245,6 +245,25 @@ public class Shots implements FabricClientGameTest {
 					&& mc.level.dimension().identifier().getPath().equals("mansion"), 2400);
 				c.waitTicks(80);
 				c.takeScreenshot("mission_" + shot + "_start");
+				if (shot == 3) {
+					// 半鐘: 見つかる→走者→鳴る→増援
+					s.runCommand("effect give @a minecraft:resistance 200 4");
+					s.runOnServer(m -> amaguri.karakuri.mission.Probe.spotted(player(m)));
+					int before = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.bell())[2];
+					boolean ran = false, rang = false;
+					for (int k = 0; k < 60 && !rang; k++) {
+						c.waitTicks(20);
+						if (k % 5 == 0) s.runOnServer(m -> amaguri.karakuri.mission.Probe.spotted(player(m)));
+						int[] b = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.bell());
+						if (b[0] < 0) break;
+						ran |= b[1] == 1;
+						rang = b[0] == 1;
+					}
+					c.waitTicks(420);
+					int after = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.bell())[2];
+					amaguri.karakuri.Karakuri.LOGGER.info("SHOTS bell ran={} rang={} guards {} -> {}", ran, rang, before, after);
+					c.takeScreenshot("bell");
+				}
 				s.runOnServer(m -> {
 					ServerPlayer p = player(m);
 					var guards = p.level().getEntitiesOfClass(GuardEntity.class, p.getBoundingBox().inflate(300));

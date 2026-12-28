@@ -20,6 +20,8 @@ public final class ClientState {
 	public static ChoicePayload choice;
 	public static OpenBoardPayload open;
 
+	private static Object telopLevel;
+
 	private ClientState() {}
 
 	public static void register() {
@@ -27,7 +29,12 @@ public final class ClientState {
 		ClientPlayNetworking.registerGlobalReceiver(EnergyPayload.TYPE, (p, c) -> energy = p.energy());
 		ClientPlayNetworking.registerGlobalReceiver(AmmoPayload.TYPE, (p, c) -> ammo = p);
 		ClientPlayNetworking.registerGlobalReceiver(LessonPayload.TYPE, (p, c) -> lesson = p);
-		ClientPlayNetworking.registerGlobalReceiver(TelopPayload.TYPE, (p, c) -> TELOPS.addLast(p));
+		ClientPlayNetworking.registerGlobalReceiver(TelopPayload.TYPE, (p, c) -> {
+			// 前の場所の知らせは、新しい場所の最初の知らせが来た時に捨てる
+			if (telopLevel != c.client().level) TELOPS.clear();
+			telopLevel = c.client().level;
+			TELOPS.addLast(p);
+		});
 		ClientPlayNetworking.registerGlobalReceiver(ResultPayload.TYPE, (p, c) -> result = p);
 		ClientPlayNetworking.registerGlobalReceiver(ChoicePayload.TYPE, (p, c) -> choice = p);
 		ClientPlayNetworking.registerGlobalReceiver(OpenBoardPayload.TYPE, (p, c) -> open = p);

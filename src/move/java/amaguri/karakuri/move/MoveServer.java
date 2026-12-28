@@ -76,6 +76,8 @@ final class MoveServer {
 			// 受け身の出だしは、相手のいる攻撃が当たらない
 			if (s != null && now < s.dodgeUntil && source.getEntity() != null) return false;
 			if (!source.is(DamageTypeTags.IS_FALL)) return true;
+			// 飛行船・仕事・稽古場では落下の傷なし
+			if (amaguri.karakuri.Realms.ours(player.level())) return false;
 			return s == null || !(now <= s.safeUntil || s.hanging || s.gliding && now <= s.glideUntil);
 		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
@@ -205,6 +207,8 @@ final class MoveServer {
 				}
 			}
 			Tools.regen(player, s);
+			// 空腹なし（いつでも走れる）
+			if (now % 20 == 0 && amaguri.karakuri.Realms.ours(player.level())) player.getFoodData().setFoodLevel(20);
 			if (now % 10 == 0) {
 				apply(player, Attributes.MOVEMENT_SPEED, "gear_move_speed", Loadout.stat(player, Stat.MOVE_SPEED));
 				apply(player, Attributes.ATTACK_SPEED, "gear_melee_speed", Loadout.stat(player, Stat.MELEE_SPEED));

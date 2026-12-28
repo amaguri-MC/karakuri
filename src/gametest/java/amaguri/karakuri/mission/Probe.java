@@ -34,6 +34,19 @@ public final class Probe {
 		return out;
 	}
 
+	/** 見つかった時と同じ処理を起こす。 */
+	public static void spotted(ServerPlayer p) {
+		((Job) field(null, MissionInit.class, "job")).spotted(p);
+	}
+
+	/** {鳴っているか, 走者がいるか, 場の人形の数} */
+	public static int[] bell() {
+		Object job = field(null, MissionInit.class, "job");
+		if (job == null) return new int[] {-1, 0, 0};
+		return new int[] {(Boolean) field(job, Job.class, "ringing") ? 1 : 0, field(job, Job.class, "runner") != null ? 1 : 0,
+			((List<?>) field(job, Job.class, "guards")).size()};
+	}
+
 	/** 換気扇の中心・前方。 */
 	public static Vec3[] fan() {
 		Object job = field(null, MissionInit.class, "job");

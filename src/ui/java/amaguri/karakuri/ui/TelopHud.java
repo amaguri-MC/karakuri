@@ -21,11 +21,10 @@ final class TelopHud implements HudElement {
 			current = null;
 			return;
 		}
-		// 場所が変わったら、前の場所の知らせは捨てる
+		// 場所が変わったら、出している途中の知らせは消す
 		if (level != mc.level) {
 			level = mc.level;
 			current = null;
-			ClientState.TELOPS.clear();
 		}
 		long now = System.currentTimeMillis();
 		if (current != null && now - start >= SHOW_MS) current = null;

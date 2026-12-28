@@ -140,6 +140,7 @@ public class GuardEntity extends PathfinderMob {
 	private Vec3 pathGoal;
 	/** 遠くの怪盗のもとへ向かう（大掃除の部隊）。見つけるまでの行き先。 */
 	private Vec3 march;
+	private Vec3 errand;
 	/** クライアント: いまの動作が始まった tickCount。 */
 	private int actStart;
 
@@ -403,6 +404,10 @@ public class GuardEntity extends PathfinderMob {
 		boolean slowed = drowsyTicks > 0 || MoveInit.inSlow(level, position());
 		if (act() != Act.NONE) {
 			act(level, slowed);
+			return;
+		}
+		if (errand != null) {
+			walk(errand, CHASE_SPEED, slowed, 1.2);
 			return;
 		}
 		List<ServerPlayer> players = level.getPlayers(GuardEntity::eligible);
@@ -684,6 +689,18 @@ public class GuardEntity extends PathfinderMob {
 	}
 
 	/** 大掃除の部隊の行き先。null でやめる。 */
+	/** 用事（半鐘を鳴らしに走るなど）。着くまで戦わない。null で取り消し。 */
+	public void errand(Vec3 to) {
+		errand = to;
+		setGlowingTag(to != null);
+		if (to != null) {
+			stopAct();
+			entityData.set(DATA_WINDUP, 0);
+			pathGoal = null;
+			nextPath = 0;
+		}
+	}
+
 	public void march(Vec3 to) {
 		march = to;
 	}

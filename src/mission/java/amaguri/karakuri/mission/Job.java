@@ -99,6 +99,13 @@ final class Job {
 	private int downsTotal;
 	private Alert alert = Alert.CALM;
 	private int alertEnd;
+	/** 半鐘: 鳴っている間は警報が解けず、増援が続く。 */
+	private boolean ringing;
+	private GuardEntity runner;
+	private Vec3 runnerTo;
+	private int runnerSince;
+	private int nextRunner;
+	private int nextHelp;
 
 	private int goals;
 	private int goalTotal;
@@ -377,7 +384,7 @@ final class Job {
 	void guardDown(ServerPlayer killer, Vec3 at) {
 		if (sweep != null) sweep.onDown(at);
 		// 大掃除は数が多いので、歯車の出やすさを下げて釣り合わせる
-		if (killer != null && playing(killer.getUUID()) && random.nextInt(sweep != null ? 50 : 10) == 0) {
+		if (killer != null && playing(killer.getUUID()) && random.nextInt(sweep != null || ringing ? 50 : 10) == 0) {
 			// 途中でやめて稼げないように、成功した時にまとめて渡す
 			Member m = members.get(killer.getUUID());
 			if (m != null) m.gears++;
@@ -506,8 +513,11 @@ final class Job {
 					telop(p, "警報盤：いまは静かだ", 0);
 					return;
 				}
-				hack(p, 2, "警報盤", (who, ok) -> {
+				hack(p, ringing ? 1 : 2, ringing ? "半鐘の錠" : "警報盤", (who, ok) -> {
 					if (!ok || alert != Alert.ALARM) return;
+					ringing = false;
+					stopRunner();
+					nextRunner = age + 20 * 20;
 					alert = Alert.SEARCH;
 					alertEnd = age + MissionRules.SEARCH_TICKS;
 					if (sealing >= 0) telopAll("警報を止めた！ 封鎖も止まった", 1);
@@ -867,7 +877,107 @@ final class Job {
 		}
 	}
 
+	private boolean canRing() {
+		return type != MissionType.SWEEP && phase == Phase.RUN && !defending && bossGuard == null;
+	}
+
+	/** 警報の間、人形が1体ずつ半鐘へ走る。着けば鳴り、からくり錠で止めるまで増援が続く。 */
+	private void tickBell() {
+		if (!canRing()) {
+			stopRunner();
+			ringing = false;
+			return;
+		}
+		if (ringing) {
+			if (age % 40 == 0) {
+				Vec3 at = nearestBell(null);
+				if (at != null) sound(at, SoundEvents.BELL_BLOCK, 0.8f);
+			}
+			if (age >= nextHelp) help();
+			return;
+		}
+		if (runner != null) {
+			if (!runner.isAlive() || runner.isRemoved()) {
+				runner = null;
+				nextRunner = age + 10 * 20;
+				telopAll("半鐘を鳴らされる前に止めた！", 1);
+			} else if (runner.position().distanceTo(runnerTo) < 2.2) {
+				stopRunner();
+				ringing = true;
+				nextHelp = age + 5 * 20;
+				telopAll("半鐘が鳴った！ 錠で止めるまで増援が来る", 2);
+				for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.BELL_BLOCK, 0.6f);
+			} else if (alert != Alert.ALARM || age - runnerSince > 40 * 20) {
+				stopRunner();
+				nextRunner = age + 10 * 20;
+			}
+			return;
+		}
+		if (alert != Alert.ALARM || age < nextRunner) return;
+		double best = 70;
+		for (Mob g : guards) {
+			if (!(g instanceof GuardEntity e) || !g.isAlive()) continue;
+			Vec3 to = nearestBell(g.position());
+			if (to == null) return;
+			double d = g.position().distanceTo(to);
+			if (d >= best) continue;
+			best = d;
+			runner = e;
+			runnerTo = to;
+		}
+		if (runner == null) return;
+		runnerSince = age;
+		runner.errand(runnerTo);
+		telopAll("光る人形が半鐘へ走った！ 止めろ", 2);
+	}
+
+	private void stopRunner() {
+		if (runner != null) runner.errand(null);
+		runner = null;
+	}
+
+	/** 一番近い警報盤の前。from が null なら最初の1つ。無ければ null。 */
+	private Vec3 nearestBell(Vec3 from) {
+		Vec3 best = null;
+		for (MansionPlan.Console c : plan.consoles) {
+			if (c.kind() != MansionPlan.ConsoleKind.ALARM) continue;
+			Vec3 at = vec(c.pos());
+			if (best == null || from != null && at.distanceTo(from) < best.distanceTo(from)) best = at;
+		}
+		return best;
+	}
+
+	/** 増援を1組。誰かが錠を開けている間は待つ。 */
+	private void help() {
+		List<ServerPlayer> here = activePlayers();
+		if (here.isEmpty()) return;
+		for (ServerPlayer p : here) {
+			if (HackInit.busy(p)) {
+				nextHelp = age + 4 * 20;
+				return;
+			}
+		}
+		nextHelp = age + 14 * 20;
+		int cap = Math.min(MissionRules.MAX_GUARDS, 8 + 3 * players);
+		ServerPlayer aim = here.get(random.nextInt(here.size()));
+		int room = roomOf(aim.position());
+		List<MansionPlan.Room> near = plan.nearRooms(plan.rooms.get(Math.max(0, room)));
+		for (int i = 0; i < Math.min(6, near.size()); i++) {
+			MansionPlan.Room m = near.get(i);
+			if (m.kind.vault() || m.posts.isEmpty()) continue;
+			List<Vec3> route = route(m, random.nextInt(m.posts.size()));
+			Vec3 at = route.get(0);
+			boolean close = false;
+			for (ServerPlayer p : here) close |= p.position().distanceTo(at) < 18;
+			if (close) continue;
+			for (int k = 0; k < 2 + players / 2 && guards.size() < cap; k++) spawnGuard(route.get(k % route.size()), false, List.of(aim.position(), at));
+			return;
+		}
+	}
+
 	private void tickAlert() {
+		tickBell();
+		if (ringing) return;
 		if (alert == Alert.CALM || age < alertEnd) return;
 		sealing = -1;
 		if (alert == Alert.ALARM) {
@@ -1183,11 +1293,18 @@ final class Job {
 				}
 			}
 		}
-		if (seconds < 0 && alert == Alert.ALARM) seconds = Math.max(0, (alertEnd - age) / 20);
+		if (ringing) {
+			objective = "半鐘を錠で止めろ！ 増援が続く";
+			seconds = -1;
+		} else if (seconds < 0 && alert == Alert.ALARM) seconds = Math.max(0, (alertEnd - age) / 20);
 		for (UUID id : members.keySet()) {
 			ServerPlayer p = player(id);
 			if (p == null) continue;
 			Vec3 to = marker;
+			if (ringing) {
+				Vec3 bell = nearestBell(p.position());
+				if (bell != null) to = bell.add(0, 1, 0);
+			}
 			ServerPlayNetworking.send(p, new MissionSyncPayload(true, type.ordinal(), alert.ordinal(), progress, total, seconds, objective,
 				to != null, to == null ? 0f : (float) to.x, to == null ? 0f : (float) to.y, to == null ? 0f : (float) to.z));
 		}

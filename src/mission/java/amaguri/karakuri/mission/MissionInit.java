@@ -150,6 +150,10 @@ public final class MissionInit {
 			return;
 		}
 		if (!starter.isAlive()) return;
+		if (TrainingInit.busy(starter)) {
+			starter.sendSystemMessage(Component.literal("稽古が終わってから出よう（手帳か課題の札でやめられる）"));
+			return;
+		}
 		MinecraftServer server = starter.level().getServer();
 		ServerLevel level = server.getLevel(MANSION);
 		if (level == null) {
