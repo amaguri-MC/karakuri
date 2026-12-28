@@ -57,8 +57,8 @@ public final class Grid {
 		return n;
 	}
 
-	short[] raw() {
-		return cells;
+	void clear() {
+		Arrays.fill(cells, (short) 0);
 	}
 
 	int length() {

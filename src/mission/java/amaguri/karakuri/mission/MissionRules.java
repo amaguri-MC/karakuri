@@ -10,9 +10,9 @@ public final class MissionRules {
 	public static final int REVIVE_TICKS = 15 * 20;
 	public static final int SEARCH_TICKS = 20 * 20;
 	public static final int DEFEND_TICKS = 45 * 20;
-	public static final int ESCAPE_TICKS = 90 * 20;
+	public static final int ESCAPE_TICKS = 100 * 20;
 	public static final int CLOCK_HP = 100;
-	public static final int MAX_GUARDS = 18;
+	public static final int MAX_GUARDS = 22;
 
 	private MissionRules() {}
 
@@ -23,7 +23,7 @@ public final class MissionRules {
 	/** 大掃除のほかの仕事で、はじめから見回っている人形の数。 */
 	public static int patrol(MissionType type, int players) {
 		int n = clampPlayers(players);
-		return Math.round((type == MissionType.WIND ? 4 + n : 4 + 2 * n) * 1.5f);
+		return Math.round((type == MissionType.WIND ? 4 + n : 4 + 2 * n) * 1.8f);
 	}
 
 	/** 大時計を守る時に、5秒ごとに来る数。 */
@@ -76,9 +76,9 @@ public final class MissionRules {
 	/** 眠り鈴が鳴るまでの揺れ。 */
 	public static final int BELL_LIMIT = 40;
 
-	/** 見つかってから宝が封じられるまで（20〜40秒）。遠いほど猶予がある。 */
+	/** 見つかってから宝が封じられるまで（20〜45秒）。遠いほど猶予がある。 */
 	public static int sealTicks(double distance) {
-		return (int) Math.round(Math.max(20, Math.min(40, 20 + distance / 4)) * 20);
+		return (int) Math.round(Math.max(20, Math.min(45, 20 + distance / 4)) * 20);
 	}
 
 	/** 影踏みの床の段階。0=A組が光る 1=次はB組 2=B組が光る 3=次はA組。1組 3.5 秒（最後の1秒が合図）。 */

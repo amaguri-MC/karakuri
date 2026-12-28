@@ -907,14 +907,14 @@ final class Job {
 				nextHelp = age + 5 * 20;
 				telopAll("半鐘が鳴った！ 錠で止めるまで増援が来る", 2);
 				for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.BELL_BLOCK, 0.6f);
-			} else if (alert != Alert.ALARM || age - runnerSince > 40 * 20) {
+			} else if (alert != Alert.ALARM || age - runnerSince > 50 * 20) {
 				stopRunner();
 				nextRunner = age + 10 * 20;
 			}
 			return;
 		}
 		if (alert != Alert.ALARM || age < nextRunner) return;
-		double best = 70;
+		double best = 90;
 		for (Mob g : guards) {
 			if (!(g instanceof GuardEntity e) || !g.isAlive()) continue;
 			Vec3 to = nearestBell(g.position());
@@ -958,7 +958,7 @@ final class Job {
 			}
 		}
 		nextHelp = age + 14 * 20;
-		int cap = Math.min(MissionRules.MAX_GUARDS, 8 + 3 * players);
+		int cap = Math.min(MissionRules.MAX_GUARDS, 10 + 3 * players);
 		ServerPlayer aim = here.get(random.nextInt(here.size()));
 		int room = roomOf(aim.position());
 		List<MansionPlan.Room> near = plan.nearRooms(plan.rooms.get(Math.max(0, room)));
@@ -968,7 +968,7 @@ final class Job {
 			List<Vec3> route = route(m, random.nextInt(m.posts.size()));
 			Vec3 at = route.get(0);
 			boolean close = false;
-			for (ServerPlayer p : here) close |= p.position().distanceTo(at) < 18;
+			for (ServerPlayer p : here) close |= p.position().distanceTo(at) < 22;
 			if (close) continue;
 			for (int k = 0; k < 2 + players / 2 && guards.size() < cap; k++) spawnGuard(route.get(k % route.size()), false, List.of(aim.position(), at));
 			return;

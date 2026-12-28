@@ -4,7 +4,7 @@ import static amaguri.karakuri.mission.Mat.*;
 
 import java.util.Random;
 
-/** つなぎ通路の造り（1マス 8×8×8、MC非依存）。 */
+/** つなぎ通路の造り（MC非依存）。1升は幅8×奥行8。高さは8、吹き抜けなら16。壁の内側は走って蹴れるよう平らにし、飾りは壁の面と天井際に置く。 */
 final class HallArt {
 	enum Style {
 		/** 肖像の廊下 */ GALLERY, /** 石の列柱 */ ARCADE, /** 書棚の小路 */ BOOKS, /** 硝子の渡り */ GLASSWAY, /** 蔦のあずまや */ PERGOLA,
@@ -55,35 +55,74 @@ final class HallArt {
 		stair = m[6];
 	}
 
-	private static Brush side(Grid g, int cx, int layer, int cz, int side, Random r) {
-		return new Brush(g, cx * 8, layer * 8, cz * 8, 8, 8, 8, side, false, r);
-	}
+	/**
+	 * 1升の開き方（向きは屋敷の向き）。open: 隣の通路へ開く辺 / door: 部屋の扉の辺 / wide: 2升幅の相方の辺 / outside: 外が空いている辺。
+	 * high: 上の階まで吹き抜け。upper と outsideUpper はその上半分での open と outside。bare: 柱を抜く角（辺 d と d+1 の間）。
+	 */
+	record Cell(boolean[] open, boolean[] door, boolean[] wide, boolean[] outside, boolean high, boolean[] upper, boolean[] outsideUpper, boolean[] bare) {}
 
-	/** open: 隣の通路へ開く辺 / door: 部屋の扉（幅4）の辺 / outside: 外が空いている辺。 */
-	static void flat(Grid g, Style s, int cx, int layer, int cz, boolean[] open, boolean[] door, boolean[] outside, Random r) {
+	static void flat(Grid g, Style s, int cx, int layer, int cz, Cell c, Random r) {
 		HallArt a = new HallArt(s);
-		Brush b = side(g, cx, layer, cz, 0, r);
+		int top = c.high ? 15 : 7;
+		Brush b = new Brush(g, cx * 8, layer * 8, cz * 8, 8, 8, top + 1, 0, false, r);
 		b.f(0, 0, 0, 7, 0, 7, a.floor);
-		b.f(0, 7, 0, 7, 7, 7, a.ceil);
-		for (int x : new int[] {0, 7}) for (int z : new int[] {0, 7}) b.f(x, 1, z, x, 6, z, a.post);
-		for (int d = 0; d < 4; d++) a.wall(side(g, cx, layer, cz, d, r), open[d], door[d], outside[d], r);
-		boolean ns = open[0] && open[2] && !open[1] && !open[3] && !door[1] && !door[3];
-		boolean ew = open[1] && open[3] && !open[0] && !open[2] && !door[0] && !door[2];
-		a.inside(side(g, cx, layer, cz, ew ? 1 : 0, r), ns || ew, r);
+		b.f(0, top, 0, 7, top, 7, a.ceil);
+		int[][] corner = {{7, 0}, {7, 7}, {0, 7}, {0, 0}};
+		for (int d = 0; d < 4; d++) if (!c.bare[d]) b.f(corner[d][0], 1, corner[d][1], corner[d][0], top - 1, corner[d][1], a.post);
+		for (int d = 0; d < 4; d++) {
+			Brush w = new Brush(g, cx * 8, layer * 8, cz * 8, 8, 8, top + 1, d, false, r);
+			a.wall(w, c.open[d] || c.wide[d], c.door[d], c.outside[d], top, r);
+			if (c.high) a.upperWall(w, c.upper[d], c.wide[d], c.outsideUpper[d]);
+		}
+		boolean ns = c.open[0] && c.open[2] && !c.open[1] && !c.open[3] && !c.door[1] && !c.door[3];
+		boolean ew = c.open[1] && c.open[3] && !c.open[0] && !c.open[2] && !c.door[0] && !c.door[2];
+		Brush in = new Brush(g, cx * 8, layer * 8, cz * 8, 8, 8, top + 1, ew ? 1 : 0, false, r);
+		a.inside(in, ns || ew, c.wide[in.dir(3)], c.wide[in.dir(1)], top, r);
 	}
 
-	private void wall(Brush b, boolean open, boolean door, boolean outside, Random r) {
+	/** 吹き抜けの上半分の壁。外に面していれば高窓。 */
+	private void upperWall(Brush b, boolean open, boolean wide, boolean outside) {
 		if (open) {
-			// 隣とつながる口は、上に飾りの桁
-			b.f(1, 6, 0, 6, 6, 0, trim);
+			if (!wide) b.f(1, 14, 0, 6, 14, 0, trim);
 			return;
 		}
+		Mat m = wall == GLASS && !outside ? trim : wall;
+		b.f(1, 7, 0, 6, 7, 0, trim);
+		b.f(1, 8, 0, 6, 13, 0, m);
+		b.f(1, 14, 0, 6, 14, 0, trim);
+		if (style == Style.CLOUDWALK && outside) {
+			b.f(1, 7, 0, 6, 13, 0, BARRIER);
+			return;
+		}
+		if (!outside) {
+			switch (style) {
+				case BOOKS -> b.f(1, 11, 0, 6, 11, 0, DARKWOOD);
+				case CONCOURSE, CARRIAGE, POSTERS -> b.f(1, 10, 0, 6, 10, 0, BRASS);
+				case PIPES, IRONWALK, SLUICEWAY -> b.f(1, 10, 0, 6, 10, 0, COPPER);
+				case FLUE, CARTWAY -> b.f(1, 11, 0, 6, 11, 0, RUST);
+				case GALLERY -> b.f(2, 9, 0, 5, 12, 0, ROSEWOOD);
+				case ARCADE, CANAL -> b.f(2, 9, 0, 5, 12, 0, dado);
+				default -> b.f(3, 9, 0, 4, 12, 0, dado);
+			}
+			return;
+		}
+		Mat pane = switch (style) {
+			case ARCADE, CLOCKWALK -> SKY;
+			case GALLERY, BARRICADE, BARRELS, FLUE, IRONWALK, SLUICEWAY -> AMBER;
+			case CARTWAY -> RUBY;
+			default -> GLASS;
+		};
+		b.f(2, 9, 0, 5, 12, 0, pane);
+		b.f(3, 13, 0, 4, 13, 0, pane);
+	}
+
+	private void wall(Brush b, boolean open, boolean door, boolean outside, int top, Random r) {
+		if (open) return;
 		b.f(1, 1, 0, 6, 1, 0, dado);
 		b.f(1, 2, 0, 6, 5, 0, wall == GLASS && !outside ? trim : wall);
 		b.f(1, 6, 0, 6, 6, 0, trim);
 		if (door) {
-			b.f(1, 1, 0, 6, 5, 0, trim);
-			b.f(2, 1, 0, 5, 4, 0, AIR);
+			b.f(1, 1, 0, 6, 5, 0, AIR);
 			return;
 		}
 		switch (style) {
@@ -104,21 +143,22 @@ final class HallArt {
 			case GLASSWAY, PERGOLA -> {
 				b.s(3, 5, 0, trim);
 				b.s(4, 5, 0, trim);
-				if (style == Style.PERGOLA) for (int x = 1; x <= 6; x += 2) for (int y = 5; y > 5 - r.nextInt(4); y--) b.s(x, y, 1, VINE, 0);
+				if (style == Style.PERGOLA) for (int x = 1; x <= 6; x += 2) for (int y = top - 2; y > top - 2 - r.nextInt(4); y--) b.s(x, y, 1, VINE, 0);
 			}
 			case PIPES -> {
-				b.f(1, 5, 1, 6, 5, 1, COPPER_OLD);
-				b.f(1, 1, 1, 6, 1, 1, r.nextBoolean() ? COPPER : AIR);
-				b.s(1 + r.nextInt(6), 5, 1, CHISEL);
+				b.f(1, top - 1, 1, 6, top - 1, 1, COPPER_OLD);
+				b.f(1, 4, 0, 6, 4, 0, r.nextBoolean() ? COPPER : COPPER_OLD);
+				b.s(1 + r.nextInt(6), 4, 0, CHISEL);
 			}
 			case BARRICADE -> {
 				if (outside) b.f(3, 3, 0, 4, 4, 0, AMBER);
 				if (r.nextBoolean()) b.s(1, 1, 1, BARREL);
 			}
 			case CANAL, BARRELS -> {
-				b.f(1, 6, 1, 6, 6, 1, wall);
-				b.f(1, 5, 1, 6, 5, 1, TOP_STONE);
-				if (style == Style.BARRELS) b.f(2, 1, 1, 5, 1, 1, r.nextInt(3) == 0 ? AIR : BARREL);
+				b.f(1, top - 1, 1, 6, top - 1, 1, top > 7 ? wall : TOP_STONE);
+				if (top > 7) b.f(1, top - 2, 1, 6, top - 2, 1, TOP_STONE);
+				// 樽は壁にはめ込む
+				if (style == Style.BARRELS && r.nextInt(3) > 0) b.f(2, 1, 0, 5, 2, 0, BARREL);
 			}
 			case CLOCKWALK -> {
 				if (outside) {
@@ -132,22 +172,19 @@ final class HallArt {
 			}
 			case FLUE -> {
 				// 肩の丸い壁と、のぞき火
-				b.f(1, 6, 1, 6, 6, 1, MUD);
-				b.f(1, 5, 1, 6, 5, 1, TOP_SOOT);
-				if (r.nextInt(3) == 0) {
-					b.f(3, 2, 0, 4, 3, 0, SHROOM);
-					b.f(3, 2, 1, 4, 3, 1, IRONBARS);
-				}
+				b.f(1, top - 1, 1, 6, top - 1, 1, top > 7 ? MUD : TOP_SOOT);
+				if (top > 7) b.f(1, top - 2, 1, 6, top - 2, 1, TOP_SOOT);
+				if (r.nextInt(3) == 0) b.f(3, 2, 0, 4, 3, 0, SHROOM);
 			}
 			case IRONWALK -> {
-				b.f(1, 4, 1, 6, 4, 1, COPPER);
-				b.f(1, 6, 1, 6, 6, 1, RUST);
-				b.s(1 + r.nextInt(6), 4, 1, CHISEL);
+				b.f(1, 4, 0, 6, 4, 0, COPPER);
+				b.f(1, top - 1, 1, 6, top - 1, 1, RUST);
+				b.s(1 + r.nextInt(6), 4, 0, CHISEL);
 				if (outside) for (int x = 2; x <= 5; x++) b.f(x, 2, 0, x, 3, 0, x % 2 == 0 ? AMBER : IRONBARS);
 			}
 			case CARTWAY -> {
 				if (outside) b.f(3, 3, 0, 4, 4, 0, RUBY);
-				b.f(3, 1, 1, 4, 1, 1, r.nextInt(3) == 0 ? COAL : AIR);
+				if (r.nextInt(3) == 0) b.f(3, 1, 0, 4, 1, 0, COAL);
 			}
 			case SLUICEWAY -> {
 				b.f(1, 2, 0, 6, 2, 0, RUST);
@@ -161,7 +198,7 @@ final class HallArt {
 			}
 			case CARRIAGE -> {
 				b.f(1, 3, 0, 6, 4, 0, outside ? GLASS : NAVY);
-				b.f(1, 5, 1, 6, 5, 1, TOP_DARK);
+				b.f(1, top - 1, 1, 6, top - 1, 1, TOP_DARK);
 				b.f(1, 2, 0, 6, 2, 0, BRASS);
 			}
 			case CLOUDWALK -> {
@@ -183,126 +220,130 @@ final class HallArt {
 		}
 	}
 
-	/** b は通路の向きが南北になる筆。 */
-	private void inside(Brush b, boolean straight, Random r) {
+	/** 天井から鎖で下げた明かり。吹き抜けでも跳んで頭を打たない高さに留める。 */
+	private static void hang(Brush b, int x, int z, int top, Mat lamp) {
+		if (top > 7) b.s(x, top - 1, z, CHAIN);
+		b.s(x, top > 7 ? top - 2 : top - 1, z, lamp);
+	}
+
+	/** b は通路の向きが南北になる筆。left と right は、その側（x=0 と x=7）が2升幅の相方へ開いているか。 */
+	private void inside(Brush b, boolean straight, boolean left, boolean right, int top, Random r) {
+		boolean wide = left || right;
+		int hi = top - 1;
+		// 溝は片側の壁ぎわだけ。残りの幅5を走れる
+		int gutter = left ? 6 : 1;
 		switch (style) {
 			case GALLERY -> {
 				if (straight) b.f(3, 1, 0, 4, 1, 7, RED_CARPET);
 				else b.f(2, 1, 2, 5, 1, 5, RED_CARPET);
-				b.f(1, 6, 3, 6, 6, 3, BEAM, 1);
-				b.s(3, 5, 3, HANG_LANTERN);
+				b.f(wide && left ? 0 : 1, hi, 3, wide && right ? 7 : 6, hi, 3, BEAM, 1);
+				b.s(3, hi - 1, 3, HANG_LANTERN);
 			}
 			case ARCADE -> {
 				b.checker(1, 1, 6, 6, 0, 1, MARBLE, ANDESITE);
-				b.f(1, 6, 1, 6, 6, 1, TOP_MARBLE);
-				b.f(1, 6, 6, 6, 6, 6, TOP_MARBLE);
-				b.s(4, 6, 4, CHAIN);
-				b.s(4, 5, 4, HANG_LANTERN);
+				b.f(1, hi, 1, 6, hi, 1, TOP_MARBLE);
+				b.f(1, hi, 6, 6, hi, 6, TOP_MARBLE);
+				hang(b, 4, 4, top, HANG_LANTERN);
 			}
 			case BOOKS -> {
 				if (straight) b.f(3, 1, 0, 4, 1, 7, GREEN_CARPET);
-				b.s(3, 6, 4, CHAIN);
-				b.s(3, 5, 4, HANG_LANTERN);
+				hang(b, 3, 4, top, HANG_LANTERN);
 			}
 			case GLASSWAY -> {
 				b.f(3, 0, 0, 4, 0, 7, straight ? SPRUCE : PALE);
-				b.f(1, 6, 4, 6, 6, 4, BEAM_LIGHT, 1);
-				b.s(1, 5, 4, HANG_LANTERN);
-				b.s(6, 5, 4, HANG_LANTERN);
+				b.f(1, hi, 4, 6, hi, 4, BEAM_LIGHT, 1);
+				if (!left) b.s(1, hi - 1, 4, HANG_LANTERN);
+				if (!right) b.s(6, hi - 1, 4, HANG_LANTERN);
 			}
 			case PERGOLA -> {
-				b.f(1, 0, 1, 1, 0, 6, MOSS);
-				b.f(6, 0, 1, 6, 0, 6, MOSS);
-				if (straight) for (int z = 1; z <= 6; z++) for (int x : new int[] {1, 6}) if (r.nextInt(3) > 0) b.s(x, 1, z, new Mat[] {FERN, FLOWER_RED, FLOWER_WHITE}[r.nextInt(3)]);
-				b.s(4, 6, 4, HANG_LANTERN);
+				if (!left) b.f(1, 0, 1, 1, 0, 6, MOSS);
+				if (!right) b.f(6, 0, 1, 6, 0, 6, MOSS);
+				if (straight) for (int z = 1; z <= 6; z++) for (int x : new int[] {1, 6}) if (r.nextInt(3) > 0 && !(x == 1 ? left : right)) b.s(x, 1, z, new Mat[] {FERN, FLOWER_RED, FLOWER_WHITE}[r.nextInt(3)]);
+				hang(b, 4, 4, top, HANG_LANTERN);
 			}
 			case PIPES -> {
 				b.f(3, 0, 1, 4, 0, 6, GRATE);
-				b.s(2, 7, 3, BULB);
-				b.s(5, 7, 5, BULB);
-				if (straight) b.f(3, 6, 0, 3, 6, 7, COPPER_GREEN);
+				b.s(2, top, 3, BULB);
+				b.s(5, top, 5, BULB);
+				if (straight) b.f(3, hi, 0, 3, hi, 7, COPPER_GREEN);
 			}
 			case BARRICADE -> {
-				b.s(4, 6, 6, HANG_LANTERN);
-				if (!straight) return;
+				hang(b, 4, 6, top, HANG_LANTERN);
+				if (!straight || wide || r.nextBoolean()) return;
 				// 倒れた梁。低い隙間を滑って抜けるか、端を回る
 				b.f(1, 2, 3, 4, 2, 3, TOP_DARK);
 				b.f(1, 3, 3, 4, 3, 3, BEAM, 1);
 				b.s(1, 1, 3, BARREL);
-				b.s(1, 4, 3, HAY);
 				b.s(4, 1, 3, FENCE);
 			}
 			case CANAL -> {
 				if (straight) {
-					b.f(3, 0, 0, 4, 0, 7, WATER);
-					b.s(1, 3, 3, TOP_STONE);
-					b.s(1, 4, 3, LANTERN);
+					b.f(gutter, 0, 0, gutter, 0, 7, WATER);
+					b.f(gutter == 1 ? 2 : 5, 0, 0, gutter == 1 ? 2 : 5, 0, 7, MOSSBRICK);
 				}
-				b.s(4, 6, 4, HANG_LANTERN);
+				hang(b, 4, 4, top, HANG_LANTERN);
 			}
 			case BARRELS -> {
-				b.s(4, 6, 2, HANG_LANTERN);
-				b.f(1, 6, 5, 6, 6, 5, BEAM, 1);
+				hang(b, 4, 2, top, HANG_LANTERN);
+				b.f(1, hi, 5, 6, hi, 5, BEAM, 1);
 			}
 			case CLOCKWALK -> {
 				if (straight) b.f(3, 1, 0, 4, 1, 7, BLUE_CARPET);
-				b.s(2, 7, 2, FROG);
-				b.s(5, 7, 5, FROG);
+				b.s(2, top, 2, FROG);
+				b.s(5, top, 5, FROG);
 			}
 			case FLUE -> {
 				b.s(3, 0, 3, SHROOM);
 				b.f(3, 0, 4, 4, 0, 4, GRATE);
-				b.s(4, 6, 4, BULB);
+				b.s(4, top, 4, BULB);
 			}
 			case IRONWALK -> {
-				b.f(1, 6, 4, 6, 6, 4, IRON);
-				b.s(4, 5, 4, BULB);
-				b.s(2, 7, 2, BULB);
+				b.f(1, hi, 4, 6, hi, 4, IRON);
+				b.s(4, hi, 4, BULB);
+				b.s(2, top, 2, BULB);
 			}
 			case CARTWAY -> {
-				b.f(1, 6, 1, 6, 6, 1, BEAM_LIGHT, 1);
-				b.f(1, 6, 6, 6, 6, 6, BEAM_LIGHT, 1);
+				b.f(1, hi, 1, 6, hi, 1, BEAM_LIGHT, 1);
+				b.f(1, hi, 6, 6, hi, 6, BEAM_LIGHT, 1);
 				if (straight) for (int z = 0; z < 8; z++) for (int x : new int[] {2, 5}) b.s(x, 1, z, RAILBAR, 0);
-				b.s(4, 6, 4, HANG_LANTERN);
+				hang(b, 4, 4, top, HANG_LANTERN);
 			}
 			case SLUICEWAY -> {
-				if (straight) for (int x : new int[] {1, 6}) {
+				if (straight) {
 					// 壁ぎわの湯道。柵ごしに光る
-					b.f(x, 0, 0, x, 0, 7, MOLTEN);
-					b.f(x, 1, 0, x, 1, 7, IRONBARS);
+					b.f(gutter, 0, 0, gutter, 0, 7, MOLTEN);
+					b.f(gutter, 1, 0, gutter, 1, 7, IRONBARS);
 				}
-				b.s(4, 6, 4, BULB);
+				b.s(4, top, 4, BULB);
 			}
 			case CONCOURSE -> {
 				b.checker(1, 1, 6, 6, 0, 1, TILE, CALCITE);
-				b.f(1, 6, 1, 6, 6, 1, TOP_PAINT);
-				b.f(1, 6, 6, 6, 6, 6, TOP_PAINT);
-				b.s(3, 6, 4, CHAIN);
-				b.s(3, 5, 4, PEARL);
+				b.f(1, hi, 1, 6, hi, 1, TOP_PAINT);
+				b.f(1, hi, 6, 6, hi, 6, TOP_PAINT);
+				hang(b, 3, 4, top, PEARL);
 			}
 			case CARRIAGE -> {
 				if (straight) b.f(3, 1, 0, 4, 1, 7, RED_CARPET);
-				b.s(3, 7, 3, PEARL);
-				b.s(4, 7, 3, PEARL);
+				b.s(3, top, 3, PEARL);
+				b.s(4, top, 3, PEARL);
 			}
 			case CLOUDWALK -> {
-				b.f(2, 7, 2, 5, 7, 5, GLASS);
+				b.f(2, top, 2, 5, top, 5, GLASS);
 				b.f(3, 0, 1, 4, 0, 6, TILE);
-				b.s(1, 5, 1, HANG_LANTERN);
-				b.s(1, 6, 1, PAINT);
-				b.s(6, 5, 6, HANG_LANTERN);
-				b.s(6, 6, 6, PAINT);
+				b.s(1, hi - 1, 1, HANG_LANTERN);
+				b.s(1, hi, 1, PAINT);
+				b.s(6, hi - 1, 6, HANG_LANTERN);
+				b.s(6, hi, 6, PAINT);
 			}
 			case POSTERS -> {
 				if (straight) b.f(3, 1, 0, 4, 1, 7, BLUE_CARPET);
-				b.s(3, 6, 4, CHAIN);
-				b.s(3, 5, 4, HANG_LANTERN);
+				hang(b, 3, 4, top, HANG_LANTERN);
 			}
 		}
 	}
 
-	/** 登り階段（2マス分の高さ）。d は登る向き。 */
-	static void stairs(Grid g, Style s, int cx, int layer, int cz, int d, boolean[] outside, Random r) {
+	/** 登り階段（2升分の高さ）。d は登る向き。tall なら下の口が吹き抜けの通路に面し、上まで開く。 */
+	static void stairs(Grid g, Style s, int cx, int layer, int cz, int d, boolean[] outside, boolean tall, Random r) {
 		HallArt a = new HallArt(s);
 		Brush b = new Brush(g, cx * 8, layer * 8, cz * 8, 8, 8, 16, d + 2 & 3, false, r);
 		b.f(0, 0, 0, 7, 0, 7, a.floor);
@@ -315,9 +356,11 @@ final class HallArt {
 			}
 		}
 		// 入口の上と、出口の下の壁
-		b.f(1, 8, 0, 6, 14, 0, a.wall == GLASS ? a.trim : a.wall);
-		b.f(1, 7, 0, 6, 7, 0, a.ceil);
-		b.f(1, 6, 0, 6, 6, 0, a.trim);
+		if (!tall) {
+			b.f(1, 8, 0, 6, 14, 0, a.wall == GLASS ? a.trim : a.wall);
+			b.f(1, 7, 0, 6, 7, 0, a.ceil);
+			b.f(1, 6, 0, 6, 6, 0, a.trim);
+		}
 		b.f(1, 1, 7, 6, 7, 7, a.dado);
 		b.f(1, 14, 7, 6, 14, 7, a.trim);
 		b.f(0, 15, 0, 7, 15, 7, a.ceil);
@@ -325,9 +368,7 @@ final class HallArt {
 			for (int x = 1; x <= 6; x++) b.s(x, z + 1, z, a.stair, 2);
 			if (z > 0) b.f(1, 1, z, 6, z, z, a.dado);
 		}
-		b.s(1, 11, 2, a.trim);
-		b.s(1, 12, 2, LANTERN);
-		b.s(6, 13, 5, a.trim);
-		b.s(6, 12, 5, HANG_LANTERN);
+		b.s(1, 14, 2, HANG_LANTERN);
+		b.s(6, 14, 5, HANG_LANTERN);
 	}
 }

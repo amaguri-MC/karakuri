@@ -15,7 +15,7 @@ public class MissionTests {
 		if (!ok) h.fail(Component.literal(msg));
 	}
 
-	/** 実際のブロックの上で、歩き・ダクト・持ち場・目標を確かめる（3舞台×4仕事×200種は手元で確認済み。ここは時間のため絞る）。 */
+	/** 実際のブロックの上で、歩き・ダクト・持ち場・目標を確かめる（3舞台×4仕事×100種は手元で確認済み。ここは時間のため絞る）。 */
 	@GameTest
 	public void plansAreSound(GameTestHelper h) {
 		for (Stage stage : Stage.values()) for (MissionType type : MissionType.values()) {
@@ -45,12 +45,12 @@ public class MissionTests {
 
 	@GameTest
 	public void rules(GameTestHelper h) {
-		check(h, MissionRules.patrol(MissionType.HEIST, 1) == 9 && MissionRules.patrol(MissionType.WIND, 4) == 12 && MissionRules.patrol(MissionType.BOSS, 4) == 18, "見回りの数");
+		check(h, MissionRules.patrol(MissionType.HEIST, 1) == 11 && MissionRules.patrol(MissionType.WIND, 4) == 14 && MissionRules.patrol(MissionType.BOSS, 4) == MissionRules.MAX_GUARDS, "見回りの数");
 		check(h, MissionRules.revives(4) == 7, "復活回数");
 		check(h, MissionRules.alarmTicks(1) == 1200 && MissionRules.alarmTicks(0.92) == 1104, "警報の長さ");
 		check(h, MissionRules.clockDamage(100, 12) == 92 && MissionRules.clockDamage(1, 1) == 0, "時計の耐久");
 		check(h, MissionRules.oil(3, 1) == 60 && MissionRules.oil(3, 1.4) == 78 && MissionRules.oil(1, 1) == 30, "油");
-		check(h, MissionRules.sealTicks(0) == 400 && MissionRules.sealTicks(40) == 600 && MissionRules.sealTicks(500) == 800, "封鎖の猶予");
+		check(h, MissionRules.sealTicks(0) == 400 && MissionRules.sealTicks(40) == 600 && MissionRules.sealTicks(500) == 900, "封鎖の猶予");
 		h.succeed();
 	}
 
