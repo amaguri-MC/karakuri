@@ -46,6 +46,10 @@ public final class Anims {
 		int lockHold;
 		/** 自由な体の向き（度、世界）。 */
 		double face, faceOld;
+		/** 前の tick の位置と速さ。 */
+		double lastX, lastY, lastZ, lastDx, lastDz;
+		/** 突き飛ばされた後、速さから向きを決めない残り tick。 */
+		int shoved;
 		/** 不意打ちの相手と、最後に見えた向き。 */
 		int prey = -1;
 		/** 不意打ちの後、押したままの指をためとして扱わない。 */
@@ -58,6 +62,9 @@ public final class Anims {
 			boolean stage = ViewCam.stage(player.level());
 			now[STAGE] = stage ? 1 : 0;
 			face = faceOld = player.yBodyRot;
+			lastX = player.getX();
+			lastY = player.getY();
+			lastZ = player.getZ();
 			old = now.clone();
 		}
 
@@ -76,7 +83,7 @@ public final class Anims {
 	}
 
 	/** カメラが見る本人の状態。 */
-	record Look(boolean sliding, boolean bigJump, double front) {}
+	record Look(boolean sliding, boolean bigJump, double front, double around) {}
 
 	/** 本人が先に再生した動作。サーバーから同じ物が返ってきたら1回だけ無視する。 */
 	private record Ahead(Anim anim, long until) {}
@@ -181,7 +188,7 @@ public final class Anims {
 		// 立ち止まって前から見ている割合
 		boolean still = p.onGround() && p.getDeltaMovement().horizontalDistanceSqr() < 0.0009 && t.now[LOCK] <= 0 && t.layers.isEmpty();
 		double front = still ? Q.smooth((Math.abs(Facing.wrap(p.getYRot() - t.face)) - 90) / 40) : 0;
-		return new Look(t.playing("SLIDE", time), t.playing("BIG_JUMP", time), front);
+		return new Look(t.playing("SLIDE", time), t.playing("BIG_JUMP", time), front, Facing.around(p.getYRot(), t.face));
 	}
 
 	static void tick(Minecraft mc) {
@@ -263,6 +270,16 @@ public final class Anims {
 	/** 体の向きを1tick進める。狙いの向きへ固定する間は true。 */
 	private static boolean facing(Track t, AbstractClientPlayer p, double time, double dx, double dz, boolean aim, boolean climb, boolean taking) {
 		t.faceOld = t.face;
+		double jumpX = p.getX() - t.lastX, jumpY = p.getY() - t.lastY, jumpZ = p.getZ() - t.lastZ;
+		t.lastX = p.getX();
+		t.lastY = p.getY();
+		t.lastZ = p.getZ();
+		// 急に速さが変わった（突き飛ばし・送られた）・傷を受けた直後は、動いた向きを見ない
+		boolean sudden = Math.hypot(dx - t.lastDx, dz - t.lastDz) > 0.25 || Math.hypot(dx, dz) > 0.95;
+		t.lastDx = dx;
+		t.lastDz = dz;
+		if (sudden || p.hurtTime > 0) t.shoved = 10;
+		else if (t.shoved > 0) t.shoved--;
 		if (vanilla(p) || !ViewCam.free() || !ViewCam.stage(p.level())) {
 			t.face = p.yBodyRot;
 			t.lockHold = 0;
@@ -293,8 +310,20 @@ public final class Anims {
 			t.face = t.now[LOCK] >= 1 ? Facing.wrap(head) : Facing.turn(t.face, head, true);
 			return true;
 		}
-		// 吹き飛ばされた時と瞬間移動では回らない
-		if (speed > 0.03 && speed < 3 && (move || p.hurtTime <= 0)) t.face = Facing.turn(t.face, Facing.yaw(dx, dz), move);
+		// 遠くへ送られた時は、送られた先での視点を背中から見る
+		if (jumpX * jumpX + jumpY * jumpY + jumpZ * jumpZ > 16) {
+			t.face = t.faceOld = Facing.wrap(head);
+			return false;
+		}
+		if (p instanceof LocalPlayer own) {
+			// 本人は入力だけで決める。滑り・大ジャンプなど向きの決まった移動技の間だけ、実際に進む方を見る
+			double to = Facing.input(p.getYRot(), own.input.getMoveVector().x, own.input.getMoveVector().y);
+			boolean fixed = t.playing("SLIDE", time) || t.playing("BIG_JUMP", time) || t.playing("WALL_KICK", time) || t.playing("ROLL", time);
+			if (fixed && speed > 0.03 && p.hurtTime <= 0) to = Facing.yaw(dx, dz);
+			if (!Double.isNaN(to)) t.face = Facing.turn(t.face, to, move);
+		} else if (speed > 0.03 && (move ? p.hurtTime <= 0 : t.shoved <= 0)) {
+			t.face = Facing.turn(t.face, Facing.yaw(dx, dz), move);
+		}
 		return false;
 	}
 

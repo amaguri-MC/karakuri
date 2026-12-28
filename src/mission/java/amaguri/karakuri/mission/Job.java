@@ -711,7 +711,7 @@ final class Job {
 			}
 		}
 		// 達成した後は脱出の持ち時間だけを使う
-		if (phase != Phase.ESCAPE && age - startAge >= MissionRules.LIMIT_TICKS) {
+		if (phase != Phase.ESCAPE && age - startAge >= MissionRules.LIMIT_TICKS && !(bossGuard != null && bossGuard.isDeadOrDying())) {
 			telopAll("時間切れ", 2);
 			end(false);
 			return true;

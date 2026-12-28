@@ -84,14 +84,14 @@ public final class MissionInit {
 		});
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(Commands.literal("karakuri")
-			.then(Commands.literal("start").then(Commands.argument("mission", IntegerArgumentType.integer(0, 3)).executes(ctx -> {
+			.then(Commands.literal("start").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).then(Commands.argument("mission", IntegerArgumentType.integer(0, 3)).executes(ctx -> {
 				start(ctx.getSource().getPlayerOrException(), MissionType.byIndex(IntegerArgumentType.getInteger(ctx, "mission")), null);
 				return 1;
 			}).then(Commands.argument("stage", IntegerArgumentType.integer(0, 2)).executes(ctx -> {
 				start(ctx.getSource().getPlayerOrException(), MissionType.byIndex(IntegerArgumentType.getInteger(ctx, "mission")), Stage.byIndex(IntegerArgumentType.getInteger(ctx, "stage")));
 				return 1;
 			}))))
-			.then(Commands.literal("unlock").executes(ctx -> {
+			.then(Commands.literal("unlock").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(ctx -> {
 				// 撮影・確認用: 全部の舞台を開ける
 				ctx.getSource().getPlayerOrException().setAttached(Progress.TYPE, Progress.ALL);
 				ctx.getSource().sendSuccess(() -> Component.literal("すべての舞台を開けた"), false);

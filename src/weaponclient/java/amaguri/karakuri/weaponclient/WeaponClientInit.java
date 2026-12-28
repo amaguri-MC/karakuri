@@ -70,7 +70,9 @@ public final class WeaponClientInit {
 			while (SWAP_KEY.consumeClick()) {}
 			return;
 		}
-		if (SWAP_KEY.same(mc.options.keySwapOffhand)) while (mc.options.keySwapOffhand.consumeClick()) {}
+		// 左手への持ち替えと、数字での枠選びは使わない
+		while (mc.options.keySwapOffhand.consumeClick()) {}
+		for (KeyMapping slot : mc.options.keyHotbarSlots) while (slot.consumeClick()) {}
 		int now = p.getInventory().getSelectedSlot();
 		// ホイールは3つの武器の間だけを回る
 		if (now > 2) p.getInventory().setSelectedSlot(now = now > 5 ? 2 : 0);

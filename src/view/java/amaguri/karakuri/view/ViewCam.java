@@ -39,6 +39,8 @@ public final class ViewCam {
 	private static boolean finishPicked;
 	/** 立ち止まった傀儡を前から見ている割合。顔が見えるように寄る。 */
 	private static double rest;
+	/** カメラが傀儡の前へ回っている割合（歩いている時も）。0 なら背中側で、頭を照準から外す。 */
+	private static double around;
 	/** 目とカメラの間。 */
 	private static double near = 4;
 
@@ -172,6 +174,7 @@ public final class ViewCam {
 			out = back = 1;
 			dist = 3.6;
 			finish = rest = 0;
+			around = look.around();
 		}
 		side = CameraMath.ease(side, shoulder, 9, dt);
 		aim = CameraMath.ease(aim, aiming ? 1 : 0, 13, dt);
@@ -196,10 +199,13 @@ public final class ViewCam {
 		double goal = mix(mix((free ? 4.1 : 3.6) + 1.0 * wide, 2.5, aim), 1.5 - 0.3 * aim, tight);
 		if (p.isPassenger()) goal += 1;
 		rest = CameraMath.ease(rest, free && !aiming ? look.front() : 0, 5, dt);
+		around = CameraMath.ease(around, look.around(), 6, dt);
+		// 背中側から見る時は、頭が照準の左下へ来るように、上と肩の側へずらす
+		double freeSide = mix(0.85, 0.42, around), freeUp = mix(0.78, 0.46, around);
 		goal = mix(goal, Math.min(goal, 3.0), rest);
 		goal = mix(goal, FINISH_DIST, finish);
-		double sideways = side * mix(mix(mix(free ? 0.42 : 0.85, 0.2, rest), 1.0, aim), 0.34, tight);
-		double up = mix(mix(mix(free ? 0.46 : 0.4, -0.2, rest) - 0.3 * (look.sliding() ? wide : 0), 0.16, aim), -0.25, tight) + smoothY - feet.y - dip;
+		double sideways = side * mix(mix(mix(free ? freeSide : 0.85, 0.2, rest), 1.0, aim), 0.34, tight);
+		double up = mix(mix(mix(free ? freeUp : 0.4, -0.2, rest) - 0.3 * (look.sliding() ? wide : 0), 0.16, aim), -0.25, tight) + smoothY - feet.y - dip;
 		if (peek != 0) {
 			goal = 3.6;
 			sideways = 0;

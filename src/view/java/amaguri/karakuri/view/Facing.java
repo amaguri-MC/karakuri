@@ -21,6 +21,17 @@ final class Facing {
 		return Math.toDegrees(Math.atan2(-dx, dz));
 	}
 
+	/** 背中側から見ていれば0、前から見ていれば1。 */
+	static double around(double yaw, double face) {
+		return Q.smooth((Math.abs(wrap(yaw - face)) - 60) / 70);
+	}
+
+	/** 移動の入力（left=左が+、ahead=前が+）が指す世界の向き。入力が無ければ NaN。 */
+	static double input(double yaw, double left, double ahead) {
+		if (left * left + ahead * ahead < 1.0e-4) return Double.NaN;
+		return wrap(yaw - Math.toDegrees(Math.atan2(left, ahead)));
+	}
+
 	/** 1tick分、to へ回す。quick は移動技と狙いの時。 */
 	static double turn(double now, double to, boolean quick) {
 		double d = wrap(to - now), max = quick ? 95 : 40;
