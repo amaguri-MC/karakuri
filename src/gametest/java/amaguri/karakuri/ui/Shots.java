@@ -98,6 +98,9 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks(15);
 				c.takeScreenshot("ship_" + i);
 			}
+			c.setScreen(() -> null);
+			c.waitTicks(10);
+			c.setScreen(() -> null);
 			// 操り座敷（椅子に座る本人）
 			var seat = amaguri.karakuri.hideout.HideoutPlan.SEATS.get(0);
 			s.runOnServer(m -> {

@@ -7,6 +7,7 @@ import amaguri.karakuri.MissionType;
 import amaguri.karakuri.Stage;
 import amaguri.karakuri.hideout.HideoutInit;
 import amaguri.karakuri.loot.LootInit;
+import amaguri.karakuri.training.TrainingInit;
 import amaguri.karakuri.net.MissionSyncPayload;
 import amaguri.karakuri.net.OpenBoardPayload;
 import amaguri.karakuri.net.StartMissionPayload;
@@ -162,11 +163,16 @@ public final class MissionInit {
 		joiners.add(starter);
 		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			if (joiners.size() >= 4) break;
-			if (p != starter && p.isAlive() && HideoutInit.isStashed(p) && p.level().dimension().equals(HideoutInit.HIDEOUT)) joiners.add(p);
+			if (p != starter && p.isAlive() && !TrainingInit.busy(p) && HideoutInit.isStashed(p) && p.level().dimension().equals(HideoutInit.HIDEOUT)) joiners.add(p);
 		}
 		Stage stage = want != null ? want : MissionRules.pickStage(lastStage, new java.util.Random());
 		lastStage = stage.ordinal();
 		job = new Job(server, level, type, stage, joiners);
+	}
+
+	/** 準備中か進行中の仕事に入っている。 */
+	public static boolean joined(ServerPlayer p) {
+		return job != null && job.has(p.getUUID());
 	}
 
 	private static void stop() {

@@ -228,6 +228,11 @@ public class GuardEntity extends PathfinderMob {
 		return new Vec3(v.x(), v.y(), v.z());
 	}
 
+	/** 盾や狙いの向き（置いた時に決める）。 */
+	public void setFace(float yaw) {
+		entityData.set(DATA_FACE, yaw);
+	}
+
 	public float face() {
 		return entityData.get(DATA_FACE);
 	}

@@ -248,7 +248,7 @@ final class MansionBuilder {
 			case ROD -> Blocks.END_ROD.defaultBlockState();
 			case SHROOM -> Blocks.SHROOMLIGHT.defaultBlockState();
 			case FROG -> Blocks.OCHRE_FROGLIGHT.defaultBlockState();
-			case LIGHT -> Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 13);
+			case LIGHT -> Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 15);
 			case BARREL -> Blocks.BARREL.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.UP);
 			case HAY -> Blocks.HAY_BLOCK.defaultBlockState();
 			case TABLE -> Blocks.SMITHING_TABLE.defaultBlockState();

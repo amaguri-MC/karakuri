@@ -12,6 +12,7 @@ final class TelopHud implements HudElement {
 	private static final long SHOW_MS = 2000;
 	private TelopPayload current;
 	private long start;
+	private net.minecraft.world.level.Level level;
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
@@ -19,6 +20,12 @@ final class TelopHud implements HudElement {
 		if (mc.player == null) {
 			current = null;
 			return;
+		}
+		// 場所が変わったら、前の場所の知らせは捨てる
+		if (level != mc.level) {
+			level = mc.level;
+			current = null;
+			ClientState.TELOPS.clear();
 		}
 		long now = System.currentTimeMillis();
 		if (current != null && now - start >= SHOW_MS) current = null;
@@ -38,9 +45,9 @@ final class TelopHud implements HudElement {
 		};
 		String s = current.text();
 		float pop = 1f + 0.35f * Math.max(0f, 1f - (now - start) / 150f);
-		float scale = Draw.fit(s, g.guiWidth() * 0.9f / pop, 2.5f) * pop;
+		float scale = Draw.fit(s, g.guiWidth() * 0.62f / pop, 2.2f) * pop;
 		float x = g.guiWidth() / 2f - mc.font.width(s) * scale / 2f;
-		float y = Math.max(40f, g.guiHeight() * 0.24f) - 4.5f * scale;
+		float y = Math.max(58f, g.guiHeight() * 0.3f) - 4.5f * scale;
 		Draw.outlined(g, s, x, y, scale, color);
 	}
 }

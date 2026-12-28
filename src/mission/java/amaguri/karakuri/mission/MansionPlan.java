@@ -1672,7 +1672,8 @@ public final class MansionPlan {
 		for (int i = 0; i < reach.length; i++) {
 			if (reach[i] < 0 || light[i] >= 9 || dark[i % area]) continue;
 			int x = i % Grid.SIZE, z = i / Grid.SIZE % Grid.SIZE, y = i / area + Grid.MIN_Y;
-			int up = grid.get(x, y + 2, z) == Mat.AIR ? 2 : grid.get(x, y + 1, z) == Mat.AIR ? 1 : grid.get(x, y, z) == Mat.AIR ? 0 : -1;
+			int up = 2;
+			while (up >= 0 && grid.get(x, y + up, z) != Mat.AIR && grid.get(x, y + up, z) != Mat.DRAFT) up--;
 			if (up < 0) continue;
 			grid.set(x, y + up, z, Mat.LIGHT);
 			int k = i + up * area;

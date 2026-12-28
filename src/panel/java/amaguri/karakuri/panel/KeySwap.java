@@ -15,6 +15,9 @@ import net.minecraft.client.gui.screens.options.OptionsSubScreen;
  */
 public final class KeySwap {
 	private static boolean applied;
+	/** 入れ替える前の割り当て。 */
+	private static InputConstants.Key sneakKey;
+	private static InputConstants.Key sprintKey;
 
 	private KeySwap() {}
 
@@ -37,28 +40,31 @@ public final class KeySwap {
 		// 押しっぱなし方式の押下は離す（切り替え方式では何もしないので状態が残る）
 		sneak.setDown(false);
 		sprint.setDown(false);
-		exchange(mc);
+		if (!applied) {
+			sneakKey = KeyMappingHelper.getBoundKeyOf(sneak);
+			sprintKey = KeyMappingHelper.getBoundKeyOf(sprint);
+		}
+		assign(mc, !applied);
 		applied = !applied;
 		KeyMapping.resetMapping();
 		// 押したままのキーは、新しい割り当てで拾い直す。画面を開いている時は閉じる時にバニラが拾う
 		if (mc.level != null && mc.gui.screen() == null) KeyMapping.setAll();
 	}
 
-	private static void exchange(Minecraft mc) {
-		InputConstants.Key a = KeyMappingHelper.getBoundKeyOf(mc.options.keyShift);
-		InputConstants.Key b = KeyMappingHelper.getBoundKeyOf(mc.options.keySprint);
-		mc.options.keyShift.setKey(b);
-		mc.options.keySprint.setKey(a);
+	/** 覚えておいた割り当てから決め直す（何度呼んでもずれない）。 */
+	private static void assign(Minecraft mc, boolean swapped) {
+		mc.options.keyShift.setKey(swapped ? sprintKey : sneakKey);
+		mc.options.keySprint.setKey(swapped ? sneakKey : sprintKey);
 	}
 
 	/** options.txt へ書く直前に元へ戻す。戻したら true。 */
 	public static boolean beforeSave() {
 		if (!applied) return false;
-		exchange(Minecraft.getInstance());
+		assign(Minecraft.getInstance(), false);
 		return true;
 	}
 
 	public static void afterSave() {
-		exchange(Minecraft.getInstance());
+		assign(Minecraft.getInstance(), true);
 	}
 }

@@ -25,13 +25,18 @@ final class CourseBuilder {
 
 	private final int originX;
 	private int next;
+	private int asked;
+	private boolean loaded;
+	private final int slot;
 
 	CourseBuilder(int slot) {
+		this.slot = slot;
 		originX = slot * SPACING;
 	}
 
 	/** deadline（nanoTime）まで置く。建て終わったら true。前の人の残り（開いた幕など）も上書きする。 */
 	boolean step(ServerLevel level, long deadline) {
+		if (!loaded && !(loaded = load(level))) return false;
 		while (next < TOTAL) {
 			int x = CoursePlan.MIN_X + next % SX;
 			int z = CoursePlan.MIN_Z + next / SX % SZ;
@@ -43,6 +48,19 @@ final class CourseBuilder {
 			if ((next & 63) == 0 && System.nanoTime() > deadline) break;
 		}
 		return next >= TOTAL;
+	}
+
+	/** 1tick に4つずつ読み込みを頼み、全部そろったら固定を登録する（待って止まらないように）。 */
+	private boolean load(ServerLevel level) {
+		int x0 = (originX + CoursePlan.MIN_X) >> 4, nx = ((originX + CoursePlan.MAX_X) >> 4) - x0 + 1;
+		int z0 = CoursePlan.MIN_Z >> 4, nz = (CoursePlan.MAX_Z >> 4) - z0 + 1;
+		var source = level.getChunkSource();
+		for (int k = 0; k < 4 && asked < nx * nz; k++, asked++)
+			source.updateChunkForced(new net.minecraft.world.level.ChunkPos(x0 + asked % nx, z0 + asked / nx), true);
+		if (asked < nx * nz) return false;
+		for (int i = 0; i < nx * nz; i++) if (source.getChunkNow(x0 + i % nx, z0 + i / nx) == null) return false;
+		force(level, slot, true);
+		return true;
 	}
 
 	static void force(ServerLevel level, int slot, boolean on) {

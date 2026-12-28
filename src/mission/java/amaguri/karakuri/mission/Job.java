@@ -60,6 +60,8 @@ final class Job {
 		int reviveAt = -1;
 		boolean out;
 		int spotted;
+		/** 人形から拾った歯車（成功した時に渡す）。 */
+		int gears;
 		int lastSpot = -1000;
 		int lastTrap = -1000;
 		Vec3 safe;
@@ -375,7 +377,11 @@ final class Job {
 	void guardDown(ServerPlayer killer, Vec3 at) {
 		if (sweep != null) sweep.onDown(at);
 		// 大掃除は数が多いので、歯車の出やすさを下げて釣り合わせる
-		if (killer != null && playing(killer.getUUID()) && random.nextInt(sweep != null ? 50 : 10) == 0) KEvents.drops.giveRandom(killer);
+		if (killer != null && playing(killer.getUUID()) && random.nextInt(sweep != null ? 50 : 10) == 0) {
+			// 途中でやめて稼げないように、成功した時にまとめて渡す
+			Member m = members.get(killer.getUUID());
+			if (m != null) m.gears++;
+		}
 	}
 
 	void spotted(ServerPlayer p) {
@@ -686,7 +692,7 @@ final class Job {
 			}
 		}
 		if (builder.step(level)) begin();
-		else if (age % 20 == 0) telopAll(preparing(20 + builder.percent() * 80 / 100), 0);
+		else if (age % 40 == 0 && builder.percent() < 90) telopAll(preparing(20 + builder.percent() * 80 / 100), 0);
 	}
 
 	private String preparing(int percent) {
@@ -794,6 +800,10 @@ final class Job {
 		}
 	}
 
+	boolean has(UUID id) {
+		return members.containsKey(id);
+	}
+
 	private void back(ServerPlayer p, Member m) {
 		Vec3 back = m.safe != null ? m.safe : entranceSpawn();
 		p.stopRiding();
@@ -821,7 +831,8 @@ final class Job {
 			telop(p, "雲に落ちた… 足場まで戻った", 0);
 			return true;
 		}
-		if (stage != Stage.FOUNDRY || floorOf(p) != Mat.MOLTEN) return false;
+		// 縁に立って体の中心だけ真鍮の上、という時は触れたことにしない（真鍮の面は 0.875）
+		if (stage != Stage.FOUNDRY || floorOf(p) != Mat.MOLTEN || p.getY() - Math.floor(p.getY() - 0.2) > 0.93) return false;
 		level.sendParticles(ParticleTypes.LAVA, p.getX(), p.getY(), p.getZ(), 10, 0.3, 0.1, 0.3, 0);
 		back(p, m);
 		sound(p.position(), SoundEvents.FIRE_EXTINGUISH, 1.2f);
@@ -1208,8 +1219,10 @@ final class Job {
 				if (success) {
 					KEvents.drops.addOil(p, oil);
 					KEvents.drops.addPower(p, 1);
+					Member own = members.get(p.getUUID());
+					int found = own == null ? 0 : own.gears;
 					// お宝の歯車は成功した時だけまとめて渡す（途中でやめて稼げないように）
-					for (int i = 0; i < (type == MissionType.HEIST ? goals : 0) + bonusGears; i++) KEvents.drops.giveRandom(p);
+					for (int i = 0; i < (type == MissionType.HEIST ? goals : 0) + bonusGears + found; i++) KEvents.drops.giveRandom(p);
 					KEvents.drops.offerChoice(p);
 				}
 			}

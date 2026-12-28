@@ -11,6 +11,7 @@ import amaguri.karakuri.guard.GuardLogic;
 import amaguri.karakuri.guard.Guards;
 import amaguri.karakuri.hack.HackInit;
 import amaguri.karakuri.hideout.HideoutInit;
+import amaguri.karakuri.mission.MissionInit;
 import amaguri.karakuri.move.MoveInit;
 import amaguri.karakuri.net.LessonPayload;
 import amaguri.karakuri.net.OpenBoardPayload;
@@ -197,7 +198,7 @@ public final class TrainingInit {
 
 	private static void start(ServerPlayer p) {
 		if (!p.isAlive() || p.isSpectator() || SESSIONS.containsKey(p.getUUID())) return;
-		if (Realms.mission(p.level())) {
+		if (MissionInit.joined(p) || Realms.mission(p.level())) {
 			p.sendSystemMessage(Component.literal("仕事の最中は稽古場へ行けない"));
 			return;
 		}
@@ -215,9 +216,13 @@ public final class TrainingInit {
 		while (taken(slot)) slot++;
 		Session s = new Session(p.getUUID(), slot);
 		s.builder = new CourseBuilder(slot);
-		CourseBuilder.force(level, slot, true);
 		SESSIONS.put(s.id, s);
 		p.sendOverlayMessage(Component.literal("稽古場を準備中…"));
+	}
+
+	/** 稽古中か、稽古場の準備中。 */
+	public static boolean busy(ServerPlayer p) {
+		return SESSIONS.containsKey(p.getUUID());
 	}
 
 	private static boolean taken(int slot) {
@@ -320,6 +325,7 @@ public final class TrainingInit {
 		g.setYRot(yaw);
 		g.setYHeadRot(yaw);
 		g.setYBodyRot(yaw);
+		g.setFace(yaw);
 		g.addTag(TAG);
 		if (!fight) {
 			g.setNoAi(true);
