@@ -74,7 +74,15 @@ public class WeaponTests {
 		check(h, s.reload(t + 27), "手で装填");
 		s.hold(Weapon.KURONEKO, t + 28);
 		s.hold(Weapon.HAYAUCHI, t + 29);
-		check(h, s.reloadLeft(t + 29) == 0 && s.ammo() == 11, "持ち替えで中断");
+		check(h, s.reloadLeft(t + 29) == 23 && s.ammo() == 11, "近接を挟んでも装填は続く");
+		s.tick(t + 52, 6);
+		check(h, s.ammo() == 12 && s.reloadLeft(t + 52) == 0, "続きの装填完了");
+		s.pull(t + 60, 6);
+		s.letGo(t + 60, 6);
+		check(h, s.reload(t + 61), "もう一度装填");
+		s.hold(Weapon.SAMIDARE, t + 62);
+		s.hold(Weapon.HAYAUCHI, t + 63);
+		check(h, s.reloadLeft(t + 63) == 0 && s.ammo() == 11, "別の銃へ替えると中断");
 		h.succeed();
 	}
 

@@ -204,6 +204,7 @@ final class Tools {
 
 	private static boolean decoy(ServerPlayer player) {
 		ServerLevel level = player.level();
+		removeDecoys(player.getUUID());
 		DECOY_TIME.cut(player.getUUID(), MoveServer.now);
 		if (DECOY_TIME.room(player.getUUID(), MoveServer.now) < 40) return Marks.no("おとりのぜんまいを巻いている");
 		ArmorStand stand = new ArmorStand(level, player.getX(), player.getY(), player.getZ());
