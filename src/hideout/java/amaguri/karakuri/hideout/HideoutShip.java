@@ -52,6 +52,7 @@ final class HideoutShip {
 		ORPHANS.clear();
 		SIGNS.clear();
 		Operators.reset();
+		Gate.reset();
 		java.util.Arrays.fill(DUMMIES, null);
 		java.util.Arrays.fill(WAIT, 0);
 	}
@@ -161,7 +162,8 @@ final class HideoutShip {
 			case DOOR_HIGH -> door(DoubleBlockHalf.UPPER);
 			case BLADE -> Blocks.DARK_OAK_PLANKS.defaultBlockState();
 			case ARM -> Blocks.DARK_OAK_SLAB.defaultBlockState();
-			case STAGE -> Blocks.BAMBOO_MOSAIC_SLAB.defaultBlockState();
+			case STEEL -> Blocks.POLISHED_DEEPSLATE.defaultBlockState();
+			case RIB -> Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(BlockStateProperties.AXIS, Direction.Axis.X);
 			case SHOJI -> Blocks.OCHRE_FROGLIGHT.defaultBlockState();
 			case PULLEY -> Blocks.GRINDSTONE.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE, AttachFace.CEILING)
 				.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
@@ -216,6 +218,7 @@ final class HideoutShip {
 		ORPHANS.clear();
 		if (!ready() || level.players().isEmpty()) return;
 		Operators.upkeep(level);
+		Gate.tick(level);
 		if (SIGNS.isEmpty() || SIGNS.stream().anyMatch(Entity::isRemoved)) {
 			SIGNS.forEach(Entity::discard);
 			SIGNS.clear();

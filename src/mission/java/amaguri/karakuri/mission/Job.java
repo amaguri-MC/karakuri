@@ -707,9 +707,10 @@ final class Job {
 				return true;
 			}
 		}
-		if (age - startAge >= MissionRules.LIMIT_TICKS) {
-			if (phase != Phase.ESCAPE) telopAll("時間切れ", 2);
-			end(phase == Phase.ESCAPE);
+		// 達成した後は脱出の持ち時間だけを使う
+		if (phase != Phase.ESCAPE && age - startAge >= MissionRules.LIMIT_TICKS) {
+			telopAll("時間切れ", 2);
+			end(false);
 			return true;
 		}
 		if (age % 10 == 0) sync();

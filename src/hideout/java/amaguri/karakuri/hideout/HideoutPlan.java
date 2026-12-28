@@ -6,11 +6,12 @@ import java.util.List;
 /**
  * 飛行船の設計図（MC非依存・決定的）。座標は原点からの相対で、y=0 が床ブロック、人は y=1 に立つ。
  * 船内は x=-6..6 / z=1..31 / y=1..7、その後ろ z=33..43 が甲板の試し場。
- * 甲板の反対側 x=-5..5 / z=-14..-2 / y=1..9 が操り座敷。
+ * 甲板の反対側は、前室 z=-2..-1、からくり扉 z=-4..-3（動きは GatePlan）、操り座敷 x=-5..5 / z=-14..-5 / y=1..9。
+ * 扉の開口部は、設計図では開いた形（空気）。
  */
 public final class HideoutPlan {
 	/** 形を変えたら上げる（建て直しの合図）。 */
-	public static final int VERSION = 5;
+	public static final int VERSION = 6;
 	/** 原点（y=0）を置くワールドの高さ。 */
 	public static final int BASE_Y = 64;
 	// 建て直しはこの範囲を全部上書きする。版1の範囲より狭くしないこと
@@ -30,7 +31,7 @@ public final class HideoutPlan {
 		MAP_TABLE, GLOBE, LOOM, ARROW_BENCH, GRATE, TARGET, BARREL, SMITHING, ANVIL, CRAFT, CUTTER, FURNACE, BRICK, SHELF, CRATE,
 		GEAR, GEAR_OLD, GEAR_GREEN, GEAR_HUB, DOOR_LOW, DOOR_HIGH, BLADE,
 		// 操り座敷
-		ARM, STAGE, SHOJI, PULLEY, PIPE_X, PIPE_Z;
+		ARM, STEEL, RIB, SHOJI, PULLEY, PIPE_X, PIPE_Z;
 
 		/** 人が通り抜けられる。 */
 		public boolean passable() {
@@ -41,7 +42,7 @@ public final class HideoutPlan {
 		public boolean joinable() {
 			return switch (this) {
 				case AIR, LIGHT, HANGING_LANTERN, LANTERN, CANDLE, CHAIN, ROD, HAT_RED, HAT_BLACK,
-					CHAIR_NORTH, CHAIR_WEST, CHAIR_EAST, ARM, STAGE, PULLEY, PIPE_X, PIPE_Z -> false;
+					CHAIR_NORTH, CHAIR_WEST, CHAIR_EAST, ARM, PULLEY, PIPE_X, PIPE_Z -> false;
 				default -> true;
 			};
 		}
@@ -49,7 +50,7 @@ public final class HideoutPlan {
 
 	/** 右クリックする設備。screen は OpenBoardPayload の番号（出口は -1）。 */
 	public enum Facility {
-		WORK(1, "作戦室（仕事を選ぶ）"), DRESS(2, "衣装部屋（着替え）"), ARMORY(3, "武器庫（武器を選ぶ）"),
+		WORK(1, "作戦室（仕事を選ぶ）"), DRESS(2, "傀儡部屋（乗り換え）"), ARMORY(3, "武器庫（武器を選ぶ）"),
 		GEAR(0, "歯車工房（歯車）"), TRAINING(4, "稽古場の入口（練習）"), EXIT(-1, "出口（元の世界へ帰る）");
 
 		public final int screen;
@@ -69,8 +70,8 @@ public final class HideoutPlan {
 	/** 操り椅子。(x,1,z) が座面、yaw は座る人の向き。 */
 	public record Seat(int x, int z, float yaw) {}
 
-	/** 中央の人形の台（BASE からの相対）。糸の行き先。 */
-	public static final double PUPPET_X = 0.5, PUPPET_Z = -6.0;
+	/** 天井の糸の輪（BASE からの相対）。3席の糸はここへ集まり、船の外の人形へ伸びていく。 */
+	public static final double RING_X = 0.5, RING_Y = 7.88, RING_Z = -6.5;
 	/** 扇形の3脚（左・中・右）。先に入った人は中の椅子から。 */
 	public static final List<Seat> SEATS = List.of(new Seat(0, -11, 0f), new Seat(-3, -10, -30f), new Seat(3, -10, 30f));
 
@@ -118,7 +119,7 @@ public final class HideoutPlan {
 		out.add(new Sign(6.6, 3.3, 25.5, Facility.EXIT.label));
 		out.add(new Sign(6.4, 3.7, 29.0, Facility.TRAINING.label));
 		out.add(new Sign(0.5, 6.4, 34.5, "甲板の試し場（練習人形）"));
-		out.add(new Sign(0.5, 4.6, 1.3, "操り座敷"));
+		out.add(new Sign(0.5, 6.4, 1.3, "操り座敷"));
 		return out;
 	}
 
@@ -280,19 +281,18 @@ public final class HideoutPlan {
 	}
 
 	private static void commandRoom(Mat[] b) {
-		// 後ろの壁いっぱいの地図（架空の島々）
-		String[] map = {"BBGGBBYBB", "BGGYBBGGB", "BBGBBYGGB", "YBBBGGBBB", "BBYBGBBGG"};
+		// 操り座敷の入口の両脇に、左右に分けた地図（架空の島々）
+		String[] map = {"BBGGYB", "BGGBBG", "BBYGGB", "YBBBGB"};
 		for (int row = 0; row < map.length; row++)
-			for (int i = 0; i < 9; i++) {
+			for (int i = 0; i < 6; i++) {
 				char c = map[row].charAt(i);
-				put(b, i - 4, 6 - row, 0, c == 'G' ? Mat.WOOL_GREEN : c == 'Y' ? Mat.WOOL_YELLOW : Mat.WOOL_CYAN);
+				put(b, i < 3 ? i - 6 : i + 1, 6 - row, 0, c == 'G' ? Mat.WOOL_GREEN : c == 'Y' ? Mat.WOOL_YELLOW : Mat.WOOL_CYAN);
 			}
-		for (int y = 1; y <= 7; y++) {
-			put(b, -5, y, 0, Mat.PILLAR);
-			put(b, 5, y, 0, Mat.PILLAR);
+		for (int side : new int[] {-1, 1}) {
+			fill(b, side < 0 ? -6 : 4, 1, 0, side < 0 ? -4 : 6, 1, 0, Mat.BOARD);
+			fill(b, side < 0 ? -6 : 4, 2, 0, side < 0 ? -4 : 6, 2, 0, Mat.BAND);
+			fill(b, side < 0 ? -6 : 4, 7, 0, side < 0 ? -4 : 6, 7, 0, Mat.BAND);
 		}
-		fill(b, -4, 1, 0, 4, 1, 0, Mat.BAND);
-		fill(b, -4, 7, 0, 4, 7, 0, Mat.BAND);
 		fill(b, -2, 1, 4, 2, 1, 5, Mat.MAP_TABLE);
 		put(b, -2, 2, 4, Mat.CANDLE);
 		put(b, 2, 2, 4, Mat.CANDLE);
@@ -497,7 +497,7 @@ public final class HideoutPlan {
 		}
 	}
 
-	/** 甲板と反対側の操り座敷。文楽の舞台裏と機関室。 */
+	/** 甲板と反対側の操り座敷。金属の帯と太い梁で包んだ、糸の金庫。 */
 	private static void puppetRoom(Mat[] b) {
 		// 船体の延長
 		fill(b, -7, 0, -16, 7, 0, -1, Mat.FLOOR);
@@ -509,19 +509,16 @@ public final class HideoutPlan {
 				put(b, side, 8, z, Mat.BAND);
 			}
 		for (int y = 0; y <= 8; y++) fill(b, -7, y, -16, 7, y, -16, y == 0 || y == 8 ? Mat.BAND : y == 7 ? Mat.BRASS : Mat.HULL);
-		// 内壁（4マスごとの柱）
+		// 内壁: 厚い鋼板に金属の帯、梁の所に柱
 		for (int y = 1; y <= 7; y++) {
-			for (int z = -15; z <= -2; z++) {
-				Mat m = Math.floorMod(z + 2, 4) == 0 ? Mat.PILLAR : y == 3 ? Mat.BAND : Mat.BOARD;
-				put(b, -6, y, z, m);
-				put(b, 6, y, z, m);
+			Mat m = y == 1 || y == 3 || y == 7 ? Mat.BAND : Mat.STEEL;
+			for (int side : new int[] {-6, 6}) {
+				fill(b, side, y, -15, side, y, -1, m);
+				for (int z : new int[] {-12, -8}) put(b, side, y, z, Mat.PILLAR);
 			}
-			for (int x = -6; x <= 6; x++) {
-				put(b, x, y, -15, Math.abs(x) >= 5 ? Mat.PILLAR : y == 3 ? Mat.BAND : Mat.BOARD);
-				put(b, x, y, -1, wall(y));
-			}
+			fill(b, -5, y, -15, 5, y, -15, m);
 		}
-		fill(b, -5, 1, -14, 5, 7, -2, Mat.AIR);
+		fill(b, -5, 1, -14, 5, 7, -1, Mat.AIR);
 		// 天井: 両脇は低く、中央は越屋根で高い
 		fill(b, -7, 8, -16, 7, 8, -1, Mat.CEILING);
 		fill(b, -5, 8, -14, 5, 9, -2, Mat.AIR);
@@ -536,36 +533,33 @@ public final class HideoutPlan {
 			put(b, -6, 10, z, Mat.BAND);
 			put(b, 6, 10, z, Mat.BAND);
 		}
+		// 越屋根の窓は内側から格子で守る
+		for (int side : new int[] {-5, 5}) fill(b, side, 9, -14, side, 9, -5, Mat.BARS);
 
-		// 作戦室からの戸口（地図を左右に分けて、暖簾をくぐる）
-		for (int y = 1; y <= 7; y++) {
-			put(b, -2, y, 0, Mat.PILLAR);
-			put(b, 2, y, 0, Mat.PILLAR);
+		antechamber(b);
+
+		// 床板と緋毛氈、中央の歯車の紋（平らで、上を歩ける）
+		fill(b, -5, 0, -14, 5, 0, -5, Mat.BOARD);
+		for (int z = -14; z <= -5; z++) {
+			put(b, -5, 0, z, Mat.BAND);
+			put(b, 5, 0, z, Mat.BAND);
 		}
-		fill(b, -1, 1, -1, 1, 3, 0, Mat.AIR);
-		fill(b, -1, 4, -1, 1, 4, 0, Mat.WOOL_PURPLE);
-		fill(b, -1, 5, 0, 1, 5, 0, Mat.BRASS);
-		fill(b, -1, 6, 0, 1, 7, 0, Mat.BOARD);
+		rug(b, -4, -13, 4, -10, Mat.WOOL_BROWN, Mat.WOOL_RED);
+		String[] crest = {".#t#.", "##g##", "tgogt", "##g##", ".#t#."};
+		for (int r = 0; r < 5; r++)
+			for (int i = 0; i < 5; i++) {
+				char c = crest[r].charAt(i);
+				put(b, i - 2, 0, r - 9, c == '#' ? Mat.GEAR_OLD : c == 't' ? Mat.TILE : c == 'g' ? Mat.GOLD : c == 'o' ? Mat.GEAR_HUB : Mat.BOARD);
+			}
 
-		// 床板と緋毛氈、真鍮の舞台
-		fill(b, -5, 0, -14, 5, 0, -2, Mat.BOARD);
-		rug(b, -5, -13, 5, -9, Mat.WOOL_BROWN, Mat.WOOL_RED);
-		for (int z = -5; z <= -1; z++) put(b, 0, 0, z, Mat.WOOL_RED);
-		rug(b, -2, -8, 2, -5, Mat.WOOL_BROWN, Mat.PILLAR);
-		fill(b, -1, 1, -7, 1, 1, -6, Mat.STAGE);
-
-		// 円い障子窓
+		// 円い障子窓。金属の輪ではめ込む
 		// 格子は Operators が細い桟の飾りで重ねる
 		for (int x = -4; x <= 4; x++)
 			for (int y = 2; y <= 9; y++) {
 				int d = x * x + (y - 6) * (y - 6);
 				if (d <= 10) put(b, x, y, -15, Mat.SHOJI);
-				else if (d <= 17) put(b, x, y, -15, Mat.PILLAR);
+				else if (d <= 17) put(b, x, y, -15, Mat.GEAR_OLD);
 			}
-		for (int side : new int[] {-6, 6})
-			for (int dz = -1; dz <= 1; dz++)
-				for (int dy = -1; dy <= 1; dy++)
-					put(b, side, 5 + dy, -8 + dz, dz != 0 && dy != 0 ? Mat.PILLAR : Mat.SHOJI);
 
 		// 幕（奥の両脇と一文字幕）
 		for (int side : new int[] {-1, 1}) {
@@ -574,34 +568,41 @@ public final class HideoutPlan {
 		}
 		fill(b, -5, 9, -14, 5, 9, -14, Mat.WOOL_PURPLE);
 
-		// 機関室の側: 配管、歯車、かまど
-		for (int side : new int[] {-1, 1}) {
-			fill(b, side * 5, 6, -12, side * 5, 6, -2, Mat.PIPE_Z);
-			// 立ち上がる配管と計器
-			for (int z : new int[] {-4, -12}) {
-				fill(b, side * 5, 2, z, side * 5, 5, z, Mat.ROD);
-				put(b, side * 6, 4, z - 1, Mat.GEAR_HUB);
-				put(b, side * 5, 1, z, Mat.GEAR_OLD);
+		// 部屋を締める2本の太い枠（柱・方杖・天井の梁）と、間の細い梁
+		for (int z : new int[] {-12, -8}) {
+			for (int side : new int[] {-1, 1}) {
+				fill(b, side * 5, 1, z, side * 5, 8, z, Mat.PILLAR);
+				put(b, side * 5, 3, z, Mat.GEAR_HUB);
+				put(b, side * 4, 8, z, Mat.RIB);
 			}
-			// 戸口の脇のかまどと樽
-			put(b, side * 5, 1, -2, Mat.BARREL);
-			put(b, side * 5, 1, -3, Mat.FURNACE);
-			fill(b, side * 5, 2, -3, side * 5, 5, -3, Mat.GEAR_OLD);
-			put(b, side * 5, 1, -4, Mat.BARREL);
-			put(b, side * 5, 2, -2, Mat.CANDLE);
+			fill(b, -5, 9, z, 5, 9, z, Mat.RIB);
+			for (int x : new int[] {-4, 0, 4}) put(b, x, 9, z, Mat.BAND);
+		}
+		for (int z : new int[] {-10, -6}) fill(b, -4, 9, z, 4, 9, z, Mat.BEAM);
+
+		// 機関: 壁を走る配管、かまど、樽、計器
+		for (int side : new int[] {-1, 1}) {
+			for (int z = -11; z <= -5; z++) if (z != -8) put(b, side * 5, 6, z, Mat.PIPE_Z);
+			fill(b, side * 5, 2, -11, side * 5, 5, -11, Mat.ROD);
+			put(b, side * 5, 1, -11, Mat.GEAR_OLD);
+			put(b, side * 5, 1, -6, Mat.BARREL);
+			put(b, side * 5, 2, -6, Mat.CANDLE);
+			put(b, side * 5, 1, -7, Mat.FURNACE);
+			fill(b, side * 5, 2, -7, side * 5, 5, -7, Mat.GEAR_OLD);
+			put(b, side * 6, 5, -6, Mat.GEAR_HUB);
 		}
 
-		// 天井の梁と糸巻きの滑車群
-		for (int z : new int[] {-12, -9, -6, -3}) {
-			fill(b, -5, 9, z, 5, 9, z, Mat.BEAM);
-			for (int x = -4; x <= 4; x += 2)
-				if (Math.floorMod(x / 2 + z / 3, 2) == 0) {
-					put(b, x, 8, z, Mat.PULLEY);
-				} else {
-					put(b, x, 8, z, Mat.CHAIN);
-					put(b, x, 7, z, Mat.PULLEY);
-				}
+		// 奥の梁の滑車群
+		for (int x : new int[] {-4, -2, 0, 2, 4}) {
+			if (x % 4 == 0) {
+				put(b, x, 8, -12, Mat.CHAIN);
+				put(b, x, 7, -12, Mat.PULLEY);
+			} else {
+				put(b, x, 8, -12, Mat.PULLEY);
+			}
 		}
+		// 糸の輪の軸
+		fill(b, 0, 8, -7, 0, 9, -7, Mat.GEAR_HUB);
 
 		// 操り椅子
 		for (Seat s : SEATS) {
@@ -618,13 +619,44 @@ public final class HideoutPlan {
 
 		// 灯り
 		for (int x : new int[] {-4, 4})
-			for (int z : new int[] {-11, -5}) {
-				fill(b, x, 6, z, x, 7, z, Mat.CHAIN);
+			for (int z : new int[] {-11, -6}) {
+				fill(b, x, 6, z, x, z == -6 ? 8 : 9, z, Mat.CHAIN);
 				put(b, x, 5, z, Mat.HANGING_LANTERN);
 			}
-		for (int z : new int[] {-12, -8, -4})
+		for (int z : new int[] {-12, -8, -5})
 			for (int x = -3; x <= 3; x += 3)
 				if (get(b, x, 5, z) == Mat.AIR) put(b, x, 5, z, Mat.LIGHT);
+		put(b, 0, 5, -1, Mat.LIGHT);
+	}
+
+	/** 作戦室からの入口、短い前室、厚さ2の扉の壁。開口部は設計図では空けておき、閉じるのは Gate。 */
+	private static void antechamber(Mat[] b) {
+		// 作戦室の側の枠
+		fill(b, -3, 1, 0, 3, 5, 0, Mat.PILLAR);
+		fill(b, -3, 6, 0, 3, 7, 0, Mat.RIB);
+		for (int side : new int[] {-3, 3})
+			for (int y : new int[] {1, 3, 6}) put(b, side, y, 0, Mat.GEAR_HUB);
+		fill(b, -2, 1, 0, 2, 5, 0, Mat.AIR);
+		// 前室の壁と天井（中は x=-3..3 / y=1..6）
+		for (int side : new int[] {-1, 1})
+			for (int y = 1; y <= 9; y++) {
+				Mat m = y == 1 || y == 6 ? Mat.BAND : Mat.STEEL;
+				fill(b, side < 0 ? -5 : 4, y, -2, side < 0 ? -4 : 5, y, -1, m);
+			}
+		fill(b, -3, 7, -2, 3, 9, -1, Mat.RIB);
+		// 扉の壁
+		fill(b, -5, 1, -4, 5, 9, -3, Mat.STEEL);
+		fill(b, -5, 7, -4, 5, 7, -3, Mat.BAND);
+		fill(b, -5, 1, -4, 5, 1, -3, Mat.BAND);
+		fill(b, -3, 1, -4, 3, 6, -3, Mat.STEEL);
+		fill(b, -3, 6, -4, 3, 6, -3, Mat.BAND);
+		for (int side : new int[] {-3, 3})
+			for (int y : new int[] {1, 6}) fill(b, side, y, -4, side, y, -3, Mat.GEAR_HUB);
+		fill(b, GatePlan.X1, GatePlan.Y1, GatePlan.Z1, GatePlan.X2, GatePlan.Y2, GatePlan.Z2, Mat.AIR);
+		// 床: 敷居は鋼板、前室は市松に赤い筋
+		fill(b, -5, 0, -4, 5, 0, -3, Mat.GEAR_OLD);
+		for (int z = -2; z <= 0; z++)
+			for (int x = -3; x <= 3; x++) put(b, x, 0, z, x == 0 ? Mat.WOOL_RED : (x + z) % 2 == 0 ? Mat.TILE : Mat.BOARD);
 	}
 
 	/** 気嚢の太さ（0〜1）。両端がとがる紡錘形。 */

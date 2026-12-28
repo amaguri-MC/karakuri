@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
@@ -20,6 +21,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 
 /** 担当: hideout のゲームテスト。 */
 public class HideoutTests {
@@ -146,6 +148,94 @@ public class HideoutTests {
 			check(h, HideoutPlan.get(s.x(), 1, s.z()) == HideoutPlan.Mat.CHAIR_NORTH, "椅子がない " + i);
 			check(h, stand(s.x(), s.z() + 1) && stand(s.x(), s.z() + 2), "椅子の前に立てない " + i);
 		}
+		h.succeed();
+	}
+
+	/** 扉は閉じれば隙間なく、開けば板が全部壁の中へ引っ込み、通れるようになった時点で人の通り道に板がない。 */
+	@GameTest
+	public void gateLeavesFit(GameTestHelper h) {
+		for (double x = -1.95; x < 3; x += 0.1)
+			for (double y = 1.05; y < 6; y += 0.1) {
+				boolean covered = false;
+				for (GatePlan.Part p : GatePlan.PARTS) covered |= p.leaf() && p.skin() != GatePlan.Skin.GEAR
+					&& Math.abs(x - p.x()) <= p.w() / 2 + 0.011 && Math.abs(y - p.y()) <= p.h() / 2 + 0.011;
+				check(h, covered, "閉じた扉に隙間 " + x + "," + y);
+			}
+		for (GatePlan.Part p : GatePlan.PARTS) {
+			if (!p.leaf()) continue;
+			check(h, !hits(p, GatePlan.LENGTH, -2, 1, 3, 6), "開いた扉に板が残る " + p);
+			check(h, !hits(p, GatePlan.PASS, -0.6, 1, 1.6, 3), "通り道に板が残る " + p);
+			double x = p.x() + p.dx(GatePlan.LENGTH), y = p.y() + p.dy(GatePlan.LENGTH);
+			double hh = p.skin() == GatePlan.Skin.GEAR ? p.w() : p.h() / 2;
+			for (double px : new double[] {x - p.w() / 2, x + p.w() / 2})
+				for (double py : new double[] {y - hh, y + hh})
+					check(h, !HideoutPlan.get((int) Math.floor(px), (int) Math.floor(py), (int) Math.floor(p.z())).passable(), "壁からはみ出す " + p);
+		}
+		h.succeed();
+	}
+
+	private static boolean hits(GatePlan.Part p, int at, double x1, double y1, double x2, double y2) {
+		double x = p.x() + p.dx(at), y = p.y() + p.dy(at), w = p.skin() == GatePlan.Skin.GEAR ? p.w() : p.w() / 2, t = p.skin() == GatePlan.Skin.GEAR ? p.w() : p.h() / 2;
+		return x + w > x1 && x - w < x2 && y + t > y1 && y - t < y2;
+	}
+
+	/** 近づくと1〜1.5秒で開き、中に立ち止まる間は閉じず、離れると閉じ、内からも開く。 */
+	@GameTest
+	public void gateOpensAndCloses(GameTestHelper h) {
+		check(h, GatePlan.LENGTH >= 20 && GatePlan.LENGTH <= 30, "開く長さ");
+		int[] s = {0, 0};
+		run(s, 8.5, 60);
+		check(h, s[0] == 0 && GatePlan.solid(s[0]), "遠くの人で開いた");
+		// 表・裏のどちらに立っても開く。扉に体をつけていても開く
+		for (double z : new double[] {2.5, -1.7, -4.3, -7.5}) {
+			s[0] = s[1] = 0;
+			run(s, z, GatePlan.LENGTH);
+			check(h, s[0] == GatePlan.LENGTH && !GatePlan.solid(s[0]), "開かない z=" + z);
+		}
+		run(s, -3, 400);
+		check(h, !GatePlan.solid(s[0]), "人がいるのに閉じた");
+		run(s, 8.5, GatePlan.HOLD + GatePlan.LENGTH);
+		check(h, s[0] == 0, "閉じない");
+		// 閉じかけに飛び込んでも、体が入っている間は一度もふさがらない
+		for (int late = 1; late <= GatePlan.HOLD + GatePlan.LENGTH; late++) {
+			s[0] = GatePlan.LENGTH;
+			s[1] = GatePlan.HOLD;
+			run(s, 8.5, late);
+			for (int i = 0; i < 60; i++) {
+				run(s, -3, 1);
+				check(h, !GatePlan.solid(s[0]), "はさまれた " + late);
+			}
+		}
+		h.succeed();
+	}
+
+	/** s = {開き具合, 残り}。(0.5, 1, z) に立つ人がいるまま ticks 進める。 */
+	private static void run(int[] s, double z, int ticks) {
+		for (int i = 0; i < ticks; i++) {
+			boolean in = GatePlan.inside(0.2, 1, z - 0.3, 0.8, 2.8, z + 0.3);
+			s[1] = GatePlan.hold(s[1], in || GatePlan.near(0.5, 1, z, false), GatePlan.near(0.5, 1, z, true));
+			s[0] = GatePlan.step(s[0], s[1], in);
+		}
+	}
+
+	/** 当たりのブロックは開口部だけに置かれ、開けると残らない。 */
+	@GameTest
+	public void gateWallLeavesNothing(GameTestHelper h) {
+		BlockPos base = h.absolutePos(new BlockPos(3, 1, 5));
+		for (boolean solid : new boolean[] {true, true, false}) {
+			Gate.wall(h.getLevel(), base, solid);
+			int found = 0;
+			for (BlockPos p : BlockPos.betweenClosed(base.offset(-3, 0, -5), base.offset(3, 6, -2)))
+				if (h.getLevel().getBlockState(p).is(Blocks.BARRIER)) found++;
+			check(h, found == (solid ? 50 : 0), "見えない壁の数 " + found);
+		}
+		h.succeed();
+	}
+
+	/** 部屋の真ん中には何も置かず、歩ける。 */
+	@GameTest
+	public void vaultCenterIsOpen(GameTestHelper h) {
+		for (int x = -3; x <= 3; x++) for (int z = -8; z <= -5; z++) check(h, stand(x, z), "中央がふさがっている " + x + "," + z);
 		h.succeed();
 	}
 

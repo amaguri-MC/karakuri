@@ -1,6 +1,7 @@
 package amaguri.karakuri.hideout;
 
 import amaguri.karakuri.Realms;
+import amaguri.karakuri.mission.MansionBlocks;
 import amaguri.karakuri.move.MoveInit;
 import com.mojang.math.Transformation;
 import java.util.ArrayList;
@@ -36,7 +37,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * 操り座敷の3脚に座る「本人」と、人形へ伸びる光る糸。サーバースレッド専用。
+ * 操り座敷の3脚に座る「本人」と、天井の糸の輪へ伸びる光る糸。サーバースレッド専用。
  * 本人はバニラの Mannequin（本人のプロフィール）。座る姿勢はクライアント側で、様子は首の角度で伝える。
  */
 final class Operators {
@@ -48,7 +49,7 @@ final class Operators {
 	private static final UUID[] SEATS = new UUID[HideoutPlan.SEATS.size()];
 	private static final Chair[] CHAIRS = new Chair[HideoutPlan.SEATS.size()];
 	private static final Map<UUID, Integer> BUSY_UNTIL = new HashMap<>();
-	/** 人形の台と肘掛けの糸車など、いつもある飾り。 */
+	/** 糸の輪と肘掛けの糸車など、いつもある飾り。 */
 	private static final List<Entity> DECOR = new ArrayList<>();
 	private static int ticks;
 	private static boolean hooked;
@@ -156,6 +157,11 @@ final class Operators {
 		return BUSY_UNTIL.containsKey(p.getUUID()) ? BUSY : CALM;
 	}
 
+	/** その椅子に座っている人がいるか（扉の上の灯り）。 */
+	static boolean taken(int seat) {
+		return SEATS[seat] != null;
+	}
+
 	/** 保存から戻った実体と区別する。 */
 	static boolean owns(Entity e) {
 		if (DECOR.contains(e)) return true;
@@ -207,7 +213,7 @@ final class Operators {
 		HideoutShip.SPAWNING = false;
 	}
 
-	/** 手元→頭上の滑車→人形の台、の糸を両手ぶん。 */
+	/** 手元→頭上の滑車→天井の糸の輪、の糸を両手ぶん。 */
 	private static void threads(ServerLevel level, int i, float mood, List<Entity> out) {
 		HideoutPlan.Seat s = HideoutPlan.SEATS.get(i);
 		double yaw = Math.toRadians(s.yaw());
@@ -215,37 +221,23 @@ final class Operators {
 		BlockState state = (mood == DOWN ? Blocks.WOOL.gray() : mood == BUSY ? Blocks.SEA_LANTERN : Blocks.OCHRE_FROGLIGHT).defaultBlockState();
 		float width = mood == BUSY ? 0.05f : 0.018f;
 		int light = mood == DOWN ? 4 : 15;
-		// 人形の側の結び目（中の席は頭、左右の席は同じ側の手と肩）
-		double[][] ends = i == 0 ? new double[][] {{-0.12, 3.3}, {0.12, 3.3}}
-			: i == 1 ? new double[][] {{-0.48, 2.05}, {-0.25, 2.6}} : new double[][] {{0.25, 2.6}, {0.48, 2.05}};
 		for (int hand = 0; hand < 2; hand++) {
 			double side = hand == 0 ? -0.3 : 0.3;
 			Vector3f from = new Vector3f((float) (s.x() + 0.5 + fz * side + fx * 0.5), 1.8f, (float) (s.z() + 0.68 - fx * side + fz * 0.5));
 			Vector3f top = new Vector3f((float) (s.x() + 0.5 + side * 0.6), 8.4f, s.z() + 1.5f);
-			Vector3f to = new Vector3f((float) (HideoutPlan.PUPPET_X + ends[hand][0]), (float) ends[hand][1], (float) HideoutPlan.PUPPET_Z);
+			// 輪の、その席に近い側へ結ぶ（椅子より奥には張らない）
+			double knot = Math.toRadians(-s.x() * 22 + side * 40);
+			Vector3f to = new Vector3f((float) (HideoutPlan.RING_X - Math.sin(knot) * 0.75), (float) HideoutPlan.RING_Y, (float) (HideoutPlan.RING_Z - Math.cos(knot) * 0.75));
 			out.add(line(level, state, from, top, width, light));
 			out.add(line(level, state, top, to, width, light));
 		}
 	}
 
-	/** 中央の台の木の人形と、肘掛けの糸車、椅子の上の糸巻き。 */
+	/** 天井の糸の輪と、肘掛けの糸車、椅子の上の糸巻き。 */
 	private static void decorate(ServerLevel level) {
-		float px = (float) HideoutPlan.PUPPET_X, pz = (float) HideoutPlan.PUPPET_Z;
-		BlockState wood = Blocks.STRIPPED_SPRUCE_WOOD.defaultBlockState();
-		BlockState pale = Blocks.STRIPPED_BIRCH_WOOD.defaultBlockState();
-		BlockState cloth = Blocks.WOOL.purple().defaultBlockState();
 		BlockState brass = Blocks.GOLD_BLOCK.defaultBlockState();
-		// 足・帯・胴・頭・腕（台の上面は y=1.5）
-		for (int side : new int[] {-1, 1}) {
-			part(level, wood, px + side * 0.12f, 1.5f, pz, 0.16f, 0.7f, 0.16f);
-			part(level, wood, px + side * 0.36f, 2.3f, pz, 0.12f, 0.55f, 0.12f);
-			part(level, brass, px + side * 0.36f, 2.82f, pz, 0.17f, 0.17f, 0.17f);
-			part(level, pale, px + side * 0.46f, 2.02f, pz, 0.1f, 0.34f, 0.1f);
-		}
-		part(level, brass, px, 2.18f, pz, 0.46f, 0.1f, 0.3f);
-		part(level, cloth, px, 2.28f, pz, 0.52f, 0.62f, 0.3f);
-		part(level, pale, px, 2.94f, pz, 0.36f, 0.36f, 0.36f);
-		part(level, Blocks.WOOL.black().defaultBlockState(), px, 3.26f, pz, 0.56f, 0.07f, 0.56f);
+		DECOR.add(display(level, MansionBlocks.GEAR.defaultBlockState(), (float) HideoutPlan.RING_X, (float) HideoutPlan.RING_Y, (float) HideoutPlan.RING_Z,
+			new Vector3f(), new Quaternionf().rotateX((float) (Math.PI / 2)), new Vector3f(1f, 1f, 1f), 13));
 		lattice(level, Blocks.DARK_OAK_PLANKS.defaultBlockState());
 		BlockState wheel = Blocks.GRINDSTONE.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE, AttachFace.FLOOR)
 			.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);

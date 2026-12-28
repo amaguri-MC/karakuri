@@ -10,7 +10,7 @@ public final class MissionRules {
 	public static final int REVIVE_TICKS = 15 * 20;
 	public static final int SEARCH_TICKS = 20 * 20;
 	public static final int DEFEND_TICKS = 45 * 20;
-	public static final int ESCAPE_TICKS = 100 * 20;
+	public static final int ESCAPE_TICKS = 300 * 20;
 	public static final int CLOCK_HP = 100;
 	public static final int MAX_GUARDS = 22;
 

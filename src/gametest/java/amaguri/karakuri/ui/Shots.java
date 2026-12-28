@@ -102,14 +102,14 @@ public class Shots implements FabricClientGameTest {
 			c.waitTicks(10);
 			c.setScreen(() -> null);
 			// 操り座敷（椅子に座る本人）
-			var seat = amaguri.karakuri.hideout.HideoutPlan.SEATS.get(0);
-			s.runOnServer(m -> {
-				ServerPlayer p = player(m);
-				p.teleportTo(p.level(), 0.5, p.getY(), -3.5, java.util.Set.of(), 180f, 4f, true);
-				amaguri.karakuri.Karakuri.LOGGER.info("SHOTS seat {}", seat);
-			});
-			c.waitTicks(30);
-			c.takeScreenshot("ship_ops");
+			String[] gateShots = {"ship_gate_shut", "ship_gate_opening", "ship_ops", "ship_gate_inside"};
+			float[][] gateSpots = {{8.5f, 180, 0, 40}, {2.5f, 180, 0, 12}, {-5.5f, 180, 4, 30}, {-8.7f, 0, 0, 45}};
+			for (int i = 0; i < gateShots.length; i++) {
+				float[] at = gateSpots[i];
+				s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), at[0], java.util.Set.of(), at[1], at[2], true));
+				c.waitTicks((int) at[3]);
+				c.takeScreenshot(gateShots[i]);
+			}
 			// 怪盗人形5体と手帳
 			for (Outfit o : Outfit.values()) {
 				s.runOnServer(m -> {
@@ -125,7 +125,7 @@ public class Shots implements FabricClientGameTest {
 				c.setScreen(() -> null);
 			}
 			s.runOnServer(m -> player(m).setAttached(Outfit.TYPE, 0));
-			// 部屋の中（衣装部屋・武器庫・歯車工房）
+			// 部屋の中（傀儡部屋・武器庫・歯車工房）
 			float[][] rooms = {{-1.6f, 14.6f, 100, 10}, {2.6f, 16.4f, -100, 10}, {1.5f, 21.5f, 24, 4}};
 			for (int i = 0; i < rooms.length; i++) {
 				float[] v = rooms[i];
