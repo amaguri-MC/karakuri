@@ -249,7 +249,7 @@ public class Shots implements FabricClientGameTest {
 					// 半鐘: 見つかる→走者→鳴る→増援
 					s.runCommand("effect give @a minecraft:resistance 200 4");
 					s.runOnServer(m -> amaguri.karakuri.mission.Probe.spotted(player(m)));
-					int before = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.bell())[2];
+					int guards0 = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.bell())[2];
 					boolean ran = false, rang = false;
 					for (int k = 0; k < 60 && !rang; k++) {
 						c.waitTicks(20);
@@ -261,7 +261,7 @@ public class Shots implements FabricClientGameTest {
 					}
 					c.waitTicks(420);
 					int after = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.bell())[2];
-					amaguri.karakuri.Karakuri.LOGGER.info("SHOTS bell ran={} rang={} guards {} -> {}", ran, rang, before, after);
+					amaguri.karakuri.Karakuri.LOGGER.info("SHOTS bell ran={} rang={} guards {} -> {}", ran, rang, guards0, after);
 					c.takeScreenshot("bell");
 				}
 				s.runOnServer(m -> {
