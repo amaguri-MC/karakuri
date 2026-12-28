@@ -25,7 +25,7 @@ final class BossChecks {
 	}
 
 	static void rules() {
-		check(BossRules.health(1) == 2400 && BossRules.health(4) > BossRules.health(3) && BossRules.health(9) == BossRules.health(4), "体力");
+		check(BossRules.health(1) == BossRules.HEALTH && BossRules.health(4) > BossRules.health(3) && BossRules.health(9) == BossRules.health(4), "体力");
 		check(BossRules.floor(0, 1000) == 660 && BossRules.floor(1, 1000) == 330 && BossRules.floor(2, 1000) == 0, "段階の境");
 		check(BossRules.pace(true, true, true) > 0 && BossRules.pace(false, true, false) < 1 && BossRules.pace(false, false, false) == 1, "足止めの効き");
 		for (BossKind k : BossKind.values()) {

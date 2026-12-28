@@ -16,6 +16,9 @@ final class WeaponState {
 	private boolean down;
 	/** 装填が終わる時刻。0 は装填していない。 */
 	private long reloadEnd;
+	/** 装填中に近接へ替えた銃と、その装填が終わる時刻。同じ銃へ戻れば続きから。 */
+	private Weapon asideGun;
+	private long asideEnd;
 	private long chargeStart = -1;
 	private long swapReady;
 	/** 間隔が明ける直前の入力を覚えておく期限。 */
@@ -46,6 +49,7 @@ final class WeaponState {
 		for (Weapon w : Weapon.values()) ammo[w.ordinal()] = cap(w);
 		release();
 		reloadEnd = 0;
+		asideGun = null;
 		combo = 0;
 		heavyUntil = -1;
 	}
@@ -72,14 +76,20 @@ final class WeaponState {
 	/** 手の武器を伝える。変われば装填・ため・押しっぱなしを中断する。 */
 	void hold(Weapon w, long now) {
 		if (w == held) return;
+		boolean melee = w != null && w.slot == Weapon.Slot.MELEE;
+		if (melee && reloadEnd > 0 && held != null) {
+			asideGun = held;
+			asideEnd = reloadEnd;
+		}
 		held = w;
 		release();
-		reloadEnd = 0;
+		reloadEnd = !melee && w != null && w == asideGun ? Math.max(asideEnd, now + 1) : 0;
+		if (!melee) asideGun = null;
 		combo = 0;
 		queuedUntil = -1;
 		heavyUntil = -1;
 		// 近接はすぐ抜ける（クイック近接のため）
-		swapReady = w != null && w.slot == Weapon.Slot.MELEE ? now : now + SWAP_TICKS;
+		swapReady = melee ? now : now + SWAP_TICKS;
 	}
 
 	/** 撃たずに指を離す（画面を開いた時など）。 */

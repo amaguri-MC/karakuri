@@ -11,7 +11,7 @@ import java.util.UUID;
  * 「直前の window tick のうち、合わせて most tick まで」の限り。
  * 歯車で時間を延ばし、消費を下げても、人形の足止めや隠れ身が永久に続かないようにする。歯車なしで使える量は超えない大きさ。
  */
-final class Budget {
+public final class Budget {
 	private static final class Span {
 		final long from;
 		long to;
@@ -25,13 +25,13 @@ final class Budget {
 	private final int window, most;
 	private final Map<UUID, List<Span>> spans = new HashMap<>();
 
-	Budget(int window, int most) {
+	public Budget(int window, int most) {
 		this.window = window;
 		this.most = most;
 	}
 
 	/** これから使える長さ。 */
-	int room(UUID id, long now) {
+	public int room(UUID id, long now) {
 		long used = 0;
 		List<Span> all = spans.get(id);
 		if (all != null) for (Span s : all) used += Math.max(0, s.to - Math.max(s.from, now - window));
@@ -39,7 +39,7 @@ final class Budget {
 	}
 
 	/** 今から ticks だけ使う。認めた長さを返す（重なる分は二重に数えない）。 */
-	int grant(UUID id, long now, int ticks) {
+	public int grant(UUID id, long now, int ticks) {
 		prune(now);
 		List<Span> all = spans.computeIfAbsent(id, k -> new ArrayList<>());
 		long last = now;
@@ -51,7 +51,7 @@ final class Budget {
 	}
 
 	/** 途中でやめた。残りは使わなかったことにする。 */
-	void cut(UUID id, long now) {
+	public void cut(UUID id, long now) {
 		List<Span> all = spans.get(id);
 		if (all != null) for (Span s : all) s.to = Math.min(s.to, Math.max(s.from, now));
 	}
@@ -65,7 +65,7 @@ final class Budget {
 		}
 	}
 
-	void clear() {
+	public void clear() {
 		spans.clear();
 	}
 }

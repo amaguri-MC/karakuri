@@ -57,11 +57,11 @@ public final class Guide {
 		Tune t = Tune.of(stat);
 		return switch (o) {
 			case NOVICE -> switch (i) {
-				case 0 -> new String[] {"煙玉を割って足元に煙を張る。煙の中の怪盗は人形の目に映らない。開いた瞬間、まわりの人形は目がふさがり、相手を見失う。足音は聞かれる。",
+				case 0 -> new String[] {"煙玉を割って足元に煙を張る。煙の中の怪盗は人形の目に映らない。開いた瞬間、まわりの人形は目がふさがり、相手を見失う。足音は聞かれる。張れるのは1分のうち45秒まで。",
 					"見つかりかけた時や、追われて姿を消したい時に。",
 					"半径" + m(SkillMath.smokeRadius(t)) + "／" + sec(SkillMath.smokeTicks(t, stat.applyAsDouble(Stat.SMOKE_TIME))) + "／目つぶし" + sec(SkillMath.SMOKE_BLIND)
 						+ extra(Math.abs(SkillMath.veiled(t) - 1) >= 0.005, "煙の中で受ける傷" + pct(SkillMath.veiled(t)))};
-				case 1 -> new String[] {"びっくり箱のおとりを置く。提灯を振って踊り、近くの人形を呼び寄せ、最後に弾けて傷を与える。置けるのは1体で、置き直すと前の物は消える。",
+				case 1 -> new String[] {"びっくり箱のおとりを置く。提灯を振って踊り、近くの人形を呼び寄せ、最後に弾けて傷を与える。置けるのは1体で、置き直すと前の物は消える。1分のうち45秒まで。",
 					"見張りの背中をこちらに向けさせる。集めてまとめて弾く。",
 					"引き寄せ" + m(SkillMath.decoyLure(t)) + "／" + sec(SkillMath.decoyTicks(t)) + "／弾ける威力" + num(SkillMath.decoyBurst(t)) + "、" + m(SkillMath.DECOY_BLAST)};
 				case 2 -> new String[] {"照準の先の壁や床へかぎ縄を掛けて飛ぶ。かぎの刺さった所のそばの人形は傷を負う。飛び出しは攻撃が当たらない。当たる物が無ければ不発。",

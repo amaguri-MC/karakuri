@@ -168,10 +168,14 @@ final class Tools {
 		}
 	}
 
+	/** 途切れずに使い続けられないように、煙とおとりは1分のうち合わせて45秒まで（それぞれ）。 */
+	private static final amaguri.karakuri.outfit.Budget SMOKE_TIME = new amaguri.karakuri.outfit.Budget(1200, 900), DECOY_TIME = new amaguri.karakuri.outfit.Budget(1200, 900);
+
 	private static boolean smoke(ServerPlayer player) {
 		ServerLevel level = player.level();
 		Tune tune = Tune.of(player);
-		int ticks = SkillMath.smokeTicks(tune, Loadout.stat(player, Stat.SMOKE_TIME));
+		if (SMOKE_TIME.room(player.getUUID(), MoveServer.now) < 40) return Marks.no("煙玉がまだ乾いていない");
+		int ticks = SMOKE_TIME.grant(player.getUUID(), MoveServer.now, SkillMath.smokeTicks(tune, Loadout.stat(player, Stat.SMOKE_TIME)));
 		int art = Trick.show(level, TrickPayload.SMOKE, player.getId(), ticks, player.position(), player.getYRot(), SkillMath.smokeRadius(tune), 0);
 		SMOKES.add(new Zone(player.getUUID(), level.dimension(), player.position(), SkillMath.smokeRadius(tune), tune, MoveServer.now + ticks, art));
 		// 開いた瞬間の煙を浴びた人形は、相手を見失う
@@ -200,6 +204,8 @@ final class Tools {
 
 	private static boolean decoy(ServerPlayer player) {
 		ServerLevel level = player.level();
+		DECOY_TIME.cut(player.getUUID(), MoveServer.now);
+		if (DECOY_TIME.room(player.getUUID(), MoveServer.now) < 40) return Marks.no("おとりのぜんまいを巻いている");
 		ArmorStand stand = new ArmorStand(level, player.getX(), player.getY(), player.getZ());
 		stand.setYRot(player.getYRot());
 		stand.setShowArms(true);
@@ -216,8 +222,9 @@ final class Tools {
 		// おとりは1人1体
 		removeDecoys(player.getUUID());
 		Tune tune = Tune.of(player);
-		int art = Trick.show(level, TrickPayload.DECOY, stand.getId(), SkillMath.decoyTicks(tune), player.position(), player.getYRot(), SkillMath.decoyLure(tune), Outfit.get(player).ordinal());
-		DECOYS.add(new Decoy(player.getUUID(), stand, level.dimension(), player.position(), tune, MoveServer.now + SkillMath.decoyTicks(tune), art));
+		int ticks = DECOY_TIME.grant(player.getUUID(), MoveServer.now, SkillMath.decoyTicks(tune));
+		int art = Trick.show(level, TrickPayload.DECOY, stand.getId(), ticks, player.position(), player.getYRot(), SkillMath.decoyLure(tune), Outfit.get(player).ordinal());
+		DECOYS.add(new Decoy(player.getUUID(), stand, level.dimension(), player.position(), tune, MoveServer.now + ticks, art));
 		sound(level, player.position(), SoundEvents.FIREWORK_ROCKET_TWINKLE, 0.7f, 1.6f);
 		sound(level, player.position(), SoundEvents.NOTE_BLOCK_BIT.value(), 1f, 1.2f);
 		level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARMOR_STAND_PLACE, SoundSource.PLAYERS, 1.0f, 1.0f);
