@@ -217,6 +217,8 @@ final class MoveController {
 
 	/** 糸吊り: 空中で武器を構えている間、操り糸に吊られてゆっくり落ちる。 */
 	private static void tickHang(Minecraft mc, LocalPlayer p, boolean ground) {
+		// 昇降台と噴き上げの通り道では吊らない（台から浮いて残されるため）
+		if (mc.level.getBlockState(p.blockPosition()).is(amaguri.karakuri.mission.MansionBlocks.DRAFT)) ground = true;
 		boolean want = !ground && airTicks > 2 && mc.options.keyUse.isDown() && hangUsed < MoveMath.HANG_TICKS
 			&& amaguri.karakuri.Realms.ours(mc.level) && amaguri.karakuri.weapon.WeaponInit.of(p.getMainHandItem()) != null;
 		if (!want) {

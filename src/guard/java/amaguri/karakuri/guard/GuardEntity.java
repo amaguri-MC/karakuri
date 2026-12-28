@@ -407,7 +407,10 @@ public class GuardEntity extends PathfinderMob {
 			return;
 		}
 		if (errand != null) {
-			walk(errand, CHASE_SPEED, slowed, 1.2);
+			// おとりとよび鈴は、鳴らしに行く足も止める
+			Vec3 lure = MoveInit.decoyNear(level, position(), 12);
+			if (lure == null) lure = WeaponInit.bellNear(level, position(), 12);
+			walk(lure != null ? lure : errand, CHASE_SPEED, slowed, lure != null ? 1.5 : 1.2);
 			return;
 		}
 		List<ServerPlayer> players = level.getPlayers(GuardEntity::eligible);
@@ -688,7 +691,6 @@ public class GuardEntity extends PathfinderMob {
 		else a.removeModifier(BOOST);
 	}
 
-	/** 大掃除の部隊の行き先。null でやめる。 */
 	/** 用事（半鐘を鳴らしに走るなど）。着くまで戦わない。null で取り消し。 */
 	public void errand(Vec3 to) {
 		errand = to;
@@ -701,6 +703,7 @@ public class GuardEntity extends PathfinderMob {
 		}
 	}
 
+	/** 大掃除の部隊の行き先。null でやめる。 */
 	public void march(Vec3 to) {
 		march = to;
 	}
