@@ -117,7 +117,7 @@ final class MoveController {
 
 		if (p.getAbilities().flying || p.isPassenger() || p.isInWater() || p.isInLava()
 			|| p.isFallFlying() || p.isSpectator() || p.onClimbable()
-			|| amaguri.karakuri.view.Finisher.busy()) {
+			|| amaguri.karakuri.view.Finisher.busy() || amaguri.karakuri.bossclient.Cinema.active()) {
 			reset();
 			return;
 		}

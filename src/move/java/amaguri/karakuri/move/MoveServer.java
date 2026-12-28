@@ -101,7 +101,7 @@ final class MoveServer {
 
 	private static void handle(ServerPlayer player, int move) {
 		if (move < 0 || move >= COOLDOWN.length) return;
-		if (!player.isAlive() || player.isSpectator() || player.isPassenger() || player.getAbilities().flying) return;
+		if (!player.isAlive() || player.isSpectator() || amaguri.karakuri.boss.BossInit.busy(player) || player.isPassenger() || player.getAbilities().flying) return;
 		State s = state(player);
 		if (now < s.nextMove[move]) return;
 		if (player.onGround()) s.groundAt = now;

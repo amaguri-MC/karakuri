@@ -6,6 +6,7 @@ import amaguri.karakuri.Loadout;
 import amaguri.karakuri.MissionType;
 import amaguri.karakuri.Stage;
 import amaguri.karakuri.Stat;
+import amaguri.karakuri.boss.BossInit;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.guard.Guards;
 import amaguri.karakuri.hack.HackInit;
@@ -145,6 +146,8 @@ final class Job {
 	private int bonusGears;
 	// 親方
 	private Mob bossGuard;
+	/** 親方の間の扉が開いた / 登場から倒すまで（扉は閉まり、警報も鳴らない）。 */
+	private boolean bossOpen, duel;
 
 	Job(MinecraftServer server, ServerLevel level, MissionType type, Stage stage, List<ServerPlayer> joiners) {
 		this.server = server;
@@ -355,8 +358,8 @@ final class Job {
 
 	// ===== 人形と警戒 =====
 
-	private Mob spawnGuard(Vec3 at, boolean boss, List<Vec3> patrol) {
-		return enlist(boss ? Guards.spawn(level, at, true, patrol, Math.max(1, members.size())) : Guards.spawn(level, at, MissionRules.kind(stage, recruits++), patrol));
+	private Mob spawnGuard(Vec3 at, List<Vec3> patrol) {
+		return enlist(Guards.spawn(level, at, MissionRules.kind(stage, recruits++), patrol));
 	}
 
 	private Mob enlist(Mob g) {
@@ -381,7 +384,7 @@ final class Job {
 		for (int i = 0; i < count; i++) {
 			MansionPlan.Room m = list.get(i % list.size());
 			List<Vec3> route = route(m, i / list.size() * 2);
-			spawnGuard(route.get(0), false, route);
+			spawnGuard(route.get(0), route);
 		}
 	}
 
@@ -396,7 +399,7 @@ final class Job {
 	}
 
 	void spotted(ServerPlayer p) {
-		if (!playing(p.getUUID())) return;
+		if (duel || !playing(p.getUUID())) return;
 		Member m = members.get(p.getUUID());
 		if (!m.active()) return;
 		if (alert != Alert.ALARM || age - m.lastSpot > 200) {
@@ -409,7 +412,7 @@ final class Job {
 
 	/** 見られ続けている間は警報を延ばす（見つかった回数は増やさない）。 */
 	void stillSeen(ServerPlayer p) {
-		if (!playing(p.getUUID()) || !members.get(p.getUUID()).active()) return;
+		if (duel || !playing(p.getUUID()) || !members.get(p.getUUID()).active()) return;
 		if (alert == Alert.ALARM) alertEnd = Math.max(alertEnd, age + 100);
 		else raiseAlarm(p.position());
 	}
@@ -473,7 +476,7 @@ final class Job {
 	}
 
 	void suspicious() {
-		if (phase == Phase.BUILD || alert == Alert.ALARM) return;
+		if (phase == Phase.BUILD || alert == Alert.ALARM || duel) return;
 		alert = Alert.SEARCH;
 		alertEnd = age + MissionRules.SEARCH_TICKS;
 	}
@@ -826,6 +829,8 @@ final class Job {
 				p.setGameMode(GameType.ADVENTURE);
 				heal(p);
 				m.safe = entranceSpawn();
+				// 親方との戦いの間は、閉まった扉の内側へ戻る
+				if (duel) toBoss(p, 0);
 				telop(p, "復活！", 0);
 			}
 			if (!m.active()) continue;
@@ -912,7 +917,7 @@ final class Job {
 	}
 
 	private boolean canRing() {
-		return type != MissionType.SWEEP && phase == Phase.RUN && !defending && bossGuard == null;
+		return type != MissionType.SWEEP && phase == Phase.RUN && !defending && !bossOpen;
 	}
 
 	/** 警報の間、人形が1体ずつ半鐘へ走る。着けば鳴り、からくり錠で止めるまで増援が続く。 */
@@ -1012,7 +1017,7 @@ final class Job {
 			boolean close = false;
 			for (ServerPlayer p : here) close |= p.position().distanceTo(at) < 22;
 			if (close) continue;
-			for (int k = 0; k < 2 + players / 2 && guards.size() < cap; k++) spawnGuard(route.get(k % route.size()), false, List.of(aim.position(), at));
+			for (int k = 0; k < 2 + players / 2 && guards.size() < cap; k++) spawnGuard(route.get(k % route.size()), List.of(aim.position(), at));
 			return;
 		}
 	}
@@ -1095,7 +1100,7 @@ final class Job {
 			int wave = MissionRules.wave(players);
 			for (int i = 0; i < wave && guards.size() < MissionRules.MAX_GUARDS; i++) {
 				int k = random.nextInt(around.size());
-				spawnGuard(from.get(random.nextInt(from.size())), false, List.of(around.get(k), around.get((k + 1) % around.size())));
+				spawnGuard(from.get(random.nextInt(from.size())), List.of(around.get(k), around.get((k + 1) % around.size())));
 			}
 		}
 		if (age % 20 == 0) {
@@ -1216,7 +1221,7 @@ final class Job {
 					MansionPlan.Room m = plan.rooms.get(room);
 					for (int i = 0; i < 2 && guards.size() < MissionRules.MAX_GUARDS; i++) {
 						List<Vec3> route = route(m, i + 1);
-						spawnGuard(route.get(0), false, route);
+						spawnGuard(route.get(0), route);
 					}
 				}
 				default -> {
@@ -1255,11 +1260,8 @@ final class Job {
 	}
 
 	private void tickBoss() {
-		if (bossGuard != null) {
-			if (!bossGuard.isAlive()) {
-				goals = 3;
-				escape();
-			}
+		if (bossOpen) {
+			tickDuel();
 			return;
 		}
 		for (int k = 0; k < 2; k++) {
@@ -1276,10 +1278,102 @@ final class Job {
 			}
 		}
 		if (goals < 2) return;
-		for (Spot s : plan.bossDoor) set(s, Mat.AIR);
-		bossGuard = spawnGuard(vec(plan.boss.focus), true, route(plan.boss, 0));
+		bossOpen = true;
+		bossDoor(false);
 		telopAll("親方の間が開いた！", 2);
 		for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.IRON_DOOR_OPEN, 0.5f);
+	}
+
+	private void bossDoor(boolean shut) {
+		for (Spot s : plan.bossDoor) {
+			level.setBlock(pos(s), shut ? MansionBuilder.state(plan.grid, s.x(), s.y(), s.z()) : Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+		}
+	}
+
+	/** 親方の間の扉から depth 奥、横に side ずれた床。 */
+	private Vec3 insideBoss(double depth, double side) {
+		double x = 0, z = 0, y = Double.MAX_VALUE;
+		for (Spot s : plan.bossDoor) {
+			Vec3 v = vec(s);
+			x += v.x / plan.bossDoor.size();
+			z += v.z / plan.bossDoor.size();
+			y = Math.min(y, v.y);
+		}
+		Vec3 f = vec(plan.boss.focus);
+		boolean alongX = Math.abs(f.x - x) > Math.abs(f.z - z);
+		double d = Math.signum(alongX ? f.x - x : f.z - z) * depth;
+		return alongX ? new Vec3(x + d, y, z + side) : new Vec3(x + side, y, z + d);
+	}
+
+	private net.minecraft.world.phys.AABB bossArea() {
+		MansionPlan.Room m = plan.boss;
+		double c = MansionPlan.CELL, x = originX + m.cx * c, y = MansionBuilder.BASE_Y + m.layer * c, z = m.cz * c;
+		return new net.minecraft.world.phys.AABB(x, y, z, x + m.w() * c, y + m.kind.h * c, z + m.d() * c);
+	}
+
+	/** 扉が開いてから倒すまで。踏み込むと扉が閉まって登場のムービー、崩れ終わると扉が開く。 */
+	private void tickDuel() {
+		List<ServerPlayer> here = activePlayers();
+		Vec3 center = vec(plan.boss.focus);
+		if (bossGuard == null) {
+			// 近くまで来てから出す（遠いと読み込まれていない）
+			if (here.stream().noneMatch(p -> p.position().distanceTo(center) < 60)) return;
+			bossGuard = enlist(BossInit.spawn(level, stage, center, bossArea(), Math.max(1, members.size())));
+			BossInit.faceTo(bossGuard, insideBoss(0, 0));
+			return;
+		}
+		if (bossGuard.isRemoved()) {
+			if (bossGuard.getHealth() <= 0) {
+				duel = false;
+				goals = 3;
+				bossDoor(false);
+				escape();
+			} else if (here.stream().anyMatch(p -> p.position().distanceTo(center) < 60)) {
+				bossGuard = enlist(BossInit.again(bossGuard));
+			}
+			return;
+		}
+		if (duel || bossGuard.isDeadOrDying()) {
+			// 何かの拍子に間の外へ出た人を戻す
+			if (duel && age % 20 == 0) for (ServerPlayer p : here) if (roomOf(p.position()) != plan.boss.index) toBoss(p, 0);
+			return;
+		}
+		Vec3 gate = insideBoss(0, 0);
+		if (here.stream().noneMatch(p -> roomOf(p.position()) == plan.boss.index && p.position().subtract(gate).horizontalDistance() > 3.5)) return;
+		duel = true;
+		ringing = false;
+		stopRunner();
+		alert = Alert.CALM;
+		// 間に入り込んだ人形は片付ける
+		net.minecraft.world.phys.AABB area = bossArea();
+		for (Mob g : List.copyOf(guards)) if (g != bossGuard && area.contains(g.position())) {
+			guards.remove(g);
+			g.discard();
+		}
+		int i = 0;
+		for (ServerPlayer p : here) {
+			if (roomOf(p.position()) != plan.boss.index || p.position().subtract(gate).horizontalDistance() < 3) toBoss(p, i);
+			i++;
+		}
+		bossDoor(true);
+		sound(gate, SoundEvents.IRON_DOOR_CLOSE, 0.5f);
+		List<ServerPlayer> all = new ArrayList<>();
+		for (UUID id : members.keySet()) {
+			ServerPlayer p = player(id);
+			if (p != null && p.isAlive() && p.level() == level) all.add(p);
+		}
+		BossInit.intro(bossGuard, all);
+	}
+
+	/** 親方の間の入口の内側へ。i は並び順。 */
+	private void toBoss(ServerPlayer p, int i) {
+		Vec3 v = insideBoss(4.5, (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * 1.3), f = vec(plan.boss.focus);
+		p.stopRiding();
+		p.teleportTo(level, v.x, v.y, v.z, Set.of(), (float) Math.toDegrees(Math.atan2(v.x - f.x, f.z - v.z)), 0f, true);
+		p.setDeltaMovement(Vec3.ZERO);
+		p.resetFallDistance();
+		Member m = members.get(p.getUUID());
+		if (m != null) m.safe = v;
 	}
 
 	// ===== 表示 =====
@@ -1323,7 +1417,12 @@ final class Job {
 					for (int t = 0; t < 3 && marker == null; t++) if (!taken[t] && !sealed[t]) marker = vec(plan.targets.get(t).focus).add(0, 1, 0);
 				}
 				case BOSS -> {
-					if (bossGuard != null) {
+					if (bossOpen && !duel) {
+						objective = "親方の間へ踏み込め";
+						progress = 0;
+						total = 1;
+						marker = insideBoss(5, 0);
+					} else if (duel) {
 						objective = "親方を止めろ";
 						progress = 0;
 						total = 1;

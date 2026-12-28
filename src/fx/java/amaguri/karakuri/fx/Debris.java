@@ -57,7 +57,8 @@ final class Debris {
 		if (level == null || mc.player == null) return;
 		Set<Integer> present = new HashSet<>();
 		for (Entity e : level.entitiesForRendering()) {
-			if (!(e instanceof GuardEntity g)) continue;
+			// 親方の崩れ方は bossclient が描く
+			if (!(e instanceof GuardEntity g) || g.isBoss()) continue;
 			present.add(g.getId());
 			if (g.isDeadOrDying() && DONE.add(g.getId())) burst(mc, g);
 			if (g.kind() == GuardKind.SHIELD) {

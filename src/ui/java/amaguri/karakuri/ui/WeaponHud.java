@@ -21,7 +21,7 @@ final class WeaponHud implements HudElement {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.player == null || mc.gui.hud.isHidden()) return;
+		if (mc.player == null || mc.gui.hud.isHidden() || amaguri.karakuri.bossclient.Cinema.active()) return;
 		Weapon w = WeaponClientInit.held(mc.player);
 		int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
 		hitMark(g, cx, cy);

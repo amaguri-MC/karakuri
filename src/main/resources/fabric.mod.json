@@ -13,6 +13,7 @@
 		"fabric-gametest": [
 			"amaguri.karakuri.move.MoveTests",
 			"amaguri.karakuri.guard.GuardTests",
+			"amaguri.karakuri.boss.BossTests",
 			"amaguri.karakuri.mission.MissionTests",
 			"amaguri.karakuri.gear.GearTests",
 			"amaguri.karakuri.outfit.OutfitTests",

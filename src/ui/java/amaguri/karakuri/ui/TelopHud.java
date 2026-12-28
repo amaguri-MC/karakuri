@@ -30,13 +30,13 @@ final class TelopHud implements HudElement {
 		if (current != null && now - start >= SHOW_MS) current = null;
 		if (current == null) {
 			// 画面を開いている間は取り出さずに待つ
-			if (mc.gui.screen() != null) return;
+			if (mc.gui.screen() != null || amaguri.karakuri.bossclient.Cinema.active()) return;
 			while (ClientState.TELOPS.size() > 5) ClientState.TELOPS.pollFirst();
 			current = ClientState.TELOPS.pollFirst();
 			if (current == null) return;
 			start = now;
 		}
-		if (mc.gui.hud.isHidden()) return;
+		if (mc.gui.hud.isHidden() || amaguri.karakuri.bossclient.Cinema.active()) return;
 		int color = switch (current.style()) {
 			case 1 -> 0xFFF2CB55;
 			case 2 -> 0xFFFF5340;

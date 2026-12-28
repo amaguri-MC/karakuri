@@ -2,6 +2,8 @@ package amaguri.karakuri.ui;
 
 import amaguri.karakuri.Alert;
 import amaguri.karakuri.MissionType;
+import amaguri.karakuri.bossclient.BossHud;
+import amaguri.karakuri.bossclient.Cinema;
 import amaguri.karakuri.client.ClientState;
 import amaguri.karakuri.net.MissionSyncPayload;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -17,15 +19,16 @@ final class MissionHud implements HudElement {
 		Minecraft mc = Minecraft.getInstance();
 		MissionSyncPayload m = ClientState.mission;
 		if (mc.player == null) return;
-		if (!m.active() || mc.gui.hud.isHidden()) return;
+		if (!m.active() || mc.gui.hud.isHidden() || Cinema.active()) return;
 		if (!mc.getDebugOverlay().showDebugScreen()) order(g, mc.font, m);
-		alert(g, mc.font, m);
+		// 親方の札がある間は、上中央をゆずる
+		if (!BossHud.showing()) alert(g, mc.font, m);
 		if (m.seal() > 0) seal(g, mc.font, m);
 		if (m.hasMarker()) marker(g, mc, m);
 	}
 
 	private void order(GuiGraphicsExtractor g, Font font, MissionSyncPayload m) {
-		int w = Math.max(96, Math.min(150, g.guiWidth() / 2 - 30));
+		int w = Math.max(96, Math.min(BossHud.showing() ? 104 : 150, g.guiWidth() / 2 - 30));
 		MissionType type = MissionType.byIndex(m.mission());
 		String objective = m.objective().isEmpty() ? type.goal : m.objective();
 		int lines = Math.max(1, Math.min(3, font.split(net.minecraft.network.chat.Component.literal(objective), w - 12).size()));

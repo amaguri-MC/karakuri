@@ -50,7 +50,7 @@ public final class Finisher {
 			Vec3 d = at.subtract(p.position());
 			yaw = d.horizontalDistance() < 0.2 ? g.yBodyRot : Facing.yaw(d.x, d.z);
 		}
-		ViewCam.beginFinish(yaw, gap);
+		ViewCam.beginFinish(yaw, at, stay ? at.subtract(p.position()).horizontalDistance() : gap);
 	}
 
 	static void stop() {

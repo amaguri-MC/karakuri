@@ -117,7 +117,7 @@ final class Tools {
 	}
 
 	private static void use(ServerPlayer player, int index) {
-		if (!player.isAlive() || player.isSpectator()) return;
+		if (!player.isAlive() || player.isSpectator() || amaguri.karakuri.boss.BossInit.busy(player)) return;
 		Outfit outfit = Outfit.get(player);
 		if (index < 0 || index >= outfit.skills.length) return;
 		MoveServer.State s = MoveServer.state(player);

@@ -441,12 +441,18 @@ public class GuardEntity extends PathfinderMob {
 	// ---- AI ----
 
 	static boolean eligible(ServerPlayer p) {
-		return p.isAlive() && !p.isCreative() && !p.isSpectator() && !p.hasDisconnected();
+		return p.isAlive() && !p.isCreative() && !p.isSpectator() && !p.hasDisconnected() && !amaguri.karakuri.boss.BossInit.busy(p);
+	}
+
+	/** 自前の考えで動く型（親方）が置き換える。true なら人形の考えは動かさない。 */
+	protected boolean ownMind(ServerLevel level) {
+		return false;
 	}
 
 	@Override
 	protected void customServerAiStep(ServerLevel level) {
 		super.customServerAiStep(level);
+		if (ownMind(level)) return;
 		age++;
 		if (home == null) home = position();
 		Squads squads = Squads.of(level);
@@ -1286,7 +1292,7 @@ public class GuardEntity extends PathfinderMob {
 	}
 
 	/** 気づかれずに止められなければ、攻撃した相手を見つける。 */
-	private void noticed(ServerLevel level, ServerPlayer attacker) {
+	protected void noticed(ServerLevel level, ServerPlayer attacker) {
 		if (quietHit && mood() != SPOTTED) {
 			look(position(), 60);
 		} else if (attacker != null && eligible(attacker)) {

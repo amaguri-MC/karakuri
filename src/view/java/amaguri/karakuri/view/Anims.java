@@ -76,7 +76,7 @@ public final class Anims {
 	}
 
 	/** カメラが見る本人の状態。 */
-	record Look(boolean sliding, boolean bigJump) {}
+	record Look(boolean sliding, boolean bigJump, double front) {}
 
 	/** 本人が先に再生した動作。サーバーから同じ物が返ってきたら1回だけ無視する。 */
 	private record Ahead(Anim anim, long until) {}
@@ -178,7 +178,10 @@ public final class Anims {
 	static Look look(LocalPlayer p) {
 		Track t = track(p);
 		double time = time(p);
-		return new Look(t.playing("SLIDE", time), t.playing("BIG_JUMP", time));
+		// 立ち止まって前から見ている割合
+		boolean still = p.onGround() && p.getDeltaMovement().horizontalDistanceSqr() < 0.0009 && t.now[LOCK] <= 0 && t.layers.isEmpty();
+		double front = still ? Q.smooth((Math.abs(Facing.wrap(p.getYRot() - t.face)) - 90) / 40) : 0;
+		return new Look(t.playing("SLIDE", time), t.playing("BIG_JUMP", time), front);
 	}
 
 	static void tick(Minecraft mc) {
@@ -359,7 +362,7 @@ public final class Anims {
 	/** カメラが近すぎる時は、半透明、さらに近ければ描かない。 */
 	private static void hide(AvatarRenderState s, double near) {
 		// 武器は体より先に画面を塞ぐので、早めに消す
-		if (near < 1.4) {
+		if (near < 1.4 && !Finisher.busy()) {
 			s.rightHandItemState.clear();
 			s.leftHandItemState.clear();
 		}

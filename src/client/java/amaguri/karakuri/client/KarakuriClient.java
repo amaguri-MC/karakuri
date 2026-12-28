@@ -1,5 +1,6 @@
 package amaguri.karakuri.client;
 
+import amaguri.karakuri.bossclient.BossClientInit;
 import amaguri.karakuri.fx.FxInit;
 import amaguri.karakuri.guardclient.GuardClientInit;
 import amaguri.karakuri.hackclient.HackClientInit;
@@ -25,6 +26,7 @@ public class KarakuriClient implements ClientModInitializer {
 		HackClientInit.init();
 		LootClientInit.init();
 		UiInit.init();
+		BossClientInit.init();
 		PanelInit.init();
 	}
 }

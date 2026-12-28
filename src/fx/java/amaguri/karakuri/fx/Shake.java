@@ -43,7 +43,7 @@ public final class Shake {
 	}
 
 	/** 揺れ幅（度）。強い方を残し、足し合わせない。 */
-	static void add(float degrees) {
+	public static void add(float degrees) {
 		if (degrees > current()) {
 			power = degrees;
 			bornAt = System.currentTimeMillis();

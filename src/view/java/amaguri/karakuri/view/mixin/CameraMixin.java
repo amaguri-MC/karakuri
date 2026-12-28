@@ -1,5 +1,6 @@
 package amaguri.karakuri.view.mixin;
 
+import amaguri.karakuri.bossclient.Cinema;
 import amaguri.karakuri.view.ViewCam;
 import net.minecraft.client.Camera;
 import net.minecraft.util.Mth;
@@ -30,6 +31,12 @@ abstract class CameraMixin {
 
 	@Inject(method = "alignWithEntity", at = @At("RETURN"))
 	private void karakuri$shoulder(float partial, CallbackInfo ci) {
+		double[] cinema = Cinema.camera(partial);
+		if (cinema != null) {
+			setRotation((float) cinema[3], (float) cinema[4]);
+			setPosition(new Vec3(cinema[0], cinema[1], cinema[2]));
+			return;
+		}
 		if (!ViewCam.active()) return;
 		Vec3 at = ViewCam.place(partial, Mth.lerp(partial, eyeHeightOld, eyeHeight), yRot, xRot);
 		// 不意打ちの間だけ、視点とは別の向きから見る
@@ -39,6 +46,6 @@ abstract class CameraMixin {
 
 	@Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
 	private void karakuri$fov(float partial, CallbackInfoReturnable<Float> cir) {
-		if (ViewCam.active()) cir.setReturnValue(ViewCam.fov(cir.getReturnValueF()));
+		if (ViewCam.active() && !Cinema.active()) cir.setReturnValue(ViewCam.fov(cir.getReturnValueF()));
 	}
 }

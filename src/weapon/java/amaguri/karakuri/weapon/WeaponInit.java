@@ -159,7 +159,7 @@ public final class WeaponInit {
 
 	/** 今撃てる状態で手にしている武器。 */
 	private static Weapon held(ServerPlayer p) {
-		if (!p.isAlive() || p.isSpectator() || !allowed(p) || p.containerMenu != p.inventoryMenu) return null;
+		if (!p.isAlive() || p.isSpectator() || !allowed(p) || amaguri.karakuri.boss.BossInit.busy(p) || p.containerMenu != p.inventoryMenu) return null;
 		return of(p.getMainHandItem());
 	}
 

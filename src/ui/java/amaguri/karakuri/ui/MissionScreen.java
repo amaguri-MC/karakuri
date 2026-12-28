@@ -65,7 +65,7 @@ final class MissionScreen extends TabScreen {
 			Stage s = k == 0 ? null : Stage.values()[k - 1];
 			boolean open = s == null || Progress.open(seen, s);
 			stages[k].active = open && k != stage + 1;
-			if (s != null) stages[k].setMessage(Component.literal(open ? s.jaName + " " + Progress.count(seen, s) + "/" + MissionType.values().length : "？ 未開放"));
+			if (s != null) stages[k].setMessage(Component.literal(open ? s.jaName : "？ 未開放"));
 		}
 	}
 

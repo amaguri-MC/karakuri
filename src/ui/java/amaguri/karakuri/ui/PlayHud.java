@@ -79,7 +79,7 @@ final class PlayHud implements HudElement {
 			return;
 		}
 		watch(mc);
-		if (mc.gui.hud.isHidden()) return;
+		if (mc.gui.hud.isHidden() || amaguri.karakuri.bossclient.Cinema.active()) return;
 		boolean work = ClientState.mission.active() || Realms.training(mc.player.level());
 		life(g, mc, work);
 		if (work) tags(g, mc.font, Outfit.get(mc.player).skills);

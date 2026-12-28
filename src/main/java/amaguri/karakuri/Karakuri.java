@@ -1,5 +1,6 @@
 package amaguri.karakuri;
 
+import amaguri.karakuri.boss.BossInit;
 import amaguri.karakuri.gear.GearInit;
 import amaguri.karakuri.guard.GuardInit;
 import amaguri.karakuri.hack.HackInit;
@@ -32,6 +33,7 @@ public class Karakuri implements ModInitializer {
 		Progress.init();
 		Weapon.init();
 		GuardInit.init();
+		BossInit.init();
 		GearInit.init();
 		MoveInit.init();
 		OutfitInit.init();

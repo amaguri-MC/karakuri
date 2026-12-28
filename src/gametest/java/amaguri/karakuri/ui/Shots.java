@@ -207,19 +207,19 @@ public class Shots implements FabricClientGameTest {
 			c.waitTicks(5);
 			c.getInput().holdKey(o -> o.keyUse);
 			double[] ya = {c.computeOnClient(mc -> mc.player.getY())};
-			c.waitTicks(16);
+			c.waitTicks(9);
 			c.takeScreenshot("hang");
 			double yb = c.computeOnClient(mc -> mc.player.getY());
 			amaguri.karakuri.Karakuri.LOGGER.info("SHOTS hang dy={}", yb - ya[0]);
 			// 狙いは変えずに、カメラだけ横へ回して見る
 			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 90);
-			c.waitTicks(3);
+			c.waitTicks(9);
 			c.takeScreenshot("hang_side");
 			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 0);
 			c.getInput().releaseKey(o -> o.keyUse);
 			c.waitTicks(30);
 			// 自由なカメラ: 立ち止まって回り込む・手前へ走る
-			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 30.5, java.util.Set.of(), 0f, 6f, true));
+			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 33.5, java.util.Set.of(), 0f, 6f, true));
 			c.waitTicks(20);
 			c.getInput().holdKey(o -> o.keyUp);
 			c.waitTicks(10);
@@ -250,8 +250,8 @@ public class Shots implements FabricClientGameTest {
 					ServerPlayer p = player(m);
 					p.setAttached(amaguri.karakuri.Weapon.TYPE, java.util.List.of(0, 4, melee));
 					amaguri.karakuri.weapon.WeaponInit.equip(p);
-					p.teleportTo(p.level(), 0.5, p.getY(), 31.0, java.util.Set.of(), 0f, 6f, true);
-					GuardEntity prey = Guards.spawn(p.level(), new Vec3(0.5, p.getY(), 33.8), false, List.of());
+					p.teleportTo(p.level(), 0.5, p.getY(), 34.0, java.util.Set.of(), 0f, 6f, true);
+					GuardEntity prey = Guards.spawn(p.level(), new Vec3(0.5, p.getY(), 36.8), false, List.of());
 					prey.setNoAi(true);
 					prey.addTag("shots_prey");
 				});
@@ -367,6 +367,7 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks(30);
 				c.setScreen(() -> null);
 			}
+			for (int st = 0; st < 3; st++) boss(c, s, st);
 			// 稽古場
 			c.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new amaguri.karakuri.net.TrainingPayload(0)));
 			c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("training"), 1200);
@@ -400,6 +401,82 @@ public class Shots implements FabricClientGameTest {
 				if (diamonds != 7 || others != 0) throw new IllegalStateException("持ち物が違う " + diamonds + "/" + others);
 			});
 		}
+	}
+
+	/** 親方: 登場のムービー、立ち姿とゲージ、大技、段階変化、崩れる所。 */
+	private static void boss(ClientGameTestContext c, TestServerContext s, int stage) {
+		String name = "boss_" + amaguri.karakuri.Stage.values()[stage].name().toLowerCase();
+		s.runCommand("execute as @p run karakuri start 3 " + stage);
+		c.waitFor(mc -> ClientState.mission.active() && mc.level != null && mc.level.dimension().identifier().getPath().equals("mansion"), 2400);
+		c.waitTicks(20);
+		s.runCommand("effect give @a minecraft:resistance 900 4 true");
+		s.runOnServer(m -> {
+			amaguri.karakuri.mission.Probe.openBoss();
+			hop(player(m), amaguri.karakuri.mission.Probe.bossGate(false));
+		});
+		// 親方が出るのを待ってから踏み込む
+		c.waitFor(mc -> lord(mc) != null, 600);
+		c.waitTicks(40);
+		s.runOnServer(m -> hop(player(m), amaguri.karakuri.mission.Probe.bossGate(true)));
+		c.waitFor(mc -> amaguri.karakuri.bossclient.Cinema.active(), 200);
+		int at = 0;
+		for (int t : new int[] {10, 40, 62, 86}) {
+			c.waitTicks(t - at);
+			at = t;
+			c.takeScreenshot(name + "_intro_" + t);
+		}
+		c.waitFor(mc -> !amaguri.karakuri.bossclient.Cinema.active(), 200);
+		c.waitTicks(14);
+		c.takeScreenshot(name + "_stand");
+		var kind = amaguri.karakuri.boss.BossKind.values()[stage];
+		for (var move : amaguri.karakuri.boss.BossMove.of(kind)) {
+			s.runOnServer(m -> {
+				// 広場の端から見る。近い技だけは寄る
+				Vec3 mid = amaguri.karakuri.mission.Probe.bossCenter(), gate = amaguri.karakuri.mission.Probe.bossGate(true);
+				hop(player(m), mid.add(gate.subtract(mid).normalize().scale(move.max < 20 ? 8 : 17)));
+				lord(m).perform(move);
+			});
+			c.waitFor(mc -> lord(mc) == null || lord(mc).move() == move && lord(mc).state() == amaguri.karakuri.boss.BossEntity.MOVE, 400);
+			c.waitTicks(14);
+			c.takeScreenshot(name + "_" + move.name().toLowerCase() + "_a");
+			c.waitTicks(move == amaguri.karakuri.boss.BossMove.WHISTLE || move == amaguri.karakuri.boss.BossMove.TEATIME ? 48 : move.big ? 42 : 8);
+			c.takeScreenshot(name + "_" + move.name().toLowerCase() + "_b");
+			c.waitFor(mc -> lord(mc) == null || lord(mc).move() != move, 400);
+		}
+		for (int k = 0; k < 3; k++) {
+			s.runOnServer(m -> lord(m).hurtServer(player(m).level(), player(m).level().damageSources().explosion(null, player(m)), 1.0e6f));
+			if (k < 2) {
+				c.waitTicks(34);
+				c.takeScreenshot(name + "_shift_" + k);
+				c.waitTicks(40);
+			}
+		}
+		c.waitTicks(28);
+		c.takeScreenshot(name + "_fall");
+		c.waitTicks(44);
+		c.takeScreenshot(name + "_pieces");
+		c.waitTicks(10);
+		if (s.computeOnServer(m -> lord(m) != null)) throw new IllegalStateException("親方が残った");
+		amaguri.karakuri.Karakuri.LOGGER.info("SHOTS boss {} objective={}", name, c.computeOnClient(mc -> ClientState.mission.objective()));
+		s.runCommand("execute as @p run karakuri stop");
+		c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("hideout"), 400);
+		c.waitTicks(30);
+		c.setScreen(() -> null);
+	}
+
+	private static void hop(ServerPlayer p, Vec3 at) {
+		Vec3 mid = amaguri.karakuri.mission.Probe.bossCenter();
+		p.teleportTo(p.level(), at.x, at.y, at.z, java.util.Set.of(), (float) Math.toDegrees(Math.atan2(at.x - mid.x, mid.z - at.z)), 0f, true);
+	}
+
+	private static amaguri.karakuri.boss.BossEntity lord(net.minecraft.client.Minecraft mc) {
+		if (mc.level != null) for (var e : mc.level.entitiesForRendering()) if (e instanceof amaguri.karakuri.boss.BossEntity b) return b;
+		return null;
+	}
+
+	private static amaguri.karakuri.boss.BossEntity lord(net.minecraft.server.MinecraftServer m) {
+		var all = player(m).level().getEntitiesOfClass(amaguri.karakuri.boss.BossEntity.class, player(m).getBoundingBox().inflate(200));
+		return all.isEmpty() ? null : all.get(0);
 	}
 
 	private static ServerPlayer player(net.minecraft.server.MinecraftServer m) {

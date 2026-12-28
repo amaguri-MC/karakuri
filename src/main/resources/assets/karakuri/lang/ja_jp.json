@@ -1,5 +1,6 @@
 {
 	"key.karakuri.shake": "画面の揺れの強さ",
+	"entity.karakuri.boss": "親方",
 	"entity.karakuri.guard": "からくり人形",
 	"death.attack.karakuri_puppet": "%1$sはからくり人形に取り押さえられた",
 	"death.attack.karakuri_puppet.player": "%1$sは%2$sから逃げる途中でからくり人形に取り押さえられた",

@@ -66,4 +66,37 @@ public final class Probe {
 		Vents.hit(p.level(), pos, p, 25f);
 		return p.level().getBlockState(pos).getCollisionShape(p.level(), pos).isEmpty();
 	}
+
+	/** 鍵を2つとも取ったことにして、親方の間の扉を開ける。 */
+	public static void openBoss() {
+		Object job = field(null, MissionInit.class, "job");
+		boolean[] taken = (boolean[]) field(job, Job.class, "taken");
+		taken[0] = taken[1] = true;
+		try {
+			var f = Job.class.getDeclaredField("goals");
+			f.setAccessible(true);
+			f.setInt(job, 2);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	/** 親方の間の中央の床。 */
+	public static Vec3 bossCenter() {
+		Object job = field(null, MissionInit.class, "job");
+		MansionPlan plan = (MansionPlan) field(job, Job.class, "plan");
+		return at((Integer) field(job, Job.class, "originX"), plan.boss.focus);
+	}
+
+	/** 扉の少し外（inside が false）か、入ってすぐ（true）。 */
+	public static Vec3 bossGate(boolean inside) {
+		Object job = field(null, MissionInit.class, "job");
+		try {
+			var m = Job.class.getDeclaredMethod("insideBoss", double.class, double.class);
+			m.setAccessible(true);
+			return (Vec3) m.invoke(job, inside ? 5.0 : 1.5, 0.0);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
 }
