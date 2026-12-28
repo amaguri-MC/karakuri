@@ -149,6 +149,7 @@ public class Shots implements FabricClientGameTest {
 				return -1f;
 			});
 			amaguri.karakuri.Karakuri.LOGGER.info("SHOTS quick slot={} hp={}", back, hp);
+			if (back != 0 || hp >= 40) throw new IllegalStateException("クイック近接が効かない slot=" + back + " hp=" + hp);
 			s.runCommand("kill @e[tag=quick]");
 			// 部屋の中（傀儡部屋・武器庫・歯車工房）
 			float[][] rooms = {{-1.6f, 14.6f, 100, 10}, {2.6f, 16.4f, -100, 10}, {1.5f, 21.5f, 24, 4}};
@@ -740,7 +741,7 @@ public class Shots implements FabricClientGameTest {
 			s.runOnServer(m -> player(m).level().getEntitiesOfClass(GuardEntity.class, player(m).getBoundingBox().inflate(60),
 				e -> e.entityTags().contains("shots_prey")).forEach(net.minecraft.world.entity.Entity::discard));
 			// 犬とせりは、消えるまで待つ
-			c.waitTicks(k == 0 && i == 1 || k == 1 && i == 0 ? 170 : 70);
+			c.waitTicks(k == 0 && i == 1 || k == 1 && i == 0 ? 290 : 70);
 			if (k == 1 && i == 0) {
 				double left = c.computeOnClient(mc -> mc.player.getY()) - from.y;
 				if (Math.abs(left) > 0.1) throw new IllegalStateException("せりが下がらない " + left);

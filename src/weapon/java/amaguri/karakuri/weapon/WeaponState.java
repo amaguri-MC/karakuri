@@ -78,7 +78,8 @@ final class WeaponState {
 		combo = 0;
 		queuedUntil = -1;
 		heavyUntil = -1;
-		swapReady = now + SWAP_TICKS;
+		// 近接はすぐ抜ける（クイック近接のため）
+		swapReady = w != null && w.slot == Weapon.Slot.MELEE ? now : now + SWAP_TICKS;
 	}
 
 	/** 撃たずに指を離す（画面を開いた時など）。 */
