@@ -40,6 +40,7 @@ public final class FxInit {
 			"key.karakuri.shake", InputConstants.Type.KEYSYM, InputConstants.KEY_O, MoveClientInit.BOARD_KEY.getCategory()));
 		ClientPlayNetworking.registerGlobalReceiver(HitPayload.TYPE, (p, c) -> hit(p));
 		ClientPlayNetworking.registerGlobalReceiver(ShotPayload.TYPE, (p, c) -> ShotFx.accept(p));
+		ClientPlayNetworking.registerGlobalReceiver(amaguri.karakuri.weapon.ArtPayload.TYPE, (p, c) -> ArtFx.accept(p));
 		ClientTickEvents.END_CLIENT_TICK.register(FxInit::tick);
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> mc.execute(FxInit::clear));
 		LevelRenderEvents.COLLECT_SUBMITS.register(FxInit::render);
@@ -53,6 +54,11 @@ public final class FxInit {
 		boolean crit = HitFeed.crit(p);
 		if (base == 3) {
 			Effects.sparks(at, 4, 0.2, 0xA0A0A0);
+			return;
+		}
+		if ((p.kind() & 32) != 0 && base != 2) {
+			// 続く傷: 画面を止めず、小さな火花だけ
+			Effects.sparks(at, crit ? 6 : 3, 0.22, crit ? 0xFFC830 : 0xFFE8B0);
 			return;
 		}
 		if ((p.kind() & 16) != 0) {
@@ -83,12 +89,16 @@ public final class FxInit {
 		if (mc.level == null || mc.isPaused()) return;
 		if (!HitStop.frozen()) Effects.tick();
 		Debris.tick(mc);
+		ArtFx.tick();
+		StrikeFx.tick();
 		HitFeed.NUMBERS.removeIf(n -> System.currentTimeMillis() - n.born() >= HitFeed.NUMBER_MILLIS);
 	}
 
 	private static void clear() {
 		Effects.clear();
 		Debris.clear();
+		ArtFx.clear();
+		StrikeFx.clear();
 		HitFeed.clear();
 		HitStop.reset();
 		Shake.reset();
@@ -108,6 +118,8 @@ public final class FxInit {
 				(pose, vc) -> Effects.drawSolid(pose, vc, cam, partial));
 		}
 		eyes(mc, context, cam, partial);
+		ArtFx.render(context, cam, partial);
+		StrikeFx.render(context, cam);
 		Debris.submit(context.submitNodeCollector(), context.poseStack(), cam, partial);
 	}
 

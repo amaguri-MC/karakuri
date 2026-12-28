@@ -145,11 +145,10 @@ final class WeaponScreen extends TabScreen {
 		g.fill(x, y, x + iw, y + 1, Draw.BRASS);
 		y += 4;
 		int step = Math.max(12, Math.min(22, (top + h - 13 - y) / 4));
-		boolean melee = w.mag == 0;
 		row(g, x, y, iw, "威力", pellets(w) > 1 ? num(w.damage) + "×" + pellets(w) : num(w.damage),
 			power(w) / 45f, power(now) / 45f);
 		row(g, x, y + step, iw, "間隔", num(w.interval / 20f) + "秒", w.interval / 45f, now.interval / 45f);
-		row(g, x, y + step * 2, iw, "弾", melee ? "近接" : w.mag + "発 装填" + num(w.reload / 20f) + "秒",
+		row(g, x, y + step * 2, iw, "弾", w.slot == Weapon.Slot.MELEE ? "近接" : w.mag == 0 ? "玉1つ（戻る）" : w.mag + "発 装填" + num(w.reload / 20f) + "秒",
 			w.mag / 30f, now.mag / 30f);
 		row(g, x, y + step * 3, iw, "音", w.noise == 0 ? "無音" : num((float) w.noise) + "m",
 			(float) w.noise / 30f, (float) now.noise / 30f);

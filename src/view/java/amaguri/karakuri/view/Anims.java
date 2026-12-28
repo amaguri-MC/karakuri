@@ -341,6 +341,7 @@ public final class Anims {
 	public static void extract(AbstractClientPlayer p, AvatarRenderState s, float partial) {
 		Minecraft mc = Minecraft.getInstance();
 		if (ViewCam.stage(p.level())) s.showCape = false;
+		HandItems.apply(p, s, WeaponInit.of(p.getMainHandItem()), stretch(p));
 		// 着替えや手帳の見本は、カメラが壁際でも消さない
 		if (p == mc.player && ViewCam.active() && mc.gui.screen() == null) hide(s, ViewCam.near());
 
@@ -386,6 +387,15 @@ public final class Anims {
 		Motion.Frame f = Motion.compose(in, t.layers, time);
 		double weight = Math.max(t.at(STAGE, partial), vanilla(p) ? 0 : f.power());
 		if (weight > 0.001) ((FabricRenderState) (Object) s).setData(KEY, new PoseData(f, weight, left, s.isCrouching));
+	}
+
+	/** 十尺の開き具合。 */
+	private static int stretch(AbstractClientPlayer p) {
+		Track t = track(p);
+		double time = time(p);
+		int out = 0;
+		for (Motion.Layer l : t.layers) if (time < l.cut && l.elapsed(time) <= l.ticks) out = Math.max(out, HandItems.stretch(l.name, l.elapsed(time) / Math.max(1, l.ticks)));
+		return out;
 	}
 
 	/** カメラが近すぎる時は、半透明、さらに近ければ描かない。 */

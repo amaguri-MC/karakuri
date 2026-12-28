@@ -32,7 +32,22 @@ public final class MoveMath {
 	public static final int WALL_KICK_ANIM = 10;
 	public static final int SKILL_ANIM = 14;
 
+	/** 新しい傀儡（飴細工師から後）の道具の動きの長さ。順は Outfit の番号-5、道具の順。 */
+	private static final int[][] SKILL_LENGTH = {{16, 18, 16, 30}, {16, 18, 20, 26}, {13, 40, 22, 26}, {12, 18, 14, 20}, {14, 14, 14, 44}};
+	/** 凧に吊られている間の姿勢（Clips の SKILL_番号）。 */
+	public static final int RIDE_POSE = 64;
+
 	private MoveMath() {}
+
+	/** 道具の動きの長さ（tick）。outfit は Outfit の番号。 */
+	public static int skillTicks(int outfit, int skill) {
+		return outfit < 5 || outfit - 5 >= SKILL_LENGTH.length ? SKILL_ANIM : SKILL_LENGTH[outfit - 5][skill];
+	}
+
+	/** 道具の動きの番号（Clips の SKILL_番号）。最初の5体は道具の番号のまま、新しい傀儡は 傀儡の番号×10＋道具。 */
+	public static int skillClip(int outfit, int skill) {
+		return outfit < 5 ? skill : outfit * 10 + skill;
+	}
 
 	public static int slideTicks(double mult) {
 		return (int) Math.round(SLIDE_TICKS * mult);

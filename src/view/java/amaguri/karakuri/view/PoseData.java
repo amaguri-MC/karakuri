@@ -16,7 +16,7 @@ public final class PoseData {
 	private final double[][] parts;
 	private final Quaternionf root;
 	private final float[] shift;
-	private final Quaternionf wrist;
+	private final Quaternionf wrist, offWrist;
 	private final float gripX;
 	private final float wind;
 	private final float hang;
@@ -31,6 +31,7 @@ public final class PoseData {
 		double[][] p = r.parts();
 		double[] q = Q.mix(Q.ID, r.q[Rig.ROOT], this.weight);
 		double[] w = Q.mix(Q.ID, r.q[Rig.WRIST], this.weight);
+		double[] o = Q.mix(Q.ID, r.q[Rig.LWRIST], this.weight);
 		double[] off = r.p[Rig.ROOT].clone();
 		// 体から見た重力の向き。布が垂れる角度に使う
 		double[] g = Q.rot(Q.inv(Q.mul(r.q[Rig.ROOT], r.q[Rig.TORSO])), new double[] {0, 1, 0});
@@ -51,6 +52,7 @@ public final class PoseData {
 			}
 			q = new double[] {q[0], -q[1], -q[2], q[3]};
 			w = new double[] {w[0], -w[1], -w[2], w[3]};
+			o = new double[] {o[0], -o[1], -o[2], o[3]};
 			off[0] = -off[0];
 			b = new float[] {b[1], b[0], b[3], b[2]};
 		}
@@ -62,6 +64,7 @@ public final class PoseData {
 		// モデルは上下と左右を裏返して描かれるので、その前の座標に直す
 		root = new Quaternionf((float) -q[0], (float) -q[1], (float) q[2], (float) q[3]);
 		wrist = new Quaternionf((float) w[0], (float) w[1], (float) w[2], (float) w[3]);
+		offWrist = new Quaternionf((float) o[0], (float) o[1], (float) o[2], (float) o[3]);
 		// しゃがみはバニラが全体を2ピクセル下げるので戻す
 		shift = new float[] {(float) (-off[0] * this.weight) * PIXEL,
 			(float) (-off[1] * this.weight) * PIXEL + (crouching ? 0.125f * (float) this.weight : 0), (float) (off[2] * this.weight) * PIXEL};
@@ -120,13 +123,13 @@ public final class PoseData {
 		return weight >= 1 ? (float) to : (float) (from + Math.IEEEremainder(to - from, Math.PI * 2) * weight);
 	}
 
-	/** 手首。腕の座標に入った後に呼ぶ。 */
-	public void wrist(PoseStack stack) {
-		float x = gripX / 16, y = (float) Rig.GRIP_R[1] / 16, z = (float) Rig.GRIP_R[2] / 16;
+	/** 手首。腕の座標に入った後に呼ぶ。main は利き手か。 */
+	public void wrist(PoseStack stack, boolean main) {
+		float x = (main ? gripX : -gripX) / 16, y = (float) Rig.GRIP_R[1] / 16, z = (float) Rig.GRIP_R[2] / 16;
 		// 肘を曲げた分だけ、握る所も肩へ寄る
-		float k = grip[left ? 1 : 0];
+		float k = grip[left == main ? 1 : 0];
 		stack.translate(x * k, y * k, z * k);
-		stack.mulPose(wrist);
+		stack.mulPose(main ? wrist : offWrist);
 		stack.translate(-x, -y, -z);
 	}
 }

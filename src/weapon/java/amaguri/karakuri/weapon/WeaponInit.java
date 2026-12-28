@@ -70,6 +70,8 @@ public final class WeaponInit {
 		}
 
 		PayloadTypeRegistry.clientboundPlay().register(ShotPayload.TYPE, ShotPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(ArtPayload.TYPE, ArtPayload.CODEC);
+		Webs.init();
 		ServerPlayNetworking.registerGlobalReceiver(WeaponSelectPayload.TYPE, (payload, context) -> select(context.player(), payload.weapon()));
 		ServerPlayNetworking.registerGlobalReceiver(TriggerPayload.TYPE, (payload, context) -> trigger(context.player(), payload.action()));
 
@@ -98,6 +100,8 @@ public final class WeaponInit {
 			SESSIONS.clear();
 			DROPPED.clear();
 			Combat.clearBells();
+			Arts.clearAll();
+			Strikes.clearAll();
 			Takedown.clearAll();
 		});
 	}
@@ -114,6 +118,7 @@ public final class WeaponInit {
 	/** ホットバー1〜3に選んだ武器を置き直し、弾を満タンにする。そこにあった物は空きへ移す。 */
 	public static void equip(ServerPlayer player) {
 		strip(player);
+		Arts.clear(player.getUUID());
 		Inventory inventory = player.getInventory();
 		for (Weapon.Slot slot : Weapon.Slot.values()) {
 			int i = slot.ordinal();
@@ -143,6 +148,11 @@ public final class WeaponInit {
 		return WeaponMath.shielded(amount, guarding, player.getYRot(), from.x - player.getX(), from.z - player.getZ());
 	}
 
+	/** 大輪・よび鈴の爆ぜる一撃を当てている最中か（人形の盾が崩れる）。 */
+	public static boolean bursting() {
+		return Combat.burst;
+	}
+
 	private static Session session(ServerPlayer player) {
 		return SESSIONS.computeIfAbsent(player.getUUID(), k -> new Session());
 	}
@@ -150,6 +160,8 @@ public final class WeaponInit {
 	private static void clear(UUID id) {
 		SESSIONS.remove(id);
 		Combat.removeBells(id);
+		Arts.clear(id);
+		Strikes.clear(id);
 		Takedown.clear(id);
 	}
 
@@ -173,12 +185,14 @@ public final class WeaponInit {
 		equip(player);
 	}
 
-	private static int interval(ServerPlayer p, Weapon w) {
+	static int interval(ServerPlayer p, Weapon w) {
+		// 一番星は間隔ではなく、玉が手にあるかで決まる
+		if (w == Weapon.ICHIBAN) return 1;
 		if (w.slot != Weapon.Slot.MELEE) return w.interval;
 		// 素手との比なので、歯車の速さと早回しの両方が入る
 		AttributeInstance speed = p.getAttribute(Attributes.ATTACK_SPEED);
 		double ratio = speed == null || speed.getBaseValue() <= 0 ? 1 : speed.getValue() / speed.getBaseValue();
-		return WeaponMath.meleeInterval(w.interval, ratio);
+		return WeaponMath.meleeInterval(Strikes.interval(p, w), ratio);
 	}
 
 	private static void trigger(ServerPlayer p, int action) {
@@ -194,7 +208,8 @@ public final class WeaponInit {
 			if (charge > 0) attack(p, state, w, charge, interval(p, w));
 			heavy(p, state, w);
 		} else if (action == 2) {
-			state.reload(now);
+			// 福は内は、貼った豆があれば先に弾く
+			if (w != Weapon.FUKUWA || Takedown.busy(p) || !Beans.pop(p, now)) state.reload(now);
 		} else if (action == 3) {
 			state.cancel();
 		}
@@ -203,10 +218,15 @@ public final class WeaponInit {
 
 	private static void attack(ServerPlayer p, WeaponState state, Weapon w, int charge, int interval) {
 		if (Takedown.busy(p)) return;
+		amaguri.karakuri.outfit.OutfitInit.surface(p);
 		if (w.slot != Weapon.Slot.MELEE) {
-			Anim.play(p, w == Weapon.MAWARI || w == Weapon.YOBISUZU ? Anim.THROW : Anim.FIRE, Math.min(10, interval), w.ordinal());
-			onAction.accept(p, w == Weapon.MAWARI || w == Weapon.YOBISUZU ? Anim.THROW : Anim.FIRE);
-			Combat.fire(p, w, charge, now);
+			if (w == Weapon.ICHIBAN && !Kendama.press(p, now)) return;
+			// 続けて出る帯は、手の動きと音を間引く
+			boolean loud = !GunRules.stream(w) || Beams.loud(p, w, now);
+			Anim anim = GunRules.thrown(w) ? Anim.THROW : Anim.FIRE;
+			if (loud) Anim.play(p, anim, GunRules.stream(w) || w == Weapon.ICHIBAN ? 8 : Math.min(10, interval), w.ordinal());
+			onAction.accept(p, anim);
+			Combat.fire(p, w, charge, now, loud);
 			return;
 		}
 		MeleeRules.Move move = MeleeRules.pick(false, MoveInit.isSliding(p),
@@ -226,6 +246,7 @@ public final class WeaponInit {
 	/** 気づいていない人形の背後なら、振る代わりに不意打ちを始める。 */
 	private static boolean takedown(ServerPlayer p, WeaponState state, Weapon w) {
 		if (!Takedown.begin(p, w, now)) return false;
+		amaguri.karakuri.outfit.OutfitInit.surface(p);
 		// 押したままの指で、終わった後にため攻撃が出ないようにする
 		state.cancel();
 		onAction.accept(p, Anim.TAKEDOWN);
@@ -237,6 +258,7 @@ public final class WeaponInit {
 		if (w.slot != Weapon.Slot.MELEE) return;
 		int interval = MeleeRules.heavyInterval(interval(p, w));
 		if (!state.consumeHeavy(now, interval) || Takedown.busy(p) || takedown(p, state, w)) return;
+		amaguri.karakuri.outfit.OutfitInit.surface(p);
 		Anim.play(p, Anim.HEAVY, Math.max(10, Math.min(20, interval)), w.ordinal());
 		onAction.accept(p, Anim.HEAVY);
 		Combat.swing(p, w, MeleeRules.Move.HEAVY, 1);
@@ -263,6 +285,8 @@ public final class WeaponInit {
 			sync(p, s);
 		}
 		Combat.tickBells(server, now);
+		Arts.tick(server, now);
+		Strikes.tick(server, now);
 		Takedown.tick(now);
 	}
 

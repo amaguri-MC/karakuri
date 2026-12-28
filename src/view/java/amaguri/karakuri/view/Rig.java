@@ -3,8 +3,8 @@ package amaguri.karakuri.view;
 /** 骨組み。胴は腰、腕は肩、足は股を軸に回し、最後にモデルの6部品の位置と角度へ直す（MC非依存）。 */
 final class Rig {
 	static final int ROOT = 0, TORSO = 1, HEAD = 2, RARM = 3, LARM = 4, WRIST = 5, RLEG = 6, LLEG = 7, RELBOW = 8, LELBOW = 9, RKNEE = 10, LKNEE = 11,
-		JOINTS = 12;
-	static final String[] NAMES = {"ROOT", "TORSO", "HEAD", "RARM", "LARM", "WRIST", "RLEG", "LLEG", "RELBOW", "LELBOW", "RKNEE", "LKNEE"};
+		LWRIST = 12, JOINTS = 13;
+	static final String[] NAMES = {"ROOT", "TORSO", "HEAD", "RARM", "LARM", "WRIST", "RLEG", "LLEG", "RELBOW", "LELBOW", "RKNEE", "LKNEE", "LWRIST"};
 	/** 腰と股の高さ。全身もここを軸に回る。 */
 	static final double HIP = 12;
 	/** 腕の付け根から見た、手に持つ物の位置（バニラの持ち方と同じ点）。 */
@@ -16,7 +16,7 @@ final class Rig {
 	private static final double REACH = Math.sqrt(105);
 	private static final double REST = Math.toDegrees(2 * Math.acos(REACH / (2 * ARM)));
 
-	/** 親から見た回転。肘と膝は x だけを使い、曲げると手足の先が付け根へ近づく（向きは変えない）。HEAD〜WRIST は胴から、WRIST は右腕から。 */
+	/** 親から見た回転。肘と膝は x だけを使い、曲げると手足の先が付け根へ近づく（向きは変えない）。HEAD〜WRIST は胴から、WRIST は右腕から、LWRIST は左腕から（両手に一つずつ持つ武器）。 */
 	final double[][] q = new double[JOINTS][];
 	/** ずれ（ピクセル）。 */
 	final double[][] p = new double[JOINTS][3];

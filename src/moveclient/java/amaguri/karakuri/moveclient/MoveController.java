@@ -121,6 +121,10 @@ final class MoveController {
 			reset();
 			return;
 		}
+		if (amaguri.karakuri.outfitclient.KiteRide.steer(mc, p)) {
+			reset();
+			return;
+		}
 		if (mc.gui.screen() != null) {
 			cancel();
 			return;

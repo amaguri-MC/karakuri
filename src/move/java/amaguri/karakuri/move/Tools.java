@@ -123,6 +123,7 @@ final class Tools {
 		MoveServer.State s = MoveServer.state(player);
 		if (MoveServer.now < s.nextAbility) return;
 		s.nextAbility = MoveServer.now + 10;
+		if (outfit == Outfit.KITE && index == 0 && OutfitInit.dismount(player)) return;
 		int cost = outfit.skills[index].cost();
 		if (s.energy < cost) return;
 		boolean used = outfit == Outfit.NOVICE ? switch (index) {
@@ -134,7 +135,7 @@ final class Tools {
 		if (used) {
 			s.energy -= cost;
 			sync(player, s);
-			Anim.play(player, Anim.SKILL, MoveMath.SKILL_ANIM, index);
+			Anim.play(player, Anim.SKILL, MoveMath.skillTicks(outfit.ordinal(), index), MoveMath.skillClip(outfit.ordinal(), index));
 			MoveInit.onAbility.accept(player);
 		}
 	}

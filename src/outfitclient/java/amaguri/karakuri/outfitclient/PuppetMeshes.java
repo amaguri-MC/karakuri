@@ -12,8 +12,17 @@ import net.minecraft.client.model.geom.builders.PartDefinition;
 final class PuppetMeshes {
 	private PuppetMeshes() {}
 
-	/** glow=光る面だけのモデル（炎・行灯の紙・硝子）。骨組みは同じ。 */
-	static LayerDefinition create(int outfit, boolean glow) {
+	/** 表の箱の種類。box=体、glow=いつも光る面（炎・行灯の紙・硝子）、lit=道具を使うと光る所、clear=透ける所。 */
+	static final String[] KINDS = {"box", "glow", "lit", "clear"};
+	static final int BOX = 0, GLOW = 1, LIT = 2, CLEAR = 3;
+
+	/** その種類の箱を持つ人形か。 */
+	static boolean has(int outfit, int kind) {
+		return PuppetData.TABLE[outfit].contains("\n" + KINDS[kind] + " ");
+	}
+
+	/** 1種類の箱だけのモデル。骨組みはどれも同じ。 */
+	static LayerDefinition create(int outfit, int kind) {
 		MeshDefinition mesh = new MeshDefinition();
 		Map<String, PartDefinition> parts = new HashMap<>();
 		String[] head = null;
@@ -28,7 +37,7 @@ final class PuppetMeshes {
 				}
 				head = w;
 				cubes = CubeListBuilder.create();
-			} else if (w[0].equals(glow ? "glow" : "box")) {
+			} else if (w[0].equals(KINDS[kind])) {
 				cubes.texOffs(Integer.parseInt(w[1]), Integer.parseInt(w[2]))
 					.addBox(f(w[3]), f(w[4]), f(w[5]), f(w[6]), f(w[7]), f(w[8]));
 			}

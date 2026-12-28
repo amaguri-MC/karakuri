@@ -18,7 +18,9 @@ final class Stance {
 	}
 
 	static final int SAMIDARE = 0, ENRAI = 1, TAIRIN = 2, TOORIAME = 3, HAYAUCHI = 4, MAWARI = 5, NEMURI = 6, YOBISUZU = 7,
-		KURONEKO = 8, TACHIKIRI = 9, FURIKO = 10, KAZEKIRI = 11;
+		KURONEKO = 8, TACHIKIRI = 9, FURIKO = 10, KAZEKIRI = 11,
+		RYUTO = 12, KENKA = 13, KUMODE = 14, SOMATO = 15, ORIZURU = 16, ICHIBAN = 17, HINOKO = 18, FUKUWA = 19,
+		UCHIDE = 20, JUSSHAKU = 21, HITOFUDE = 22, MAKUHIKI = 23;
 
 	/**
 	 * 銃の持ち方。ready=下げて持つ手（胴から）と銃口の {右,下}、aim=構えた手（照準の向きから見た位置）、turn=構えた時の胴のひねり、
@@ -34,7 +36,20 @@ final class Stance {
 		new Gun(new double[] {-5.4, 11, -4}, new double[] {-6, 48}, new double[] {-0.6, 1.4, -9}, 6, 1.2),
 		null,
 		new Gun(new double[] {-3.6, 9.5, -6}, new double[] {-46, -18}, new double[] {-0.8, -0.6, -6.5}, 16, 3.5),
-		null};
+		null, null, null, null, null,
+		// 龍吐水: 水箱を腰だめに抱え、左手は筒先
+		new Gun(new double[] {-5, 11, -4}, new double[] {-22, 20}, new double[] {-4.6, 8.6, -5}, 24, 7.5),
+		// 喧嘩独楽: 独楽の縁を目で追えるよう、あごの下で水平に
+		new Gun(new double[] {-4.2, 9.5, -5.5}, new double[] {-40, 12}, new double[] {-2.2, 5, -6.8}, 34, 6.6),
+		// 蜘蛛手: 糸玉を脇に抱えて張り出しを突き出す
+		new Gun(new double[] {-4.8, 9, -5}, new double[] {-30, 44}, new double[] {-3, 4.4, -7.6}, 22, 5.8),
+		// 走馬灯: 灯を高く掲げ、のぞき筒を左手で支える
+		new Gun(new double[] {-3.6, 8.5, -6.5}, new double[] {-30, 6}, new double[] {-1.6, 1.8, -8}, 18, 7),
+		null, null,
+		// 火の粉: ふいごの柄を両手で開いて閉じる
+		new Gun(new double[] {-4, 9.5, -5}, new double[] {-34, 30}, new double[] {-2.6, 5, -7}, 16, 1.6),
+		// 福は内: 片手で突き出し、左手は後ろの引き輪
+		new Gun(new double[] {-4.8, 10.5, -4.5}, new double[] {-12, 40}, new double[] {-1.4, 2.6, -8.6}, 14, -4)};
 
 	private Stance() {}
 
@@ -43,12 +58,35 @@ final class Stance {
 	}
 
 	static boolean thrown(int weapon) {
-		return weapon == MAWARI || weapon == YOBISUZU;
+		return weapon == MAWARI || weapon == YOBISUZU || weapon == ORIZURU || weapon == ICHIBAN;
+	}
+
+	static boolean melee(int weapon) {
+		return weapon >= KURONEKO && weapon <= KAZEKIRI || weapon >= UCHIDE;
+	}
+
+	/** 右手の動きに左手がいつも付いて行く武器。 */
+	static boolean twoHands(int weapon) {
+		return weapon == TACHIKIRI || weapon == HITOFUDE;
+	}
+
+	/** 左右の手に一つずつ持つ武器。 */
+	static boolean dual(int weapon) {
+		return weapon == UCHIDE || weapon == MAKUHIKI;
+	}
+
+	/** 右手と右の手首を、左右を裏返して左へ写す。 */
+	private static void mirror(Rig r) {
+		int[][] pairs = {{Rig.RARM, Rig.LARM}, {Rig.WRIST, Rig.LWRIST}, {Rig.RELBOW, Rig.LELBOW}};
+		for (int[] p : pairs) {
+			double[] q = r.q[p[0]];
+			r.q[p[1]] = new double[] {q[0], -q[1], -q[2], q[3]};
+		}
 	}
 
 	/** 左手を添える所。0 なら片手の武器。 */
 	static double leftGrip(int weapon) {
-		return gun(weapon) ? GUNS[weapon].left : weapon == TACHIKIRI ? -3 : 0;
+		return gun(weapon) ? GUNS[weapon].left : weapon == TACHIKIRI ? -3 : weapon == HITOFUDE ? -7 : 0;
 	}
 
 	/** 顔と銃口を向けたい向き（全身を回す前の座標）。 */
@@ -69,7 +107,7 @@ final class Stance {
 			aimed(aimed, in, moving);
 			armed.mixAll(aimed, Q.smooth(in.aim));
 		}
-		if (in.charge > 0 && in.weapon >= KURONEKO) {
+		if (in.charge > 0 && melee(in.weapon)) {
 			Rig wind = r.copy();
 			windUp(wind, in);
 			armed.mixAll(wind, Q.smooth(in.charge));
@@ -80,6 +118,7 @@ final class Stance {
 		r.mix(armed, Rig.LARM, hands * (1 - keepL));
 		r.mix(armed, Rig.RELBOW, hands * (1 - keepR));
 		r.mix(armed, Rig.LELBOW, hands * (1 - keepL));
+		r.mix(armed, Rig.LWRIST, hands * (1 - keepL));
 		for (int j : new int[] {Rig.ROOT, Rig.TORSO, Rig.RLEG, Rig.LLEG, Rig.RKNEE, Rig.LKNEE}) r.mix(armed, j, hands * (1 - Math.max(keepR, moving * (1 - in.aim))));
 	}
 
@@ -178,7 +217,7 @@ final class Stance {
 			double[] at = r.onTorso(g.ready[0], g.ready[1] - 0.8 * in.sprint * run + 0.4 * beat, g.ready[2]);
 			r.reach(true, at);
 			r.pointWeapon(Q.mul(r.q[Rig.TORSO], Q.mul(Q.y(g.readyDir[0]), Q.x(g.readyDir[1] - 22 * in.sprint * run + 3 * beat))));
-			if (g.left > 2) r.holdWithLeft(g.left, 1, in.puppet);
+			if (g.left > 2 || g.left < 0 || in.weapon == HINOKO) r.holdWithLeft(g.left, 1, in.puppet);
 			return;
 		}
 		double swing = -Math.cos(in.phase * 0.6662) * run * (26 + 10 * in.sprint);
@@ -199,6 +238,39 @@ final class Stance {
 			case FURIKO -> {
 				r.set(Rig.RARM, swing * 0.6 - 34, 0, 10);
 				r.set(Rig.WRIST, 112 + 8 * Math.sin(in.age * 0.13), 0, 0);
+			}
+			case ORIZURU -> {
+				// 折り鶴は指の先に留まらせて、胸の高さに
+				r.set(Rig.RARM, swing * 0.4 - 58, -10, 4);
+				r.set(Rig.WRIST, 40 + 4 * Math.sin(in.age * 0.16), 0, 0);
+			}
+			case ICHIBAN -> {
+				// 剣先を上に向け、玉をのせたまま歩く
+				r.set(Rig.RARM, swing * 0.3 - 46, -8, 6);
+				r.set(Rig.WRIST, -40 - swing * 0.3 + 3 * Math.sin(in.age * 0.11), 0, 0);
+			}
+			case UCHIDE -> {
+				// 右は肩に載せ、左は脇に下げる
+				r.reach(true, r.onTorso(-5.6, 5.6, -6));
+				r.pointWeapon(Q.mul(r.q[Rig.TORSO], Q.mul(Q.y(-10), Q.x(-128 + 4 * beat))));
+				r.set(Rig.LARM, -swing * 0.7 - 6, 0, -14);
+				r.set(Rig.LWRIST, 46 + swing * 0.3, 10, 0);
+			}
+			case JUSSHAKU -> {
+				// 腰だめ。たたんだ尺を寝かせて、いつでも突ける
+				r.set(Rig.RARM, swing * 0.5 - 20, 10, 12);
+				r.set(Rig.WRIST, 6 - swing * 0.3, 14, 0);
+			}
+			case HITOFUDE -> {
+				// 杖のように立てて持ち、穂先は肩の上
+				r.set(Rig.RARM, swing * 0.4 - 40, 0, 16);
+				r.set(Rig.WRIST, -52 - swing * 0.4, 0, -10 + 2 * beat);
+			}
+			case MAKUHIKI -> {
+				// 胸の前で二本をそろえて立てる
+				r.set(Rig.RARM, swing * 0.25 - 58, -20, 0);
+				r.set(Rig.WRIST, -24 - swing * 0.2, 14, 0);
+				mirror(r);
 			}
 			default -> {
 				// 扇は胸の前に立てる
@@ -239,6 +311,7 @@ final class Stance {
 			r.reach(true, new double[] {neck[0] + at[0], neck[1] + at[1], neck[2] + at[2]});
 			r.pointWeapon(Q.mul(aim, Q.x(in.weapon == KAZEKIRI ? -60 : -24)));
 			if (leftGrip(in.weapon) != 0) r.holdWithLeft(leftGrip(in.weapon), 1, in.puppet);
+			if (dual(in.weapon)) mirror(r);
 		}
 	}
 
@@ -250,6 +323,18 @@ final class Stance {
 		r.set(Rig.WRIST, -46, 0, 0);
 		if (leftGrip(in.weapon) != 0) {
 			r.holdWithLeft(leftGrip(in.weapon), 1, in.puppet);
+		} else if (dual(in.weapon)) {
+			// 両腕を頭の上へ開いて引き絞る
+			r.q[Rig.TORSO] = Q.mul(Q.y(in.yaw), Q.x(-14 + shake));
+			r.set(Rig.RARM, -158 + shake, in.weapon == MAKUHIKI ? 44 : 14, 8);
+			r.set(Rig.WRIST, in.weapon == MAKUHIKI ? 10 : -50, 0, 0);
+			mirror(r);
+		} else if (in.weapon == JUSSHAKU) {
+			// 突きの引き。左手を前へ添えて狙う
+			r.set(Rig.RARM, 48 + shake, 20, 10);
+			r.set(Rig.RELBOW, 40, 0, 0);
+			r.set(Rig.WRIST, -58, -30, 0);
+			r.set(Rig.LARM, -84, 40, 0);
 		} else {
 			r.set(Rig.LARM, -70, -30, 0);
 		}

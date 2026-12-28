@@ -56,6 +56,11 @@ public final class MissionInit {
 
 	private MissionInit() {}
 
+	/** 仕事の舞台の扉口のすぐ近くか。 */
+	public static boolean doorway(ServerLevel level, Vec3 at) {
+		return job != null && level == job.level() && job.doorway(at);
+	}
+
 	public static void init() {
 		MissionState.init();
 		MansionBlocks.init();

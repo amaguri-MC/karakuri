@@ -23,6 +23,18 @@ final class ShotFx {
 			case TACHIKIRI -> 0xFF7060;
 			case FURIKO -> 0xFFC850;
 			case KAZEKIRI -> 0x90FFD8;
+			case RYUTO -> 0x7CC8F4;
+			case KENKA -> 0xFFB040;
+			case KUMODE -> 0xD8C0FF;
+			case SOMATO -> 0xFFC860;
+			case ORIZURU -> 0xFFF0D8;
+			case ICHIBAN -> 0xFFC040;
+			case HINOKO -> 0xFF8A30;
+			case FUKUWA -> 0xF4DC98;
+			case UCHIDE -> 0xFFD060;
+			case JUSSHAKU -> 0xE8D098;
+			case HITOFUDE -> 0x8078C0;
+			case MAKUHIKI -> 0xFF9070;
 		};
 	}
 
@@ -32,6 +44,7 @@ final class ShotFx {
 		Weapon w = Weapon.values()[s.weapon()];
 		boolean own = s.entity() == mc.player.getId();
 		int color = color(w);
+		if (StrikeFx.accept(s, w, own, color)) return;
 		switch (s.kind()) {
 			case ShotPayload.TRACER -> tracer(s, w, own, color);
 			case ShotPayload.BLAST -> {
@@ -52,9 +65,11 @@ final class ShotFx {
 			case TOORIAME -> 0.018f;
 			case NEMURI -> 0.012f;
 			case MAWARI -> 0.07f;
+			case KUMODE -> 0.045f;
+			case FUKUWA -> 0.02f;
 			default -> 0.03f;
 		};
-		Effects.streak(s.from(), s.to(), width, color, w == Weapon.ENRAI ? 260 : w == Weapon.MAWARI ? 220 : 130);
+		Effects.streak(s.from(), s.to(), width, color, w == Weapon.ENRAI || w == Weapon.KUMODE ? 260 : w == Weapon.MAWARI ? 220 : 130);
 		if (w != Weapon.NEMURI && w != Weapon.YOBISUZU && w != Weapon.MAWARI) {
 			Effects.flash(s.from(), w == Weapon.ENRAI || w == Weapon.TAIRIN ? 0.42f : 0.2f, color, 60);
 			if (own) Shake.add(switch (w) {
@@ -62,6 +77,7 @@ final class ShotFx {
 				case TAIRIN -> 1.1f;
 				case TOORIAME -> 0.8f;
 				case HAYAUCHI -> 0.35f;
+				case KUMODE -> 0.5f;
 				default -> 0.15f;
 			});
 		}

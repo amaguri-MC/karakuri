@@ -2,6 +2,7 @@ package amaguri.karakuri.ui;
 
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.client.ClientState;
+import amaguri.karakuri.fx.ArtFx;
 import amaguri.karakuri.fx.HitFeed;
 import amaguri.karakuri.net.AmmoPayload;
 import amaguri.karakuri.weaponclient.WeaponClientInit;
@@ -42,6 +43,11 @@ final class WeaponHud implements HudElement {
 			crosshair(g, cx, cy, w, charging, mine && (a.reloadLeft() > 0 || w.mag > 0 && a.ammo() == 0));
 		}
 
+		if (mc.gui.screen() == null) {
+			if (w == Weapon.ICHIBAN) beat(g, mc.font, cx, cy);
+			else if (w == Weapon.FUKUWA) beans(g, mc.font, cx, cy);
+			else StrikeMark.draw(g, cx, cy, w, delta.getGameTimeDeltaPartialTick(false));
+		}
 		if (!PlayHud.on(mc)) return;
 		ammo(g, mc.font, w, mine, a, time);
 	}
@@ -52,7 +58,16 @@ final class WeaponHud implements HudElement {
 		Draw.paper(g, x, y, width, H);
 		g.fill(x, y, x + 3, y + H, Draw.RED);
 		Draw.text(g, w.jaName, x + 7, y + 4, Draw.fit(w.jaName, width - 12, 1f), Draw.INK, false);
-		if (w.mag <= 0) {
+		if (w == Weapon.ICHIBAN) {
+			// 弾の代わりに、受け続けた数の星
+			ArtFx.Beat b = ArtFx.beat();
+			int level = b == null ? 0 : b.level();
+			for (int i = 0; i < 3; i++) star(g, x + 13 + i * 13, y + 20, i < level ? Draw.BRASS : Draw.PAPER_DARK);
+			String s = level >= 3 ? "貫き" : level > 0 ? "威力+" + level * 25 + "%" : "玉を投げる";
+			Draw.text(g, s, x + 50, y + 16, Draw.fit(s, width - 55, 1f), level >= 3 ? Draw.RED : Draw.INK_SOFT, false);
+			return;
+		}
+		if (w.slot == Weapon.Slot.MELEE) {
 			int held = Math.min(100, WeaponClientInit.heldTicks(w) * 100 / 12);
 			bar(g, x + 7, y + 17, width - 12, held / 100f, held >= 100 ? Draw.RED : Draw.BRASS);
 			Draw.centered(g, held > 0 ? "ため" : "近接", x + 7 + (width - 12) / 2f, y + 16, width - 12, 1f, Draw.WHITE);
@@ -79,6 +94,67 @@ final class WeaponHud implements HudElement {
 		}
 	}
 
+	/** 五つの角の小さな星（中心 x,y）。 */
+	private static void star(GuiGraphicsExtractor g, int x, int y, int color) {
+		g.fill(x, y - 4, x + 1, y - 2, color);
+		g.fill(x - 1, y - 2, x + 2, y - 1, color);
+		g.fill(x - 4, y - 1, x + 5, y, color);
+		g.fill(x - 3, y, x + 4, y + 1, color);
+		g.fill(x - 2, y + 1, x + 3, y + 2, color);
+		g.fill(x - 3, y + 2, x, y + 4, color);
+		g.fill(x + 1, y + 2, x + 4, y + 4, color);
+	}
+
+	private static void ring(GuiGraphicsExtractor g, int x, int y, float r, int color) {
+		int n = Math.max(12, (int) (r * 6));
+		for (int i = 0; i < n; i++) {
+			double a = Math.PI * 2 * i / n;
+			int px = Math.round(x + (float) Math.cos(a) * r), py = Math.round(y + (float) Math.sin(a) * r);
+			g.fill(px, py, px + 1, py + 1, color);
+		}
+	}
+
+	/** 一番星: 戻る玉の輪が、皿の輪まで縮んだら受け時（金色）。 */
+	private static void beat(GuiGraphicsExtractor g, Font font, int cx, int cy) {
+		ArtFx.Beat b = ArtFx.beat();
+		if (b == null) return;
+		int x = cx + 27, y = cy;
+		if (b.back()) {
+			boolean good = b.left() <= 3, missed = b.result() == 2 && b.resultAge() < 900;
+			int color = missed ? 0xFFB06050 : good ? 0xFFFFD040 : 0xFFF8F1DE;
+			ring(g, x, y, 7, 0x90000000);
+			ring(g, x, y, 5, 0x90000000);
+			ring(g, x, y, 6, color);
+			if (good && !missed) g.fill(x - 2, y - 2, x + 3, y + 3, 0xFFFFD040);
+			if (b.left() > 0) ring(g, x, y, 6 + Math.min(16, b.left() * 1.3f), color);
+		}
+		// 受けた・外したの知らせ
+		if (b.result() != 0 && b.resultAge() < 450) {
+			float k = b.resultAge() / 450f;
+			int alpha = (int) (255 * (1 - k)) << 24;
+			if (b.result() == 1) {
+				ring(g, x, y, 6 + 14 * k, alpha | 0xFFD040);
+				star(g, x, y, alpha | 0xFFE890);
+			}
+			if (k < 0.8f) Draw.outlined(g, b.result() == 1 ? "お見事" : "早い", x + 10, y - 13 - 5 * k, 1f, b.result() == 1 ? 0xFFFFE060 : 0xFFE8604A);
+		}
+		for (int i = 0; i < b.level(); i++) star(g, x - 10 + i * 10, y + 14, 0xFFFFD040);
+	}
+
+	/** 福は内: 貼ってある豆の数と、弾くキー。 */
+	private static void beans(GuiGraphicsExtractor g, Font font, int cx, int cy) {
+		int n = ArtFx.beans();
+		if (n <= 0) return;
+		int x = cx + 16, y = cy + 10;
+		for (int i = 0; i < Math.min(24, n); i++) {
+			int bx = x + i % 8 * 4, by = y + i / 8 * 4;
+			g.fill(bx - 1, by - 1, bx + 3, by + 3, 0x90000000);
+			g.fill(bx, by, bx + 2, by + 2, n >= 9 ? 0xFFFFD040 : 0xFFF4DC98);
+		}
+		String s = "[" + font.plainSubstrByWidth(WeaponClientInit.reloadKeyName(), 40) + "]で弾く";
+		Draw.outlined(g, s, x, y + (Math.min(24, n) + 7) / 8 * 4 + 2, 1f, 0xFFF8F1DE);
+	}
+
 	private static void dot(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
 		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0x90000000);
 		g.fill(x, y, x + w, y + h, color);
@@ -92,7 +168,7 @@ final class WeaponHud implements HudElement {
 			dot(g, cx - 8, cy, 3, 1, color);
 			dot(g, cx + 5, cy, 3, 1, color);
 		} else {
-			int gap = w == Weapon.TOORIAME ? 7 : w == Weapon.TAIRIN ? 5 : 3;
+			int gap = w == Weapon.TOORIAME || w == Weapon.HINOKO ? 7 : w == Weapon.TAIRIN || w == Weapon.KENKA ? 5 : 3;
 			dot(g, cx, cy, 1, 1, color);
 			dot(g, cx - gap - 4, cy, 4, 1, color);
 			dot(g, cx + gap + 1, cy, 4, 1, color);

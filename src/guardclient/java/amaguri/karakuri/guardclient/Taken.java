@@ -3,14 +3,15 @@ package amaguri.karakuri.guardclient;
 import amaguri.karakuri.guard.Act;
 import net.minecraft.client.model.geom.ModelPart;
 
-/** 不意打ちを受けた人形の崩れ方。どの種類にも同じ計算を重ねる。時刻は怪盗の動き（TAKEDOWN_8〜11）と同じ割合。 */
+/** 不意打ちを受けた人形の崩れ方。どの種類にも同じ計算を重ねる。時刻は怪盗の動き（TAKEDOWN_8〜11、20〜23）と同じ割合。 */
 final class Taken {
 	private static final float GROUND = 24;
 
 	private Taken() {}
 
 	static boolean is(Act act) {
-		return act == Act.UNWIND || act == Act.CUT || act == Act.WHIRL || act == Act.LOFT;
+		return act == Act.UNWIND || act == Act.CUT || act == Act.WHIRL || act == Act.LOFT
+			|| act == Act.POUND || act == Act.TOPPLE || act == Act.INKED || act == Act.CURTAIN;
 	}
 
 	/** a から b までの進み 0〜1。両端はなめらか。 */
@@ -29,12 +30,19 @@ final class Taken {
 		return (float) Math.sin(a);
 	}
 
+	/** 打たれた直後だけ大きく、すぐに収まる 0〜1。 */
+	private static float jolt(float t, float at) {
+		return t < at ? 0 : (float) Math.exp(-(t - at) * 26);
+	}
+
 	/** ふだんの姿勢を作った後に呼ぶ。 */
 	static void apply(ModelPart root, GuardRenderState s) {
 		float t = s.actT, age = s.actAge;
 		float pitch = 0, roll = 0, yaw = 0, lift = 0, fold = 0, nod = 0, turn = 0, tip = 0;
 		// 腕の {前へ上げる, 横へ開く} 右・左
 		float rx = 0, rz = 0, lx = 0, lz = 0, key = 0;
+		// 背丈の縮みと、足の {右, 左} の振り
+		float squash = 0, rl = 0, ll = 0;
 		switch (s.act) {
 			case UNWIND -> {
 				// ぜんまいが戻り切る: 震え、首が回り、最後に力が抜けて沈む
@@ -91,13 +99,68 @@ final class Taken {
 				nod = 0.5f * jab * (1 - up) - 0.5f * up;
 				key = age * 0.4f * up;
 			}
+			case POUND -> {
+				// だるま落とし: 右・左・右と打たれて一段ずつ縮み、最後の一打ちでつぶれる
+				float a = jolt(t, 0.3f), b = jolt(t, 0.46f), c = jolt(t, 0.6f), d = jolt(t, 0.82f);
+				squash = 0.11f * (in(t, 0.29f, 0.33f) + in(t, 0.45f, 0.49f) + in(t, 0.59f, 0.63f)) + 0.3f * in(t, 0.8f, 0.85f)
+					+ 0.1f * (a + b + c) - 0.06f * in(t, 0.66f, 0.78f) * (1 - in(t, 0.8f, 0.82f));
+				roll = 0.24f * a - 0.24f * b + 0.24f * c;
+				pitch = 0.08f * in(t, 0.28f, 0.4f) + 0.1f * d;
+				nod = 0.5f * (a + b + c) - 0.35f * in(t, 0.66f, 0.76f) + 0.75f * in(t, 0.8f, 0.86f);
+				tip = -0.5f * a + 0.5f * b - 0.5f * c;
+				rz = 0.15f + 0.9f * (a + b + c) + 1.35f * in(t, 0.8f, 0.86f);
+				lz = -rz;
+				rx = lx = -0.5f * in(t, 0.8f, 0.86f);
+			}
+			case TOPPLE -> {
+				// あごへ尺が掛かり、反り返って後ろへ棒のように倒れる
+				float hook = in(t, 0.31f, 0.36f), lean = in(t, 0.5f, 0.62f), fall = drop(t, 0.6f, 0.79f), end = jolt(t, 0.79f);
+				pitch = -0.1f * hook - 0.2f * lean * (1 - fall) - 1.45f * fall + 0.14f * end;
+				nod = -0.55f * hook * (1 - fall) - 0.2f * fall;
+				lift = 0.8f * hook * (1 - lean) + 3.2f * fall;
+				roll = 0.04f * sin(age * 4) * hook * (1 - fall);
+				rx = -0.9f * hook + 0.4f * sin(age * 3.4) * hook * (1 - fall) - 1.7f * fall;
+				lx = -0.9f * hook - 0.4f * sin(age * 3.4) * hook * (1 - fall) - 1.5f * fall;
+				rz = 0.35f * hook + 0.5f * fall;
+				lz = -rz;
+				rl = -0.55f * lean * (1 - fall) - 0.7f * jolt(t, 0.74f) - 0.12f * fall;
+				ll = -0.2f * lean * (1 - fall) - 0.4f * jolt(t, 0.76f);
+			}
+			case INKED -> {
+				// 背に一本の線。気をつけのまま固まり、ゆらいで横へ倒れる
+				float shock = in(t, 0.18f, 0.26f), wave = in(t, 0.5f, 0.66f), fall = drop(t, 0.64f, 0.82f), end = jolt(t, 0.82f);
+				roll = 0.09f * sin((t - 0.5f) * 38) * wave * (1 - fall) + 1.5f * fall - 0.16f * end;
+				lift = 1.2f * shock * (1 - wave) + 4 * fall;
+				nod = -0.22f * shock;
+				rz = 0.05f * shock;
+				lz = -rz;
+				rx = lx = 0.08f * shock;
+			}
+			case CURTAIN -> {
+				// 耳元の一打ちで芯まで震え、つられて見得を切り、次の一打ちで深々と沈む
+				float ring = jolt(t * 0.35f, 0.28f * 0.35f) * (1 - in(t, 0.42f, 0.5f)), pose = in(t, 0.4f, 0.52f) * (1 - in(t, 0.66f, 0.74f)), fall = in(t, 0.67f, 0.83f);
+				roll = 0.1f * sin(age * 9) * ring + 0.16f * pose;
+				yaw = 0.35f * pose;
+				nod = 0.35f * sin(age * 7) * ring - 0.2f * pose + 1.15f * fall;
+				turn = 0.7f * in(t, 0.4f, 0.48f) * pose;
+				tip = 0.3f * pose;
+				rx = -0.6f * ring - 1.5f * pose + 0.9f * fall;
+				lx = -0.6f * ring - 0.3f * pose + 0.9f * fall;
+				rz = 0.9f * ring + 0.5f * pose + 0.15f * fall;
+				lz = -0.9f * ring - 1.35f * pose - 0.15f * fall;
+				rl = -0.5f * pose;
+				ll = 0.25f * pose;
+				pitch = -0.08f * pose + 0.55f * fall;
+				fold = fall;
+			}
 			default -> {
 				return;
 			}
 		}
 		boolean legs = root.hasChild("right_leg");
 		// 脚のある人形は膝をつき、無い人形は胴がつぶれる
-		root.yScale = legs ? 1 : 1 - 0.18f * fold;
+		root.yScale = (legs ? 1 : 1 - 0.18f * fold) * (1 - squash);
+		root.xScale = root.zScale = 1 + 0.35f * squash;
 		if (legs) lift -= 5.5f * fold;
 		root.xRot = pitch;
 		root.yRot = yaw;
@@ -107,8 +170,8 @@ final class Taken {
 		root.z = -GROUND * sin(pitch);
 		if (legs) {
 			float swing = s.act == Act.LOFT ? 0.5f * sin(age * 1.1) : 0;
-			root.getChild("right_leg").xRot = 1.35f * fold - pitch * fold * 0.4f + swing;
-			root.getChild("left_leg").xRot = 1.15f * fold - pitch * fold * 0.4f - swing;
+			root.getChild("right_leg").xRot = 1.35f * fold - pitch * fold * 0.4f + swing + rl;
+			root.getChild("left_leg").xRot = 1.15f * fold - pitch * fold * 0.4f - swing + ll;
 		}
 		if (root.hasChild("head")) {
 			ModelPart head = root.getChild("head");

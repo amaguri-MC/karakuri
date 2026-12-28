@@ -40,7 +40,7 @@ public final class MoveInit {
 
 	/** 足音の届く距離。 */
 	public static double noiseRadius(ServerPlayer player) {
-		if (player.isSpectator()) return 0;
+		if (player.isSpectator() || amaguri.karakuri.outfit.OutfitInit.submerged(player)) return 0;
 		boolean moving = player.getKnownMovement().horizontalDistanceSqr() > 0.0004;
 		double base = MoveMath.noiseBase(MoveServer.isSliding(player), moving, player.isShiftKeyDown(), player.isSprinting());
 		return base * Loadout.stat(player, Stat.NOISE);

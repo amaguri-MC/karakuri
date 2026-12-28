@@ -28,8 +28,8 @@ final class PuppetLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 	private static final int FAINT = 0x26FFFFFF;
 	private static final float THREAD = 34f;
 
-	private final PuppetModel[] body = new PuppetModel[Outfit.values().length];
-	private final PuppetModel[] glow = new PuppetModel[Outfit.values().length];
+	/** [外装][PuppetMeshes.KINDS]。その種類の箱が無ければ null。 */
+	private final PuppetModel[][] models = new PuppetModel[Outfit.values().length][PuppetMeshes.KINDS.length];
 	private final PuppetRig.Spec[] specs = new PuppetRig.Spec[Outfit.values().length];
 	private final Identifier[] textures = new Identifier[Outfit.values().length];
 
@@ -37,8 +37,8 @@ final class PuppetLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 		super(parent);
 		for (Outfit outfit : Outfit.values()) {
 			int i = outfit.ordinal();
-			body[i] = new PuppetModel(context.bakeLayer(OutfitClientInit.layer(outfit, false)));
-			glow[i] = new PuppetModel(context.bakeLayer(OutfitClientInit.layer(outfit, true)));
+			for (int k = 0; k < models[i].length; k++)
+				if (PuppetMeshes.has(i, k)) models[i][k] = new PuppetModel(context.bakeLayer(OutfitClientInit.layer(outfit, k)));
 			specs[i] = PuppetRig.Spec.parse(PuppetData.TABLE[i].strip().split("\n")[0]);
 			textures[i] = Karakuri.id("textures/entity/" + OutfitClientInit.name(outfit) + ".png");
 		}
@@ -53,18 +53,25 @@ final class PuppetLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 
 		int i = look.outfit();
 		PoseData pose = Anims.pose(state);
-		PuppetModel.Frame frame = frame(specs[i], state, pose);
+		PuppetModel.Frame frame = frame(specs[i], state, pose, look.skill());
 		int overlay = LivingEntityRenderer.getOverlayCoords(state, 0f);
 		RenderType type;
 		if (state.isInvisible) type = faint ? RenderTypes.entityTranslucent(textures[i]) : RenderTypes.outline(textures[i]);
 		else type = RenderTypes.entityCutout(textures[i]);
 		int tint = faint ? FAINT : -1;
-		out.submitModel(body[i], frame, stack, type, light, overlay, tint, null, state.outlineColor, null);
-		out.submitModel(glow[i], frame, stack, type, faint ? light : LightCoordsUtil.FULL_BRIGHT, overlay, tint, null, state.outlineColor, null);
+		// 道具を使うと、その強さだけ暗がりでも光る
+		int lit = faint ? light : LightCoordsUtil.pack(Math.max(LightCoordsUtil.block(light), Math.round(15 * Math.min(1, look.skill()))), LightCoordsUtil.sky(light));
+		int[] lights = {light, faint ? light : LightCoordsUtil.FULL_BRIGHT, lit, lit};
+		// 透ける所（KINDS の最後）は体の後に重ねる
+		for (int k = 0; k < lights.length; k++) {
+			if (models[i][k] == null) continue;
+			RenderType t = k == PuppetMeshes.CLEAR && !state.isInvisible ? RenderTypes.entityTranslucent(textures[i]) : type;
+			out.submitModel(models[i][k], frame, stack, t, lights[k], overlay, tint, null, state.outlineColor, null);
+		}
 		if (Puppets.threads && !state.isInvisible && state.deathTime <= 0) threads(stack, out, frame, pose, look.skill());
 	}
 
-	private PuppetModel.Frame frame(PuppetRig.Spec spec, AvatarRenderState s, PoseData pose) {
+	private PuppetModel.Frame frame(PuppetRig.Spec spec, AvatarRenderState s, PoseData pose, float skill) {
 		PlayerModel m = getParentModel();
 		m.setupAnim(s);
 		ModelPart[] from = {m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg};
@@ -88,7 +95,7 @@ final class PuppetLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 		double minute = now.getMinute() + now.getSecond() / 60.0;
 		double hang = pose == null ? -m.body.xRot : pose.hang();
 		return new PuppetModel.Frame(bones, new PuppetSway.In(s.ageInTicks, Math.min(1, s.walkAnimationSpeed), s.walkAnimationPos,
-			pose == null ? 0 : pose.wind(), hang, now.getHour() % 12 + minute / 60, minute));
+			pose == null ? 0 : pose.wind(), hang, now.getHour() % 12 + minute / 60, minute, skill));
 	}
 
 	/** 背中と両手首から真上へ。上へ行くほど薄れて消える。道具を使うと光る。 */

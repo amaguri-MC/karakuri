@@ -25,7 +25,12 @@ public enum Act {
 	UNWIND(16),
 	CUT(18),
 	WHIRL(18),
-	LOFT(16);
+	LOFT(16),
+	/** 打ち縮められる・あごを掛けて引き倒される・墨の線を引かれて固まる・見得を切って幕が下りる。 */
+	POUND(17),
+	TOPPLE(18),
+	INKED(18),
+	CURTAIN(18);
 
 	public final int ticks;
 

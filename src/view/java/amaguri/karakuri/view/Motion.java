@@ -94,7 +94,7 @@ final class Motion {
 		Stance.arms(r, in, keepR, keepL, moving);
 		// 両手の武器は、体の動きが左手を決めていなければ添える
 		for (Layer l : layers) {
-			if (l.clip.body && in.weapon == Stance.TACHIKIRI && l.clip.has(Rig.RARM) && !l.clip.has(Rig.LARM)) {
+			if (l.clip.body && Stance.twoHands(in.weapon) && l.clip.has(Rig.RARM) && !l.clip.has(Rig.LARM)) {
 				r.holdWithLeft(Stance.leftGrip(in.weapon), l.weight(now) * arms, in.puppet);
 			}
 		}
@@ -104,7 +104,7 @@ final class Motion {
 			if (l.clip.body) continue;
 			double w = l.weight(now) * (1 - spin);
 			l.clip.apply(r, l.time(now), w, legs, 1, Clips.scale(l.clip, l.param), l.settling(now), l.sides(now));
-			if (in.weapon == Stance.TACHIKIRI && l.clip.has(Rig.RARM) && !l.clip.has(Rig.LARM)) r.holdWithLeft(Stance.leftGrip(in.weapon), w, in.puppet);
+			if (Stance.twoHands(in.weapon) && l.clip.has(Rig.RARM) && !l.clip.has(Rig.LARM)) r.holdWithLeft(Stance.leftGrip(in.weapon), w, in.puppet);
 		}
 
 		if (!in.puppet) r.straighten();

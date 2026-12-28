@@ -247,6 +247,17 @@ final class Job {
 		return m == null ? -1 : m.index;
 	}
 
+	/** 扉口のすぐ近くか（道具の足場で通り道をふさがないように）。 */
+	boolean doorway(Vec3 at) {
+		int room = roomOf(at);
+		if (room < 0) return false;
+		for (MansionPlan.Room m : plan.rooms) {
+			if (m.index != room) continue;
+			for (Spot s : plan.curtain(m)) if (vec(s).distanceToSqr(at) < 2.6 * 2.6) return true;
+		}
+		return false;
+	}
+
 	private boolean stoppedNow(int room) {
 		return stopped90.getOrDefault(room, 0) > age;
 	}

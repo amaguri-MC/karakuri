@@ -12,17 +12,22 @@ public final class OutfitClientInit {
 	private OutfitClientInit() {}
 
 	public static void init() {
+		TrickFx.init();
+		CraftFx.init();
 		for (Outfit outfit : Outfit.values()) {
-			ModelLayerRegistry.registerModelLayer(layer(outfit, false), () -> PuppetMeshes.create(outfit.ordinal(), false));
-			ModelLayerRegistry.registerModelLayer(layer(outfit, true), () -> PuppetMeshes.create(outfit.ordinal(), true));
+			for (int k = 0; k < PuppetMeshes.KINDS.length; k++) {
+				int kind = k;
+				if (PuppetMeshes.has(outfit.ordinal(), kind))
+					ModelLayerRegistry.registerModelLayer(layer(outfit, kind), () -> PuppetMeshes.create(outfit.ordinal(), kind));
+			}
 		}
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
 			if (renderer instanceof AvatarRenderer<?> avatar) helper.register(new PuppetLayer(avatar, context));
 		});
 	}
 
-	static ModelLayerLocation layer(Outfit outfit, boolean glow) {
-		return new ModelLayerLocation(Karakuri.id(name(outfit)), glow ? "glow" : "main");
+	static ModelLayerLocation layer(Outfit outfit, int kind) {
+		return new ModelLayerLocation(Karakuri.id(name(outfit)), kind == PuppetMeshes.BOX ? "main" : PuppetMeshes.KINDS[kind]);
 	}
 
 	/** テクスチャとモデル層に使う名前。 */

@@ -98,6 +98,11 @@ public final class WeaponClientInit {
 		return p == null ? null : WeaponInit.of(p.getMainHandItem());
 	}
 
+	/** 装填キーの名前（画面の案内に使う）。 */
+	public static String reloadKeyName() {
+		return reloadKey.getTranslatedKeyMessage().getString();
+	}
+
 	/** ためている時間(tick)。引いていなければ 0。 */
 	public static int heldTicks(Weapon w) {
 		LocalPlayer p = Minecraft.getInstance().player;
@@ -178,6 +183,11 @@ public final class WeaponClientInit {
 			case TOORIAME -> 1.6f;
 			case HAYAUCHI -> 0.8f;
 			case MAWARI, YOBISUZU -> 0.5f;
+			case KENKA -> 1.4f;
+			case KUMODE -> 0.9f;
+			case ORIZURU, FUKUWA -> 0.3f;
+			// 帯は揺らさず、狙いを保たせる
+			case RYUTO, SOMATO, HINOKO -> 0f;
 			default -> 0.2f;
 		};
 		p.setXRot(Math.max(-90f, p.getXRot() - kick));

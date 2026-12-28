@@ -120,9 +120,9 @@ final class Clip {
 		for (int j = 0; j < Rig.JOINTS; j++) {
 			if (!has(j)) continue;
 			double[] k = at(j, t);
-			boolean leg = j == Rig.RLEG || j == Rig.LLEG || j == Rig.ROOT || j >= Rig.RKNEE;
+			boolean leg = j == Rig.RLEG || j == Rig.LLEG || j == Rig.ROOT || j == Rig.RKNEE || j == Rig.LKNEE;
 			double part = w * (body || !leg ? 1 : legs);
-			if (body && (j >= Rig.RARM && j <= Rig.WRIST || j == Rig.RELBOW || j == Rig.LELBOW)) part *= arms;
+			if (body && (j >= Rig.RARM && j <= Rig.WRIST || j == Rig.RELBOW || j == Rig.LELBOW || j == Rig.LWRIST)) part *= arms;
 			if (part <= 0) continue;
 			if (add || !body && j == Rig.TORSO) {
 				double[] d = Q.xyz(k[0] * scale, k[1] * scale, k[2] * scale);

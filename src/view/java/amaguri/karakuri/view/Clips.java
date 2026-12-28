@@ -7,7 +7,7 @@ import java.util.Map;
 final class Clips {
 	private static final Map<String, Clip> ALL = new HashMap<>();
 	/** 反動の強さ。武器の番号順。 */
-	private static final double[] KICK = {0.55, 2, 1.9, 1.6, 1, 1, 0.45, 1};
+	private static final double[] KICK = {0.55, 2, 1.9, 1.6, 1, 1, 0.45, 1, 1, 1, 1, 1, 0.5, 1.5, 1.2, 0.3, 1, 1, 0.55, 0.6};
 
 	private Clips() {}
 
@@ -1461,5 +1461,8 @@ final class Clips {
 			0.81 LKNEE 26 0 0 I
 			1 LKNEE 7 0 0
 			"""));
+		HandClips.add(ALL);
+		SkillClipsA.add(ALL);
+		InkStageClips.add(ALL);
 	}
 }

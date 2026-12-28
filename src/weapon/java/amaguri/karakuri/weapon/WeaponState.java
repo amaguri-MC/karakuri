@@ -146,7 +146,7 @@ final class WeaponState {
 		}
 		if (!down) return false;
 		if (held == Weapon.ENRAI && chargeStart < 0 && ready(now)) chargeStart = now;
-		return held == Weapon.SAMIDARE && shoot(now, interval);
+		return GunRules.auto(held) && shoot(now, interval);
 	}
 
 	/** 離したため攻撃を出せるなら true（1回だけ）。間隔中なら明けるまで待つ。 */

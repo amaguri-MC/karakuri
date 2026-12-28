@@ -43,6 +43,13 @@ public final class Puppets {
 			return;
 		}
 		data.setData(KEY, new Look((sample != null ? sample : Outfit.get(p)).ordinal(), Anims.skill(p)));
+		if (TrickFx.dived(p.getId())) {
+			// 墨に潜っている間は、体も持ち物も影も描かない（床の墨は TrickFx）
+			s.isInvisible = s.isInvisibleToPlayer = true;
+			s.rightHandItemState.clear();
+			s.leftHandItemState.clear();
+			s.shadowPieces.clear();
+		}
 		s.headEquipment = ItemStack.EMPTY;
 		s.chestEquipment = ItemStack.EMPTY;
 		s.legsEquipment = ItemStack.EMPTY;

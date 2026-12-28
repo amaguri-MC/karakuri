@@ -483,6 +483,11 @@ public class GuardEntity extends PathfinderMob {
 			return;
 		}
 		if (errand != null) {
+			// 目をふさがれた走者は、その場で立ち往生する
+			if (OutfitInit.blinded(this)) {
+				getNavigation().stop();
+				return;
+			}
 			// おとりとよび鈴は、鳴らしに行く足も止める
 			Vec3 lure = MoveInit.decoyNear(level, position(), 12);
 			if (lure == null) lure = WeaponInit.bellNear(level, position(), 12);
@@ -547,13 +552,14 @@ public class GuardEntity extends PathfinderMob {
 		double bestDist = Double.MAX_VALUE;
 		double strongest = 0;
 		ServerPlayer strongestPlayer = null;
+		boolean blind = OutfitInit.blinded(this);
 		for (ServerPlayer p : players) {
 			UUID id = p.getUUID();
 			present.add(id);
 			Vec3 d = p.getEyePosition().subtract(getEyePosition());
 			double dist = d.length();
 			// 追っている相手は至近距離なら向きに関係なく見える
-			boolean visible = (GuardLogic.inView(getYHeadRot(), d.x, d.y, d.z, p.isCrouching())
+			boolean visible = !blind && (GuardLogic.inView(getYHeadRot(), d.x, d.y, d.z, p.isCrouching())
 					|| (id.equals(chasing) && dist <= 3))
 				&& !concealed(level, p)
 				&& !OutfitInit.sightBlocked(level, getEyePosition(), p.getEyePosition())
@@ -628,6 +634,7 @@ public class GuardEntity extends PathfinderMob {
 	}
 
 	private ServerPlayer chooseTarget(List<ServerPlayer> players, Alert alert, ServerPlayer seen) {
+		if (OutfitInit.blinded(this)) return null;
 		ServerPlayer target = null;
 		if (alert == Alert.ALARM) {
 			double best = Double.MAX_VALUE;
@@ -720,7 +727,7 @@ public class GuardEntity extends PathfinderMob {
 		swing(InteractionHand.MAIN_HAND);
 		playSound(SoundEvents.WOOD_HIT, 1.0f, 0.7f);
 		playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 0.6f, 0.7f);
-		if (target == null || !eligible(target) || target.level() != level || !canStrike(level, target)) return;
+		if (target == null || OutfitInit.blinded(this) || !eligible(target) || target.level() != level || !canStrike(level, target)) return;
 		target.hurtServer(level, puppetDamage(level),
 			WeaponInit.shielded(target, position(),
 				OutfitInit.thiefDamage(target, (float) getAttributeValue(Attributes.ATTACK_DAMAGE))));
@@ -958,6 +965,11 @@ public class GuardEntity extends PathfinderMob {
 		playSound(SoundEvents.CHAIN_BREAK, 1.0f, 0.6f);
 	}
 
+	/** 道具で崩す（奈落番の大詰め）。親方と、押さえられている間は効かない。 */
+	public void topple() {
+		if (isAlive() && !isBoss() && holder == null) stun();
+	}
+
 	private void face(float yaw, float max) {
 		float next = Tactics.turn(face(), yaw, max);
 		if (Math.abs(Tactics.wrap(next - face())) > 0.5f) entityData.set(DATA_FACE, next);
@@ -980,7 +992,7 @@ public class GuardEntity extends PathfinderMob {
 			return;
 		}
 		ServerPlayer t = actTarget;
-		if (t != null && (!eligible(t) || t.level() != level)) t = actTarget = null;
+		if (t != null && (!eligible(t) || t.level() != level || OutfitInit.blinded(this))) t = actTarget = null;
 		Act now = act();
 		actLeft--;
 		boolean prepare = now == Act.STRIKE || now == Act.AIM || now == Act.SPIN || now == Act.READY;
@@ -1293,7 +1305,7 @@ public class GuardEntity extends PathfinderMob {
 
 	/** 気づかれずに止められなければ、攻撃した相手を見つける。 */
 	protected void noticed(ServerLevel level, ServerPlayer attacker) {
-		if (quietHit && mood() != SPOTTED) {
+		if (quietHit && mood() != SPOTTED || OutfitInit.blinded(this)) {
 			look(position(), 60);
 		} else if (attacker != null && eligible(attacker)) {
 			gauges.put(attacker.getUUID(), 1.0);
@@ -1307,7 +1319,7 @@ public class GuardEntity extends PathfinderMob {
 	private boolean blocked(DamageSource source, ServerPlayer attacker, boolean melee, float amount) {
 		if (source.getEntity() == null) return false;
 		Weapon held = attacker == null ? null : WeaponInit.of(attacker.getMainHandItem());
-		boolean blast = source.is(DamageTypeTags.IS_EXPLOSION) || !melee && (held == Weapon.TAIRIN || held == Weapon.YOBISUZU);
+		boolean blast = source.is(DamageTypeTags.IS_EXPLOSION) || !melee && WeaponInit.bursting();
 		if (blast) {
 			stun();
 			return false;

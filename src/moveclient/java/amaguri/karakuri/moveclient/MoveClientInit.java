@@ -57,10 +57,11 @@ public final class MoveClientInit {
 			// ワイヤーの勢いを移動技が打ち消さないようにする
 			Outfit outfit = Outfit.get(mc.player);
 			if (outfit == Outfit.NOVICE && i == 2 || outfit == Outfit.FIREWORK && i == 2) MoveController.cancel();
+			if (outfit == Outfit.STAGE && (i == 0 || i == 2)) MoveController.cancel();
 			ClientPlayNetworking.send(new AbilityPayload(i));
 			if (skillWait <= 0 && ClientState.energy >= outfit.skills[i].cost()) {
 				skillWait = 10;
-				Anims.local(Anim.SKILL, MoveMath.SKILL_ANIM, i);
+				Anims.local(Anim.SKILL, MoveMath.skillTicks(outfit.ordinal(), i), MoveMath.skillClip(outfit.ordinal(), i));
 			}
 		}
 	}

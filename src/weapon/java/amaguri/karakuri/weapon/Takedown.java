@@ -54,32 +54,36 @@ public final class Takedown {
 
 	private Takedown() {}
 
-	/** 近接でなければ null。動作の表（TAKEDOWN_8〜11）の時刻とそろえる。 */
+	/** 近接でなければ null。動作の表（TAKEDOWN_8〜11、20〜23）の時刻とそろえる。 */
 	public static Style style(Weapon w) {
 		return switch (w) {
 			case KURONEKO -> new Style(Act.UNWIND, 5, 12, 1.65);
 			case TACHIKIRI -> new Style(Act.CUT, 7, 14, 1.0);
 			case FURIKO -> new Style(Act.WHIRL, 5, 15, 1.35);
 			case KAZEKIRI -> new Style(Act.LOFT, 4, 13, 0.95);
+			case UCHIDE -> new Style(Act.POUND, 5, 14, 0.9);
+			case JUSSHAKU -> new Style(Act.TOPPLE, 6, 14, 2.1);
+			case HITOFUDE -> new Style(Act.INKED, 4, 15, 1.3);
+			case MAKUHIKI -> new Style(Act.CURTAIN, 5, 15, 0.8);
 			default -> null;
 		};
 	}
 
 	/** 動作の合図に載せる値。stay は寄らずにその場でかける。 */
 	public static int pack(Weapon w, boolean stay, int guard) {
-		return w.ordinal() | (stay ? 16 : 0) | guard << 5;
+		return w.ordinal() | (stay ? 32 : 0) | guard << 6;
 	}
 
 	public static int weapon(int param) {
-		return param & 15;
+		return param & 31;
 	}
 
 	public static boolean stay(int param) {
-		return (param & 16) != 0;
+		return (param & 32) != 0;
 	}
 
 	public static int guard(int param) {
-		return param >>> 5;
+		return param >>> 6;
 	}
 
 	static void init() {
@@ -166,6 +170,14 @@ public final class Takedown {
 			if (age == r.style.touch) {
 				WeaponSounds.grab(r.level, at, r.weapon);
 				Combat.show(p, r.weapon, ShotPayload.TAKEDOWN, 0, at, g.position().subtract(p.position()));
+			}
+			if (r.weapon == Weapon.UCHIDE && (age == 8 || age == 10)) {
+				// 左・右と続けて打つ
+				WeaponSounds.grab(r.level, at, r.weapon);
+				Combat.show(p, r.weapon, ShotPayload.TAKEDOWN, 2, at, g.position().subtract(p.position()));
+			} else if (r.weapon == Weapon.MAKUHIKI && age == 12) {
+				// 頭の上の一打ち
+				WeaponSounds.grab(r.level, at, r.weapon);
 			}
 			if (age < r.style.fell) continue;
 			r.done = true;

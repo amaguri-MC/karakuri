@@ -24,6 +24,6 @@ abstract class PlayerModelMixin {
 		at = @At("TAIL"))
 	private void karakuri$wrist(AvatarRenderState state, HumanoidArm arm, PoseStack stack, CallbackInfo ci) {
 		PoseData pose = Anims.pose(state);
-		if (pose != null && arm == state.mainArm) pose.wrist(stack);
+		if (pose != null) pose.wrist(stack, arm == state.mainArm);
 	}
 }

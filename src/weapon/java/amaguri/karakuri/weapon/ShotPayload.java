@@ -8,7 +8,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * S2C 周囲の全員へ。弾の軌跡・斬撃・爆発の演出（fx 担当が受ける）。
- * arg は弾なら当たった先（0=空 1=壁 2=人形）、斬撃なら連撃の段、不意打ちなら0=触れた 1=止め。to は弾なら終点、斬撃なら向き。
+ * arg は弾なら当たった先（0=空 1=壁 2=人形）、斬撃なら連撃の段（打出から後の4種は StrikeRules.pack）、不意打ちなら0=触れた 1=止め。to は弾なら終点、斬撃なら向き。
  */
 public record ShotPayload(int entity, int weapon, int kind, int arg, Vec3 from, Vec3 to) implements CustomPacketPayload {
 	public static final int TRACER = 0, COMBO = 1, HEAVY = 2, AIR = 3, SLIDE = 4, BLAST = 5, TAKEDOWN = 6;
