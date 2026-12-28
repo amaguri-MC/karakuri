@@ -24,6 +24,9 @@ public class GuardModel extends EntityModel<GuardRenderState> {
 	private final ModelPart rightLeg;
 	private final ModelPart leftArm;
 	private final ModelPart rightArm;
+	/** 班長だけが付ける襷と旗。 */
+	private final ModelPart sash;
+	private final ModelPart banner;
 
 	/** 腰の高さ（模型の座標）。 */
 	private static final float HIP = 16;
@@ -37,6 +40,8 @@ public class GuardModel extends EntityModel<GuardRenderState> {
 		rightLeg = root.getChild("right_leg");
 		leftArm = root.getChild("left_arm");
 		rightArm = root.getChild("right_arm");
+		sash = body.getChild("sash");
+		banner = body.getChild("banner");
 	}
 
 	public static LayerDefinition createLayer() {
@@ -47,10 +52,15 @@ public class GuardModel extends EntityModel<GuardRenderState> {
 			.texOffs(32, 0).addBox(-3, -8, -3, 6, 8, 6)
 			.texOffs(0, 38).addBox(-2, -6, -5, 4, 4, 1)
 			.texOffs(10, 38).addBox(-1, -5, -6, 2, 2, 1), PartPose.offset(0, 7, 0));
-		root.addOrReplaceChild("body", CubeListBuilder.create()
+		PartDefinition body = root.addOrReplaceChild("body", CubeListBuilder.create()
 			.texOffs(0, 14).addBox(-4, -9, -3, 8, 8, 6)
 			.texOffs(28, 14).addBox(-5, -7, -4, 10, 4, 8)
 			.texOffs(0, 28).addBox(-3, -1, -2, 6, 1, 4), PartPose.offset(0, HIP, 0));
+		body.addOrReplaceChild("sash", CubeListBuilder.create()
+			.texOffs(0, 44).addBox(-6, -1, -4.5f, 12, 2, 9), PartPose.offsetAndRotation(0, -5, 0, 0, 0, 0.7f));
+		body.addOrReplaceChild("banner", CubeListBuilder.create()
+			.texOffs(42, 44).addBox(-0.5f, -14, -0.5f, 1, 14, 1)
+			.texOffs(46, 44).addBox(0.5f, -14, -0.5f, 7, 9, 1), PartPose.offsetAndRotation(-3, -7, 4.5f, -0.15f, 0, -0.12f));
 		root.addOrReplaceChild("key", CubeListBuilder.create()
 			.texOffs(16, 38).addBox(-0.5f, -0.5f, 0, 1, 1, 2)
 			.texOffs(28, 38).addBox(-1, -1, 2, 2, 2, 1)
@@ -72,6 +82,8 @@ public class GuardModel extends EntityModel<GuardRenderState> {
 	@Override
 	public void setupAnim(GuardRenderState state) {
 		super.setupAnim(state);
+		sash.visible = state.leader;
+		banner.visible = state.leader;
 		float age = state.ageInTicks;
 		float move = Math.min(1, state.walkAnimationSpeed * 1.6f);
 		boolean run = state.mood == 2 && move > 0.3f;

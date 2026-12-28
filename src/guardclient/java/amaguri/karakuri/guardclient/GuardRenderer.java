@@ -1,25 +1,62 @@
 package amaguri.karakuri.guardclient;
 
+import amaguri.karakuri.GuardKind;
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.fx.HitStop;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.guard.GuardLogic;
+import amaguri.karakuri.guard.Tactics;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import java.util.Locale;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 
 /** 人形の描画。レンズの色はテクスチャの差し替え、発見ゲージは頭上の文字。 */
-public class GuardRenderer extends MobRenderer<GuardEntity, GuardRenderState, GuardModel> {
-	private static final Identifier[] TEXTURES = {
-		Karakuri.id("textures/entity/guard.png"),
-		Karakuri.id("textures/entity/guard_suspicious.png"),
-		Karakuri.id("textures/entity/guard_spotted.png")
-	};
+public class GuardRenderer extends MobRenderer<GuardEntity, GuardRenderState, EntityModel<GuardRenderState>> {
+	private static final String[] MOODS = {"", "_suspicious", "_spotted"};
+	private static final Identifier[][] TEXTURES = new Identifier[GuardKind.values().length][MOODS.length];
+
+	static {
+		for (GuardKind kind : GuardKind.values()) {
+			String name = kind == GuardKind.SENTRY ? "guard" : "guard_" + kind.name().toLowerCase(Locale.ROOT);
+			for (int i = 0; i < MOODS.length; i++) TEXTURES[kind.ordinal()][i] = Karakuri.id("textures/entity/" + name + MOODS[i] + ".png");
+		}
+	}
+
+	private final java.util.Map<GuardKind, EntityModel<GuardRenderState>> models = new java.util.EnumMap<>(GuardKind.class);
 
 	public GuardRenderer(EntityRendererProvider.Context context) {
 		super(context, new GuardModel(context.bakeLayer(GuardModel.LAYER)), 0.4f);
+		for (GuardKind kind : GuardKind.values()) {
+			models.put(kind, kind == GuardKind.SENTRY ? model : new KindModel(kind, context.bakeLayer(KindModel.layer(kind))));
+		}
+	}
+
+	/** 種類の絵。部品が飛び散る時にも使う。 */
+	public static Identifier texture(GuardKind kind, int mood) {
+		return TEXTURES[kind.ordinal()][Math.max(0, Math.min(2, mood))];
+	}
+
+	@Override
+	public void submit(GuardRenderState state, PoseStack pose, SubmitNodeCollector out, CameraRenderState camera) {
+		model = models.get(state.kind);
+		super.submit(state, pose, out, camera);
+	}
+
+	@Override
+	protected void setupRotations(GuardRenderState state, PoseStack pose, float bodyRot, float scale) {
+		super.setupRotations(state, pose, bodyRot, scale);
+		if (state.ceiling) {
+			pose.translate(0, state.boundingBoxHeight, 0);
+			pose.mulPose(Axis.ZP.rotationDegrees(180));
+		}
 	}
 
 	@Override
@@ -30,6 +67,14 @@ public class GuardRenderer extends MobRenderer<GuardEntity, GuardRenderState, Gu
 	@Override
 	public void extractRenderState(GuardEntity entity, GuardRenderState state, float partialTick) {
 		super.extractRenderState(entity, state, partialTick);
+		state.kind = entity.kind();
+		state.act = entity.act();
+		state.actAge = entity.actAge(partialTick);
+		state.actT = Math.max(0, Math.min(1, state.actAge / Math.max(1, Tactics.ticks(state.kind, state.act))));
+		state.shield = entity.shield();
+		state.leader = entity.isLeader();
+		state.boosted = entity.boosted();
+		state.ceiling = entity.onCeiling();
 		state.mood = entity.mood();
 		state.gauge = entity.gauge();
 		state.attack = entity.getAttackAnim(partialTick);
@@ -54,6 +99,10 @@ public class GuardRenderer extends MobRenderer<GuardEntity, GuardRenderState, Gu
 			Component name = Component.literal("親方");
 			mark = mark == null ? name : Component.literal("親方 ").append(mark);
 		}
+		if (entity.isLeader() && state.distanceToCameraSq < 48 * 48) {
+			Component name = Component.literal("班長").withColor(0xF2B134);
+			mark = mark == null ? name : Component.literal("班長 ").withColor(0xF2B134).append(mark);
+		}
 		if (mark != null && !state.isInvisible && state.distanceToCameraSq < 32 * 32) {
 			state.nameTag = mark;
 			state.nameTagAttachment = new Vec3(0, state.boundingBoxHeight, 0);
@@ -67,7 +116,7 @@ public class GuardRenderer extends MobRenderer<GuardEntity, GuardRenderState, Gu
 
 	@Override
 	protected float getShadowRadius(GuardRenderState state) {
-		return state.dead ? 0 : super.getShadowRadius(state);
+		return state.dead || state.ceiling ? 0 : super.getShadowRadius(state) * Math.max(0.8f, state.boundingBoxWidth / 0.6f);
 	}
 
 	/** 平穏なら null、怪しむ間は「？」とゲージ、発見で「！」。 */
@@ -82,6 +131,6 @@ public class GuardRenderer extends MobRenderer<GuardEntity, GuardRenderState, Gu
 
 	@Override
 	public Identifier getTextureLocation(GuardRenderState state) {
-		return TEXTURES[Math.max(0, Math.min(2, state.mood))];
+		return texture(state.kind, state.mood);
 	}
 }

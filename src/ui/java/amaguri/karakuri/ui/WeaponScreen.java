@@ -1,6 +1,6 @@
 package amaguri.karakuri.ui;
 
-import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.net.WeaponSelectPayload;
 import amaguri.karakuri.weapon.WeaponInit;
@@ -52,7 +52,7 @@ final class WeaponScreen extends TabScreen {
 
 	private static boolean onShip() {
 		LocalPlayer p = Minecraft.getInstance().player;
-		return p != null && p.level().dimension().identifier().equals(Karakuri.id("hideout"));
+		return p != null && Realms.ship(p.level());
 	}
 
 	private void choose() {

@@ -1,13 +1,12 @@
 package amaguri.karakuri.view;
 
-import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.weaponclient.WeaponClientInit;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -16,11 +15,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/** 屋敷と飛行船の肩越しカメラ。描画スレッド（＝クライアントスレッド）専用。 */
+/** 屋敷・飛行船・稽古場の肩越しカメラ。描画スレッド（＝クライアントスレッド）専用。 */
 public final class ViewCam {
-	private static final Identifier MANSION = Karakuri.id("mansion");
-	private static final Identifier HIDEOUT = Karakuri.id("hideout");
-
 	private static LocalPlayer last;
 	private static Level lastLevel;
 	private static long lastNanos;
@@ -43,9 +39,7 @@ public final class ViewCam {
 
 	/** 3人称固定の次元か。 */
 	public static boolean stage(Level level) {
-		if (level == null) return false;
-		Identifier id = level.dimension().identifier();
-		return id.equals(MANSION) || id.equals(HIDEOUT);
+		return level != null && Realms.ours(level);
 	}
 
 	/** 今このカメラを使っているか。観戦・就寝・他の実体の視点ではバニラに任せる。 */

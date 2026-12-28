@@ -6,6 +6,7 @@ import amaguri.karakuri.moveclient.MoveClientInit;
 import amaguri.karakuri.net.ChoicePayload;
 import amaguri.karakuri.net.OpenBoardPayload;
 import amaguri.karakuri.net.ResultPayload;
+import amaguri.karakuri.training.TrainingInit;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -25,6 +26,7 @@ public final class UiInit {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Karakuri.id("mission_hud"), new MissionHud());
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Karakuri.id("weapon_hud"), new WeaponHud());
 		HudElementRegistry.attachElementAfter(VanillaHudElements.TITLE_AND_SUBTITLE, Karakuri.id("telop_hud"), new TelopHud());
+		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Karakuri.id("lesson_hud"), new LessonHud());
 		ClientTickEvents.END_CLIENT_TICK.register(UiInit::tick);
 	}
 
@@ -58,7 +60,7 @@ public final class UiInit {
 			return;
 		}
 		if (open != null && (current == null || current instanceof TabScreen)) {
-			mc.gui.setScreen(TabScreen.create(open.screen()));
+			mc.gui.setScreen(open.screen() == TrainingInit.ASK_SCREEN ? new TrainingAskScreen() : TabScreen.create(open.screen()));
 			return;
 		}
 		if (current != null) return;

@@ -98,9 +98,10 @@ final class Motion {
 			if (l.clip.body) continue;
 			double w = l.weight(now) * (1 - spin);
 			l.clip.apply(r, l.time(now), w, legs, 1, Clips.scale(l.clip, l.param), l.settling(now), l.sides(now));
-			if (in.weapon == Stance.TACHIKIRI && l.clip.has(Rig.RARM) && !l.clip.has(Rig.LARM)) r.holdWithLeft(Stance.leftGrip(in.weapon), w);
+			if (in.weapon == Stance.TACHIKIRI && l.clip.has(Rig.RARM) && !l.clip.has(Rig.LARM)) r.holdWithLeft(Stance.leftGrip(in.weapon), w, in.puppet);
 		}
 
+		if (!in.puppet) r.straighten();
 		// 顔は最後に決める。体がどう傾いても見ている先を向く
 		// 回っている間は体と一緒に回す（首だけが逆を向かないように）
 		Rig still = r.copy();

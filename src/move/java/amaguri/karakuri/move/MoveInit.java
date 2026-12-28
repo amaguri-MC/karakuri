@@ -8,6 +8,9 @@ import net.minecraft.world.phys.Vec3;
 
 /** 担当: move の入口。他の担当はここの public static を使う（サーバースレッド専用）。 */
 public final class MoveInit {
+	/** 道具が実際に使えた時に呼ぶ（training が差し替える）。 */
+	public static java.util.function.Consumer<ServerPlayer> onAbility = p -> {};
+
 	private MoveInit() {}
 
 	public static void init() {
@@ -23,6 +26,11 @@ public final class MoveInit {
 	/** からくり力を足す。 */
 	public static void addEnergy(ServerPlayer player, float amount) {
 		Tools.addEnergy(player, amount);
+	}
+
+	/** 今のからくり力（loot が満タンかどうかを見る）。 */
+	public static float energy(ServerPlayer player) {
+		return MoveServer.state(player).energy;
 	}
 
 	/** スライディング中か（weapon が滑り斬りに使う）。 */

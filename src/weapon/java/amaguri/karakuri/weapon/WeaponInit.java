@@ -2,6 +2,7 @@ package amaguri.karakuri.weapon;
 
 import amaguri.karakuri.Anim;
 import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.net.AmmoPayload;
 import amaguri.karakuri.net.TriggerPayload;
@@ -27,7 +28,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -45,8 +45,8 @@ import net.minecraft.world.phys.Vec3;
 /** 担当: weapon の入口。public static はサーバースレッド専用。 */
 public final class WeaponInit {
 	private static final Item[] ITEMS = new Item[Weapon.values().length];
-	private static final Identifier HIDEOUT = Karakuri.id("hideout");
-	private static final Identifier MANSION = Karakuri.id("mansion");
+	/** 射撃・振り・ため・装填の動作が始まるたびに呼ぶ（training が差し替える）。 */
+	public static java.util.function.BiConsumer<ServerPlayer, Anim> onAction = (p, a) -> {};
 
 	private static final class Session {
 		final WeaponState state = new WeaponState();
@@ -151,8 +151,7 @@ public final class WeaponInit {
 	}
 
 	private static boolean allowed(ServerPlayer p) {
-		Identifier dim = p.level().dimension().identifier();
-		return dim.equals(HIDEOUT) || dim.equals(MANSION);
+		return Realms.ours(p.level());
 	}
 
 	/** 今撃てる状態で手にしている武器。 */
@@ -162,7 +161,7 @@ public final class WeaponInit {
 	}
 
 	private static void select(ServerPlayer player, int index) {
-		if (!player.isAlive() || player.isSpectator() || !player.level().dimension().identifier().equals(HIDEOUT)) return;
+		if (!player.isAlive() || player.isSpectator() || !Realms.ship(player.level())) return;
 		if (index < 0 || index >= Weapon.values().length) return;
 		Weapon w = Weapon.values()[index];
 		List<Integer> chosen = new ArrayList<>();
@@ -202,6 +201,7 @@ public final class WeaponInit {
 	private static void attack(ServerPlayer p, WeaponState state, Weapon w, int charge, int interval) {
 		if (w.slot != Weapon.Slot.MELEE) {
 			Anim.play(p, w == Weapon.MAWARI || w == Weapon.YOBISUZU ? Anim.THROW : Anim.FIRE, Math.min(10, interval), w.ordinal());
+			onAction.accept(p, w == Weapon.MAWARI || w == Weapon.YOBISUZU ? Anim.THROW : Anim.FIRE);
 			Combat.fire(p, w, charge, now);
 			return;
 		}
@@ -214,6 +214,7 @@ public final class WeaponInit {
 			default -> stage == 1 ? Anim.SWING_A : stage == 2 ? Anim.SWING_B : Anim.SWING_C;
 		};
 		Anim.play(p, anim, Math.max(6, Math.min(16, interval)), w.ordinal());
+		onAction.accept(p, anim);
 		Combat.swing(p, w, move, stage);
 	}
 
@@ -223,6 +224,7 @@ public final class WeaponInit {
 		int interval = MeleeRules.heavyInterval(interval(p, w));
 		if (!state.consumeHeavy(now, interval)) return;
 		Anim.play(p, Anim.HEAVY, Math.max(10, Math.min(20, interval)), w.ordinal());
+		onAction.accept(p, Anim.HEAVY);
 		Combat.swing(p, w, MeleeRules.Move.HEAVY, 1);
 	}
 
@@ -289,7 +291,10 @@ public final class WeaponInit {
 	private static void sync(ServerPlayer p, Session s) {
 		Weapon w = s.state.held();
 		boolean reloading = w != null && s.state.reloadLeft(now) > 0;
-		if (reloading && !s.reloading) Anim.play(p, Anim.RELOAD, w.reload, w.ordinal());
+		if (reloading && !s.reloading) {
+			Anim.play(p, Anim.RELOAD, w.reload, w.ordinal());
+			onAction.accept(p, Anim.RELOAD);
+		}
 		s.reloading = reloading;
 		AmmoPayload next = w == null ? new AmmoPayload(-1, 0, 0, 0)
 			: new AmmoPayload(w.ordinal(), s.state.ammo(), s.state.reloadLeft(now), s.state.chargePercent(now));

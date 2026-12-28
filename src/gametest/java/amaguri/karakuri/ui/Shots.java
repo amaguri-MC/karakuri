@@ -98,6 +98,30 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks(15);
 				c.takeScreenshot("ship_" + i);
 			}
+			// 操り座敷（椅子に座る本人）
+			var seat = amaguri.karakuri.hideout.HideoutPlan.SEATS.get(0);
+			s.runOnServer(m -> {
+				ServerPlayer p = player(m);
+				p.teleportTo(p.level(), 0.5, p.getY(), -3.5, java.util.Set.of(), 180f, 4f, true);
+				amaguri.karakuri.Karakuri.LOGGER.info("SHOTS seat {}", seat);
+			});
+			c.waitTicks(30);
+			c.takeScreenshot("ship_ops");
+			// 怪盗人形5体と手帳
+			for (Outfit o : Outfit.values()) {
+				s.runOnServer(m -> {
+					ServerPlayer p = player(m);
+					p.setAttached(Outfit.TYPE, o.ordinal());
+					p.teleportTo(p.level(), 0.5, p.getY(), 36.5, java.util.Set.of(), 0f, 6f, true);
+				});
+				c.waitTicks(15);
+				c.takeScreenshot("puppet_" + o.name().toLowerCase());
+				c.getInput().pressKey(k -> k.keyInventory);
+				c.waitTicks(8);
+				c.takeScreenshot("book_" + o.name().toLowerCase());
+				c.setScreen(() -> null);
+			}
+			s.runOnServer(m -> player(m).setAttached(Outfit.TYPE, 0));
 			// 部屋の中（衣装部屋・武器庫・歯車工房）
 			float[][] rooms = {{-1.6f, 14.6f, 100, 10}, {2.6f, 16.4f, -100, 10}, {1.5f, 21.5f, 24, 4}};
 			for (int i = 0; i < rooms.length; i++) {
@@ -186,13 +210,13 @@ public class Shots implements FabricClientGameTest {
 				c.setScreen(() -> null);
 			}
 
-			for (int i = 0; i < 4; i++) {
-				int n = i;
-				s.runCommand("execute as @p run karakuri start " + n);
+			for (int i = 0; i < 6; i++) {
+				int n = i % 4, stage = i % 3, shot = i;
+				s.runCommand("execute as @p run karakuri start " + n + " " + stage);
 				c.waitFor(mc -> ClientState.mission.active() && mc.level != null
 					&& mc.level.dimension().identifier().getPath().equals("mansion"), 2400);
 				c.waitTicks(80);
-				c.takeScreenshot("mission_" + n + "_start");
+				c.takeScreenshot("mission_" + shot + "_start");
 				s.runOnServer(m -> {
 					ServerPlayer p = player(m);
 					var guards = p.level().getEntitiesOfClass(GuardEntity.class, p.getBoundingBox().inflate(300));
@@ -203,8 +227,8 @@ public class Shots implements FabricClientGameTest {
 					}
 				});
 				c.waitTicks(60);
-				c.takeScreenshot("mission_" + n + "_play");
-				if (n == 2) {
+				c.takeScreenshot("mission_" + shot + "_play");
+				if (shot == 2) {
 					s.runCommand("kill @e[type=karakuri:guard]");
 					Vec3[] fan = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.fan());
 					for (int k = 0; k < 2; k++) {
@@ -218,18 +242,18 @@ public class Shots implements FabricClientGameTest {
 						if (k == 0 && !s.computeOnServer(m -> amaguri.karakuri.mission.Probe.breakFan(player(m)))) throw new IllegalStateException("換気扇が開かない");
 					}
 				}
-				if (n == 0 || n == 3) {
+				if (shot < 3) {
 					s.runCommand("kill @e[type=karakuri:guard]");
 					var rooms2 = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.rooms());
 					int k = 0;
 					for (var room : rooms2) {
-						if (k >= 12) break;
+						if (k >= 14) break;
 						s.runOnServer(m -> {
 							ServerPlayer p = player(m);
 							p.teleportTo(p.level(), room.at().x, room.at().y, room.at().z, java.util.Set.of(), 30f, -4f, true);
 						});
 						c.waitTicks(25);
-						c.takeScreenshot("room" + n + "_" + (k++) + "_" + room.name().toLowerCase());
+						c.takeScreenshot("room" + shot + "_" + (k++) + "_" + room.name().toLowerCase());
 					}
 				}
 				s.runCommand("execute as @p run karakuri stop");
@@ -237,6 +261,18 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks(30);
 				c.setScreen(() -> null);
 			}
+			// 稽古場
+			c.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new amaguri.karakuri.net.TrainingPayload(0)));
+			c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("training"), 1200);
+			for (int k = 0; k < 17; k++) {
+				c.waitTicks(35);
+				c.takeScreenshot("lesson_" + k);
+				c.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new amaguri.karakuri.net.TrainingPayload(2)));
+			}
+			c.waitTicks(40);
+			c.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new amaguri.karakuri.net.TrainingPayload(1)));
+			c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("hideout"), 600);
+			c.setScreen(() -> null);
 			c.waitTicks(40);
 			s.runOnServer(m -> {
 				int n = player(m).level().getEntitiesOfClass(GuardEntity.class, player(m).getBoundingBox().inflate(100)).size();

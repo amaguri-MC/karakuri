@@ -3,8 +3,10 @@ package amaguri.karakuri.client;
 import amaguri.karakuri.fx.FxInit;
 import amaguri.karakuri.guardclient.GuardClientInit;
 import amaguri.karakuri.hackclient.HackClientInit;
+import amaguri.karakuri.lootclient.LootClientInit;
 import amaguri.karakuri.moveclient.MoveClientInit;
 import amaguri.karakuri.outfitclient.OutfitClientInit;
+import amaguri.karakuri.panel.PanelInit;
 import amaguri.karakuri.ui.UiInit;
 import amaguri.karakuri.weaponclient.WeaponClientInit;
 import amaguri.karakuri.view.ViewInit;
@@ -21,6 +23,8 @@ public class KarakuriClient implements ClientModInitializer {
 		ViewInit.init();
 		FxInit.init();
 		HackClientInit.init();
+		LootClientInit.init();
 		UiInit.init();
+		PanelInit.init();
 	}
 }

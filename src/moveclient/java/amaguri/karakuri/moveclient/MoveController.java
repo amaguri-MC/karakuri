@@ -78,7 +78,8 @@ final class MoveController {
 		boolean jump = mc.options.keyJump.isDown();
 		boolean shift = mc.options.keyShift.isDown();
 		boolean jumpPressed = jump && !prevJump;
-		boolean shiftPressed = shift && !prevShift;
+		// 切り替え方式では状態が変わった時がキーを押した時（オフにする押下でも滑れる）
+		boolean shiftPressed = mc.options.toggleCrouch().get() ? shift != prevShift : shift && !prevShift;
 		prevJump = jump;
 		prevShift = shift;
 

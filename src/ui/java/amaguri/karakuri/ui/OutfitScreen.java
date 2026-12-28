@@ -1,6 +1,6 @@
 package amaguri.karakuri.ui;
 
-import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.Outfit;
 import amaguri.karakuri.net.OutfitPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -49,7 +49,7 @@ final class OutfitScreen extends TabScreen {
 
 	private static boolean inMansion() {
 		LocalPlayer p = Minecraft.getInstance().player;
-		return p != null && p.level().dimension().identifier().equals(Karakuri.id("mansion"));
+		return p != null && Realms.mission(p.level());
 	}
 
 	private void change() {

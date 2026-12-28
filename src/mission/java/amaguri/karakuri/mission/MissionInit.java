@@ -4,7 +4,9 @@ import amaguri.karakuri.Alert;
 import amaguri.karakuri.KEvents;
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.MissionType;
+import amaguri.karakuri.Stage;
 import amaguri.karakuri.hideout.HideoutInit;
+import amaguri.karakuri.loot.LootInit;
 import amaguri.karakuri.net.MissionSyncPayload;
 import amaguri.karakuri.net.OpenBoardPayload;
 import amaguri.karakuri.net.StartMissionPayload;
@@ -40,13 +42,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** 担当: mission。屋敷の生成と4つの仕事。 */
+/** 担当: mission。3つの舞台の生成と4つの仕事。 */
 public final class MissionInit {
 	public static final ResourceKey<Level> MANSION = ResourceKey.create(Registries.DIMENSION, Karakuri.id("mansion"));
 
 	private static Job job;
 	private static MansionBuilder.Demolition demolition;
 	private static int ticks;
+	/** 直前の舞台（おまかせで続けて同じ所にしない）。 */
+	private static int lastStage = -1;
 
 	private MissionInit() {}
 
@@ -55,7 +59,7 @@ public final class MissionInit {
 		MansionBlocks.init();
 		KEvents.guards = new KEvents.GuardListener() {
 			@Override public void onGuardDown(ServerLevel level, Vec3 pos, boolean boss, ServerPlayer killer) {
-				if (job != null && level == job.level()) job.guardDown(killer);
+				if (job != null && level == job.level()) job.guardDown(killer, pos);
 			}
 
 			@Override public void onSpotted(ServerLevel level, ServerPlayer player) {
@@ -74,14 +78,17 @@ public final class MissionInit {
 
 		ServerPlayNetworking.registerGlobalReceiver(StartMissionPayload.TYPE, (payload, context) -> {
 			int i = payload.mission();
-			if (i >= 0 && i < MissionType.values().length) start(context.player(), MissionType.byIndex(i));
+			if (i >= 0 && i < MissionType.values().length) start(context.player(), MissionType.byIndex(i), Stage.byIndex(payload.stage()));
 		});
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(Commands.literal("karakuri")
 			.then(Commands.literal("start").then(Commands.argument("mission", IntegerArgumentType.integer(0, 3)).executes(ctx -> {
-				start(ctx.getSource().getPlayerOrException(), MissionType.byIndex(IntegerArgumentType.getInteger(ctx, "mission")));
+				start(ctx.getSource().getPlayerOrException(), MissionType.byIndex(IntegerArgumentType.getInteger(ctx, "mission")), null);
 				return 1;
-			})))
+			}).then(Commands.argument("stage", IntegerArgumentType.integer(0, 2)).executes(ctx -> {
+				start(ctx.getSource().getPlayerOrException(), MissionType.byIndex(IntegerArgumentType.getInteger(ctx, "mission")), Stage.byIndex(IntegerArgumentType.getInteger(ctx, "stage")));
+				return 1;
+			}))))
 			.then(Commands.literal("stop").executes(ctx -> {
 				if (job == null) {
 					ctx.getSource().sendFailure(Component.literal("仕事中ではない"));
@@ -121,6 +128,8 @@ public final class MissionInit {
 		if (!level.dimension().equals(MANSION) || player.isSpectator()) return InteractionResult.PASS;
 		BlockPos pos = hit.getBlockPos();
 		BlockState state = level.getBlockState(pos);
+		// 壊せる箱は loot が自分で受け取る
+		if (state.is(LootInit.CRATE) || state.is(LootInit.BARREL) || state.is(LootInit.LOCKER)) return InteractionResult.PASS;
 		boolean table = state.is(Blocks.SMITHING_TABLE);
 		boolean device = state.is(MansionBlocks.CONSOLE) || state.is(Blocks.CHEST);
 		// 炉・樽などの画面は開かせない
@@ -133,7 +142,8 @@ public final class MissionInit {
 		return InteractionResult.SUCCESS;
 	}
 
-	private static void start(ServerPlayer starter, MissionType type) {
+	/** want が null ならおまかせ。 */
+	private static void start(ServerPlayer starter, MissionType type, Stage want) {
 		if (job != null) {
 			starter.sendSystemMessage(Component.literal("今は別の仕事が進行中"));
 			return;
@@ -142,7 +152,7 @@ public final class MissionInit {
 		MinecraftServer server = starter.level().getServer();
 		ServerLevel level = server.getLevel(MANSION);
 		if (level == null) {
-			starter.sendSystemMessage(Component.literal("屋敷の次元が見つからない"));
+			starter.sendSystemMessage(Component.literal("舞台の次元が見つからない"));
 			return;
 		}
 		// 飛行船の外から始めた人は、先に持ち物を預けて入る
@@ -154,7 +164,9 @@ public final class MissionInit {
 			if (joiners.size() >= 4) break;
 			if (p != starter && p.isAlive() && HideoutInit.isStashed(p) && p.level().dimension().equals(HideoutInit.HIDEOUT)) joiners.add(p);
 		}
-		job = new Job(server, level, type, joiners);
+		Stage stage = want != null ? want : MissionRules.pickStage(lastStage, new java.util.Random());
+		lastStage = stage.ordinal();
+		job = new Job(server, level, type, stage, joiners);
 	}
 
 	private static void stop() {

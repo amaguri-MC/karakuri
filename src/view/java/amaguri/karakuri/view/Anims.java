@@ -4,6 +4,7 @@ import amaguri.karakuri.Anim;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.fx.HitStop;
 import amaguri.karakuri.net.AnimPayload;
+import amaguri.karakuri.outfitclient.Puppets;
 import amaguri.karakuri.weapon.WeaponInit;
 import amaguri.karakuri.weaponclient.WeaponClientInit;
 import java.util.ArrayList;
@@ -238,12 +239,14 @@ public final class Anims {
 	public static void extract(AbstractClientPlayer p, AvatarRenderState s, float partial) {
 		Minecraft mc = Minecraft.getInstance();
 		if (ViewCam.stage(p.level())) s.showCape = false;
-		if (p == mc.player && ViewCam.active()) hide(s, ViewCam.near());
+		// 着替えや手帳の見本は、カメラが壁際でも消さない
+		if (p == mc.player && ViewCam.active() && mc.gui.screen() == null) hide(s, ViewCam.near());
 
 		Track t = track(p);
 		double time = time(p);
 		if (vanilla(p) && t.at(STAGE, partial) <= 0) return;
 		Stance.In in = new Stance.In();
+		in.puppet = Puppets.shown(p);
 		in.phase = s.walkAnimationPos;
 		in.speed = s.walkAnimationSpeed;
 		in.fwd = t.at(FWD, partial);
@@ -279,6 +282,15 @@ public final class Anims {
 		s.isInvisible = true;
 		s.isInvisibleToPlayer = near < 0.95;
 		s.shadowPieces.clear();
+	}
+
+	/** 道具を使っている強さ（0〜1）。操り糸が光る。 */
+	public static float skill(AbstractClientPlayer p) {
+		Track t = TRACKS.get(p.getId());
+		if (t == null || t.player != p) return 0;
+		double time = time(p), w = 0;
+		for (Motion.Layer l : t.layers) if (l.name.equals("SKILL")) w = Math.max(w, l.weight(time));
+		return (float) w;
 	}
 
 	/** この描画の姿勢。無ければ null（バニラのまま）。 */

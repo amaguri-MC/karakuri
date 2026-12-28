@@ -1,0 +1,1 @@
+{"variants": {"facing=north": {"model": "karakuri:block/send_belt"}, "facing=east": {"model": "karakuri:block/send_belt", "y": 90}, "facing=south": {"model": "karakuri:block/send_belt", "y": 180}, "facing=west": {"model": "karakuri:block/send_belt", "y": 270}}}

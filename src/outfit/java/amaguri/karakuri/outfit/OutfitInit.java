@@ -1,6 +1,6 @@
 package amaguri.karakuri.outfit;
 
-import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.Outfit;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.move.MoveInit;
@@ -74,7 +74,7 @@ public final class OutfitInit {
 
 	private static boolean change(ServerPlayer player, Outfit outfit) {
 		if (!player.isAlive() || player.isSpectator()) return false;
-		if (player.level().dimension().identifier().equals(Karakuri.id("mansion"))) {
+		if (Realms.mission(player.level())) {
 			player.sendOverlayMessage(Component.literal("屋敷の中では着替えられない"));
 			return false;
 		}

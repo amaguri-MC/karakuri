@@ -27,6 +27,17 @@ final class Clips {
 	static {
 		// ===== 移動 =====
 		ALL.put("SLIDE", Clip.body(false, 0, 0, 0.9, """
+			0 RKNEE 40 0 0
+			0.18 RKNEE 4 0 0 O
+			0.8 RKNEE 6 0 0
+			1 RKNEE 60 0 0
+			0 LKNEE 30 0 0
+			0.18 LKNEE 88 0 0 O
+			0.8 LKNEE 86 0 0
+			1 LKNEE 40 0 0
+			0 LELBOW 0 0 0
+			0.18 LELBOW -26 0 0 O
+			1 LELBOW -10 0 0
 			0 ROOT 6 0 0 0 3 0
 			0.18 ROOT 0 10 -9 0 8 0 O
 			0.8 ROOT 0 10 -6 0 8 0
@@ -49,6 +60,28 @@ final class Clips {
 			1 LARM 10 0 -14
 			"""));
 		ALL.put("BIG_JUMP", Clip.body(true, 0, 0, 1, """
+			0 RKNEE 80 0 0
+			0.1 RKNEE 4 0 0 O
+			0.6 RKNEE 8 0 0
+			0.8 RKNEE 84 0 0 O
+			1 RKNEE 40 0 0
+			0 LKNEE 50 0 0
+			0.1 LKNEE 4 0 0 O
+			0.6 LKNEE 26 0 0
+			0.8 LKNEE 58 0 0 O
+			1 LKNEE 20 0 0
+			0 RELBOW 40 0 0
+			0.08 RELBOW -40 0 0 O
+			0.18 RELBOW 62 0 0
+			0.6 RELBOW 62 0 0
+			0.8 RELBOW -30 0 0 O
+			1 RELBOW -10 0 0
+			0 LELBOW 40 0 0
+			0.08 LELBOW -40 0 0 O
+			0.18 LELBOW 62 0 0
+			0.6 LELBOW 62 0 0
+			0.8 LELBOW -30 0 0 O
+			1 LELBOW -10 0 0
 			0 ROOT 0 0 0 0 4 0
 			0.06 ROOT 14 0 0 0 0 0 O
 			0.16 ROOT 58 90 0 0 0 0 O
@@ -88,6 +121,22 @@ final class Clips {
 			0.85 HEAD 6 0 0
 			"""));
 		ALL.put("DOUBLE_JUMP", Clip.body(true, 0, 0, 0.8, """
+			0 RKNEE 20 0 0
+			0.25 RKNEE 112 0 0 O
+			0.7 RKNEE 106 0 0
+			1 RKNEE 24 0 0
+			0 LKNEE 20 0 0
+			0.25 LKNEE 112 0 0 O
+			0.7 LKNEE 106 0 0
+			1 LKNEE 18 0 0
+			0 RELBOW 0 0 0
+			0.25 RELBOW 34 0 0 O
+			0.7 RELBOW 34 0 0
+			1 RELBOW -24 0 0
+			0 LELBOW 0 0 0
+			0.25 LELBOW 34 0 0 O
+			0.7 LELBOW 34 0 0
+			1 LELBOW -24 0 0
 			0 ROOT 0 0 0
 			0.12 ROOT -8 0 0 0 1 0 O
 			0.45 ROOT 160 0 0 0 -5 0 L
@@ -119,6 +168,18 @@ final class Clips {
 			1 HEAD 0 0 0
 			"""));
 		ALL.put("WALL_KICK", Clip.body(false, 0, 0, 0.7, """
+			0 RKNEE 104 0 0
+			0.3 RKNEE 4 0 0 O
+			1 RKNEE 18 0 0
+			0 LKNEE 80 0 0
+			0.3 LKNEE 96 0 0 O
+			1 LKNEE 40 0 0
+			0 RELBOW 30 0 0
+			0.3 RELBOW -20 0 0 O
+			1 RELBOW -10 0 0
+			0 LELBOW 20 0 0
+			0.3 LELBOW -40 0 0 O
+			1 LELBOW -10 0 0
 			0 ROOT 18 0 -22 0 2 0
 			0.3 ROOT 30 0 20 0 0 0 O
 			1 ROOT 6 0 0
@@ -140,6 +201,14 @@ final class Clips {
 			1 LARM -30 0 -40
 			"""));
 		ALL.put("GLIDE", Clip.body(false, 30, 0, 1.2, """
+			0 RELBOW -34 0 0
+			0 LELBOW -34 0 0
+			0 RKNEE 22 0 0
+			0.5 RKNEE 32 0 0
+			1 RKNEE 22 0 0
+			0 LKNEE 40 0 0
+			0.5 LKNEE 28 0 0
+			1 LKNEE 40 0 0
 			0 ROOT 56 0 -5 0 0 0
 			0.5 ROOT 53 0 5 0 -1 0
 			1 ROOT 56 0 -5 0 0 0
@@ -161,6 +230,21 @@ final class Clips {
 			0 WRIST 70 0 0
 			"""));
 		ALL.put("SPIN", Clip.body(true, 0, 0, 1, """
+			0 RKNEE 30 0 0
+			0.12 RKNEE 44 0 0 O
+			0.72 RKNEE 40 0 0
+			1 RKNEE 8 0 0
+			0 LKNEE 30 0 0
+			0.12 LKNEE 52 0 0 O
+			0.72 LKNEE 46 0 0
+			1 LKNEE 8 0 0
+			0 RELBOW 40 0 0
+			0.15 RELBOW -34 0 0 O
+			0.72 RELBOW -34 0 0
+			1 RELBOW 0 0 0
+			0 LELBOW 30 0 0
+			0.15 LELBOW -20 0 0 O
+			1 LELBOW -10 0 0
 			0 ROOT 0 60 0 0 1 0
 			0.12 ROOT 6 40 0 0 2.5 0 O
 			0.72 ROOT 8 -330 0 0 2.5 0 L
@@ -188,7 +272,18 @@ final class Clips {
 			1 LLEG 0 0 -4
 			"""));
 		ALL.put("HACK", Clip.body(false, 28, 0, 0, """
-			0 ROOT 0 0 0 0 5.4 0
+			0 RKNEE 84 0 0
+			0 LKNEE 92 0 0
+			0 RELBOW 34 0 0
+			0.22 RELBOW 18 0 0
+			0.5 RELBOW 38 0 0
+			0.72 RELBOW 24 0 0
+			1 RELBOW 34 0 0
+			0 LELBOW 30 0 0
+			0.3 LELBOW 40 0 0
+			0.6 LELBOW 16 0 0
+			1 LELBOW 30 0 0
+			0 ROOT 0 0 0 0 5 0
 			0 TORSO 24 5 0
 			0.5 TORSO 26 -4 0
 			1 TORSO 24 5 0
@@ -209,6 +304,20 @@ final class Clips {
 			1 HEAD 14 0 0
 			"""));
 		ALL.put("DOWN", Clip.body(true, 0, 16, 0.3, """
+			0 RKNEE 10 0 0
+			0.3 RKNEE 70 0 0
+			0.75 RKNEE 60 0 0
+			1 RKNEE 16 0 0
+			0 LKNEE 10 0 0
+			0.3 LKNEE 60 0 0
+			0.75 LKNEE 70 0 0
+			1 LKNEE 30 0 0
+			0 RELBOW 0 0 0
+			0.3 RELBOW 40 0 0
+			1 RELBOW -30 0 0
+			0 LELBOW 0 0 0
+			0.3 LELBOW 40 0 0
+			1 LELBOW 10 0 0
 			0 ROOT 0 0 0
 			0.3 ROOT -10 0 6 0 3 0
 			0.75 ROOT -78 8 4 0 8 0 I
@@ -265,6 +374,15 @@ final class Clips {
 			1 TORSO 0 0 0
 			"""));
 		ALL.put("THROW", Clip.upper("""
+			0 RELBOW 44 0 0
+			0.4 RELBOW -34 0 0 O
+			1 RELBOW 0 0 0
+			0 RKNEE 26 0 0
+			0.4 RKNEE 14 0 0
+			1 RKNEE 7 0 0
+			0 LKNEE 14 0 0
+			0.4 LKNEE 48 0 0 O
+			1 LKNEE 7 0 0
 			0 TORSO -6 34 0
 			0.4 TORSO 16 -38 0 O
 			0.7 TORSO 18 -44 0
@@ -492,6 +610,15 @@ final class Clips {
 
 		// ===== 近接。黒猫（杖）を基本にする =====
 		ALL.put("SWING_A", Clip.upper("""
+			0 RELBOW 34 0 0
+			0.46 RELBOW -34 0 0 O
+			1 RELBOW 0 0 0
+			0 RKNEE 10 0 0
+			0.46 RKNEE 46 0 0 O
+			1 RKNEE 7 0 0
+			0 LKNEE 40 0 0
+			0.46 LKNEE 12 0 0 O
+			1 LKNEE 7 0 0
 			0 TORSO 2 34 0
 			0.14 TORSO 2 42 0 O
 			0.46 TORSO 12 -38 0 O
@@ -517,6 +644,15 @@ final class Clips {
 			1 LLEG 0 0 -3
 			"""));
 		ALL.put("SWING_B", Clip.upper("""
+			0 RELBOW 30 0 0
+			0.46 RELBOW -34 0 0 O
+			1 RELBOW 0 0 0
+			0 RKNEE 46 0 0
+			0.46 RKNEE 14 0 0 O
+			1 RKNEE 7 0 0
+			0 LKNEE 10 0 0
+			0.46 LKNEE 44 0 0 O
+			1 LKNEE 7 0 0
 			0 TORSO 12 -40 0
 			0.14 TORSO 14 -46 0 O
 			0.46 TORSO -2 40 0 O
@@ -543,6 +679,18 @@ final class Clips {
 			"""));
 		// 三段目: 体を畳んでから踏み込んで突き抜く
 		ALL.put("SWING_C", Clip.upper("""
+			0 RELBOW 20 0 0
+			0.24 RELBOW 30 0 0
+			0.48 RELBOW -34 0 0 I
+			1 RELBOW 0 0 0
+			0 RKNEE 20 0 0
+			0.24 RKNEE 34 0 0
+			0.48 RKNEE 76 0 0 I
+			0.78 RKNEE 72 0 0
+			1 RKNEE 7 0 0
+			0 LKNEE 20 0 0
+			0.48 LKNEE 30 0 0 I
+			1 LKNEE 7 0 0
 			0 TORSO 8 44 0
 			0.24 TORSO 14 58 0 O
 			0.48 TORSO 22 -42 0 I
@@ -773,6 +921,16 @@ final class Clips {
 
 		// ため振り: 引き絞った形から、腰を落として振り抜く
 		ALL.put("HEAVY", Clip.upper("""
+			0 RKNEE 26 0 0
+			0.38 RKNEE 66 0 0 I
+			0.72 RKNEE 64 0 0
+			1 RKNEE 7 0 0
+			0 LKNEE 58 0 0
+			0.38 LKNEE 20 0 0 I
+			1 LKNEE 7 0 0
+			0 RELBOW 20 0 0
+			0.38 RELBOW -34 0 0 I
+			1 RELBOW 0 0 0
 			0 TORSO 6 54 0
 			0.12 TORSO 4 64 0 O
 			0.38 TORSO 34 -56 0 I
@@ -809,6 +967,10 @@ final class Clips {
 
 		// ===== 道具。右手は武器を持ったまま、左手で =====
 		ALL.put("SKILL", Clip.upper("""
+			0 LELBOW 20 0 0
+			0.25 LELBOW -34 0 0 O
+			0.5 LELBOW -30 0 0
+			1 LELBOW -20 0 0
 			0 TORSO 0 -20 0
 			0.25 TORSO -6 -34 0 O
 			0.5 TORSO 14 30 0 I
@@ -822,6 +984,15 @@ final class Clips {
 			"""));
 		// 二つ目: 床へ置く
 		ALL.put("SKILL_1", Clip.upper("""
+			0 LELBOW 0 0 0
+			0.4 LELBOW -30 0 0 O
+			1 LELBOW -20 0 0
+			0.4 RKNEE 60 0 0 O
+			0.65 RKNEE 60 0 0
+			1 RKNEE 7 0 0
+			0.4 LKNEE 84 0 0 O
+			0.65 LKNEE 84 0 0
+			1 LKNEE 7 0 0
 			0 TORSO 0 0 0
 			0.4 TORSO 46 24 0 O
 			0.65 TORSO 44 24 0
@@ -842,6 +1013,11 @@ final class Clips {
 			"""));
 		// 三つ目: 前を鋭く指す
 		ALL.put("SKILL_2", Clip.upper("""
+			0 LELBOW 50 0 0
+			0.2 LELBOW 60 0 0
+			0.42 LELBOW -40 0 0 I
+			0.78 LELBOW -40 0 0
+			1 LELBOW -20 0 0
 			0 TORSO 0 -30 0
 			0.2 TORSO -4 -36 0
 			0.42 TORSO 8 40 0 I
@@ -855,6 +1031,20 @@ final class Clips {
 			"""));
 		// 四つ目（大技）: 沈んでから両腕を空へ開く
 		ALL.put("SKILL_3", Clip.upper("""
+			0 LELBOW 40 0 0
+			0.28 LELBOW 60 0 0 O
+			0.52 LELBOW -34 0 0 I
+			1 LELBOW -20 0 0
+			0 RELBOW 30 0 0
+			0.28 RELBOW 50 0 0 O
+			0.52 RELBOW -34 0 0 I
+			1 RELBOW 0 0 0
+			0.28 RKNEE 74 0 0 O
+			0.52 RKNEE 4 0 0 I
+			1 RKNEE 7 0 0
+			0.28 LKNEE 74 0 0 O
+			0.52 LKNEE 4 0 0 I
+			1 LKNEE 7 0 0
 			0 TORSO 20 0 0
 			0.28 TORSO 34 0 0 O
 			0.52 TORSO -20 0 0 I

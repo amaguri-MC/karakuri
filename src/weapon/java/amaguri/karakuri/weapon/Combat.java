@@ -6,6 +6,7 @@ import amaguri.karakuri.Stat;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.guard.GuardLogic;
+import amaguri.karakuri.loot.Crates;
 import amaguri.karakuri.mission.Vents;
 import amaguri.karakuri.net.HitPayload;
 import java.util.ArrayList;
@@ -211,7 +212,10 @@ final class Combat {
 	}
 
 	private static void vent(ServerPlayer p, Hit hit, float damage) {
-		if (hit.block != null) Vents.hit(p.level(), hit.block, p, damage);
+		if (hit.block != null) {
+			Vents.hit(p.level(), hit.block, p, damage);
+			Crates.hit(p.level(), hit.block, p, damage);
+		}
 	}
 
 	private static void single(ServerPlayer p, Weapon w, Vec3 from, Vec3 dir, float damage, float pitch) {
@@ -245,6 +249,7 @@ final class Combat {
 			shot(p, g, (float) (w.damage * ratio), false, center(g), crit(p), false);
 			any = true;
 		}
+		Crates.blast(level, at, WeaponMath.BLAST_RADIUS, p, w.damage);
 		if (any) ping(p, 0.9f);
 		noise(p, at, w.noise);
 	}
@@ -265,7 +270,10 @@ final class Combat {
 			if (head) heads.add(hit.guard);
 		}
 		total.forEach((g, amount) -> shot(p, g, amount, false, where.get(g), crit(p), heads.contains(g)));
-		blocks.forEach((pos, amount) -> Vents.hit(p.level(), pos, p, amount));
+		blocks.forEach((pos, amount) -> {
+			Vents.hit(p.level(), pos, p, amount);
+			Crates.hit(p.level(), pos, p, amount);
+		});
 		if (!total.isEmpty()) ping(p, 1.0f);
 	}
 
@@ -340,6 +348,7 @@ final class Combat {
 				shot(p, g, Weapon.YOBISUZU.damage, true, center(g), crit(p), false);
 				any = true;
 			}
+			Crates.blast(level, at, WeaponMath.BELL_RADIUS, p, Weapon.YOBISUZU.damage);
 			if (any) ping(p, 1.5f);
 		}
 	}
@@ -425,7 +434,11 @@ final class Combat {
 		// 換気扇などのブロック
 		BlockHitResult block = level.clip(new ClipContext(eye, eye.add(aim.scale(range + 0.5)),
 			ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
-		if (block.getType() != HitResult.Type.MISS) Vents.hit(level, block.getBlockPos(), p, damage);
+		if (block.getType() != HitResult.Type.MISS) {
+			Vents.hit(level, block.getBlockPos(), p, damage);
+			Crates.hit(level, block.getBlockPos(), p, damage);
+		}
+		Crates.sweep(level, p, yaw, range, arc, damage);
 		if (any) ping(p, stage >= 3 || move == MeleeRules.Move.HEAVY ? 1.6f : 1.0f);
 		noise(p, p.position(), w.noise);
 	}

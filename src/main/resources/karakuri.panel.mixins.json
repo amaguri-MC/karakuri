@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "amaguri.karakuri.panel.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["OptionsSaveMixin"],
+  "injectors": {"defaultRequire": 1}
+}

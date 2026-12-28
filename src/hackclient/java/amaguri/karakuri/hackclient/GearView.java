@@ -23,6 +23,9 @@ final class GearView implements HackView {
 	private int col;
 	private int heldRow = -1;
 	private int heldCol;
+	/** 最後に入れ替えてからの秒数と、ヒントの手（-1 は未計算）。 */
+	private float idle;
+	private int hintMove = -1;
 	private boolean finalOk;
 	private boolean midOk;
 
@@ -35,9 +38,9 @@ final class GearView implements HackView {
 
 	@Override
 	public String help(int line) {
-		if (line == 0) return "歯車箱を差し替え、右の錠へ目標の速さと向きを伝えよう。";
-		return board.mid < 0 ? "箱を選び、交換先を選ぶ。「逆」は反転、赤い軸は回しすぎ。"
-			: "中の留め金と右の錠を両方合わせる。「逆」は反転、赤は回しすぎ。";
+		if (line == 0) return "上の箱の数字を全部掛けて、目標と同じ速さ・向きにしよう。";
+		return board.mid < 0 ? "上と下の箱を入れ替える。「逆」が奇数個なら逆回り。赤は回しすぎ。"
+			: "中の留め金も同時に合わせる。「逆」が奇数個なら逆回り。赤は回しすぎ。";
 	}
 
 	@Override
@@ -97,6 +100,8 @@ final class GearView implements HackView {
 		int spare = r == 1 ? c : heldCol;
 		heldRow = -1;
 		if (!screen.move(socket * board.spares + spare)) return;
+		idle = 0;
+		hintMove = -1;
 		row = 0;
 		col = socket;
 		fly[0][socket][0] = trayX(spare) - socketX(socket);
@@ -192,7 +197,14 @@ final class GearView implements HackView {
 		Paint.plate(g, 262, AXIS - 22, 32, 44, f ? 0xFF2C5A38 : Paint.WOOD_DARK);
 		Paint.gear(g, 278, AXIS, 11, angle[n], f ? Paint.BRASS_LIGHT : Paint.BRASS);
 		target(g, 276, 123, board.targetExp(), board.targetReverse(), f);
-		Paint.centered(g, "目標", 276, 112 + 31, 30, Paint.BRASS_LIGHT);
+		Paint.centered(g, "目標", 276, 149, 30, Paint.BRASS_LIGHT);
+		// 今の値を目標のすぐ下に並べる
+		int e = board.expAfter(n);
+		boolean rv = board.reverseAfter(n);
+		Paint.centered(g, "今", 276, 162, 30, Paint.BRASS_LIGHT);
+		Paint.centered(g, speed(e), 276, 172, 32, e == board.targetExp() ? Paint.GREEN : Paint.CREAM);
+		Paint.centered(g, rv ? "逆" : "順", 276, 182, 32, rv == board.targetReverse() ? Paint.GREEN : Paint.CREAM);
+		hint(g, dt);
 		Paint.centered(g, "錠", 278, AXIS - 33, 30, Paint.BRASS_LIGHT);
 
 		if (board.mid >= 0) {
@@ -231,6 +243,21 @@ final class GearView implements HackView {
 		}
 	}
 
+	/** しばらく手が止まったら、次に入れ替える2つの箱を光らせる。 */
+	private void hint(GuiGraphicsExtractor g, float dt) {
+		idle += dt;
+		if (idle < 9 || heldRow >= 0 || board.solved()) return;
+		if (hintMove < 0) {
+			int[] path = board.solve();
+			if (path.length == 0) return;
+			hintMove = path[0];
+		}
+		int a = hintMove / board.spares, b = hintMove % board.spares;
+		int glow = ((int) (70 + 60 * Math.sin(idle * 5)) << 24) | 0xFFE080;
+		g.fill(socketX(a) - 4, SOCKET_Y - 4, socketX(a) + BOX_W + 4, SOCKET_Y + BOX_H + 4, glow);
+		g.fill(trayX(b) - 4, TRAY_Y - 4, trayX(b) + BOX_W + 4, TRAY_Y + BOX_H + 4, glow);
+	}
+
 	/** 回る軸。縞の流れる向きが回る向き。 */
 	private static void rod(GuiGraphicsExtractor g, int from, int to, float angle, boolean hot) {
 		g.fill(from, AXIS - 4, to, AXIS + 4, Paint.WOOD_DARK);
@@ -242,9 +269,9 @@ final class GearView implements HackView {
 
 	/** 目標の札。速さと向き、合えば緑の地。 */
 	private static void target(GuiGraphicsExtractor g, int cx, int y, int exp, boolean reverse, boolean ok) {
-		Paint.plate(g, cx - 18, y, 36, 18, ok ? 0xFF2C5A38 : 0xFF5A3A20);
-		Paint.text(g, speed(exp), cx - 15, y + 5, ok ? Paint.GREEN : Paint.CREAM);
-		Paint.turnArrow(g, cx + 10, y + 9, 4, !reverse, ok ? Paint.GREEN : Paint.BRASS_LIGHT);
+		Paint.plate(g, cx - 18, y, 36, 24, ok ? 0xFF2C5A38 : 0xFF5A3A20);
+		Paint.centered(g, speed(exp), cx, y + 3, 32, ok ? Paint.GREEN : Paint.CREAM);
+		Paint.centered(g, reverse ? "逆" : "順", cx, y + 13, 32, ok ? Paint.GREEN : reverse ? Paint.COPPER : Paint.BRASS_LIGHT);
 	}
 
 	/** 歯車箱。大きい歯車ほど速くする。2つ並びは向きそのまま、1つは反転。 */

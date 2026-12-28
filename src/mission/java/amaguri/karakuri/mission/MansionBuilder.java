@@ -1,5 +1,7 @@
 package amaguri.karakuri.mission;
 
+import amaguri.karakuri.loot.LockerBlock;
+import amaguri.karakuri.loot.LootInit;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -67,7 +69,11 @@ final class MansionBuilder {
 			while (next < p.cells.length) {
 				int i = p.cells[next++];
 				int x = i % Grid.SIZE, z = i / Grid.SIZE % Grid.SIZE, y = i / (Grid.SIZE * Grid.SIZE) + Grid.MIN_Y;
-				level.setBlock(new BlockPos(originX + x, BASE_Y + y, z), state(grid, x, y, z), FLAGS);
+				Mat m = grid.at(i);
+				BlockPos at = new BlockPos(originX + x, BASE_Y + y, z);
+				// 薬棚は上下を一緒に置く
+				if (m == Mat.LOOT_LOCKER) LockerBlock.place(level, at, DIRS[grid.dir(i)]);
+				else if (m != Mat.LOCKER_TOP) level.setBlock(at, state(grid, x, y, z), FLAGS);
 				placed++;
 				if ((next & 15) == 0 && System.nanoTime() - start > BUILD_NANOS) return false;
 			}
@@ -131,8 +137,8 @@ final class MansionBuilder {
 		boolean flip = g.flipped(i);
 		return switch (m) {
 			case BEAM, BEAM_LIGHT -> plain(m).setValue(BlockStateProperties.AXIS, d.getAxis());
-			case ST_DARK, ST_MARBLE, ST_STONE, ST_COPPER, ST_DEEP -> plain(m).setValue(BlockStateProperties.HORIZONTAL_FACING, d).setValue(BlockStateProperties.HALF, flip ? Half.TOP : Half.BOTTOM);
-			case FENCE, BARS, PANE -> plain(m).setValue(BlockStateProperties.NORTH, joins(g, x, y, z - 1)).setValue(BlockStateProperties.SOUTH, joins(g, x, y, z + 1))
+			case ST_DARK, ST_MARBLE, ST_STONE, ST_COPPER, ST_DEEP, ST_SOOT, ST_PAINT -> plain(m).setValue(BlockStateProperties.HORIZONTAL_FACING, d).setValue(BlockStateProperties.HALF, flip ? Half.TOP : Half.BOTTOM);
+			case FENCE, BARS, PANE, IRONBARS -> plain(m).setValue(BlockStateProperties.NORTH, joins(g, x, y, z - 1)).setValue(BlockStateProperties.SOUTH, joins(g, x, y, z + 1))
 				.setValue(BlockStateProperties.WEST, joins(g, x - 1, y, z)).setValue(BlockStateProperties.EAST, joins(g, x + 1, y, z));
 			case VINE -> {
 				BlockState s = plain(m).setValue(switch (d) {
@@ -143,14 +149,14 @@ final class MansionBuilder {
 				}, true);
 				yield s;
 			}
-			case LADDER, FURNACE, CHEST, VENT, GATE, CONSOLE, PICTURE_SKY, PICTURE_RED, PICTURE_GOLD, PICTURE_GREEN -> plain(m).setValue(BlockStateProperties.HORIZONTAL_FACING, d);
+			case LADDER, FURNACE, CHEST, VENT, GATE, CONSOLE, BELT, RAILBAR, LOOT_LOCKER, LOCKER_TOP, PICTURE_SKY, PICTURE_RED, PICTURE_GOLD, PICTURE_GREEN -> plain(m).setValue(BlockStateProperties.HORIZONTAL_FACING, d);
 			default -> plain(m);
 		};
 	}
 
 	private static boolean joins(Grid g, int x, int y, int z) {
 		Mat m = g.get(x, y, z);
-		return m == Mat.FENCE || m == Mat.BARS || m == Mat.PANE || m.form == Mat.Form.FULL || m.form == Mat.Form.GLASS && m != Mat.BARRIER && m != Mat.LEAF && m != Mat.BLOSSOM;
+		return m == Mat.FENCE || m == Mat.BARS || m == Mat.IRONBARS || m == Mat.PANE || m.form == Mat.Form.FULL || m.form == Mat.Form.GLASS && m != Mat.BARRIER && m != Mat.LEAF && m != Mat.BLOSSOM;
 	}
 
 	static BlockState plain(Mat m) {
@@ -259,6 +265,35 @@ final class MansionBuilder {
 			case GATE -> MansionBlocks.GATE.defaultBlockState();
 			case CONSOLE -> MansionBlocks.CONSOLE.defaultBlockState();
 			case CHEST -> Blocks.CHEST.defaultBlockState();
+			case SOOT -> Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
+			case MUD -> Blocks.MUD_BRICKS.defaultBlockState();
+			case CINDER -> Blocks.SMOOTH_BASALT.defaultBlockState();
+			case SAND -> Blocks.SMOOTH_RED_SANDSTONE.defaultBlockState();
+			case COAL -> Blocks.COAL_BLOCK.defaultBlockState();
+			case RUST -> Blocks.CUT_COPPER.waxed().exposed().defaultBlockState();
+			case GIRDER -> Blocks.POLISHED_BASALT.defaultBlockState();
+			case TILE -> Blocks.QUARTZ_BRICKS.defaultBlockState();
+			case ENAMEL -> Blocks.CONCRETE.white().defaultBlockState();
+			case PAINT -> Blocks.WARPED_PLANKS.defaultBlockState();
+			case OLIVE -> Blocks.CONCRETE.green().defaultBlockState();
+			case BALLAST -> Blocks.ANDESITE.defaultBlockState();
+			case CALCITE -> Blocks.CALCITE.defaultBlockState();
+			case MOLTEN -> MansionBlocks.MOLTEN.defaultBlockState();
+			case CLOUD -> MansionBlocks.CLOUD.defaultBlockState();
+			case BELT -> MansionBlocks.BELT.defaultBlockState();
+			case RAILBAR -> MansionBlocks.RAILBAR.defaultBlockState();
+			case DRAFT -> MansionBlocks.DRAFT.defaultBlockState();
+			case ST_SOOT -> Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS.defaultBlockState();
+			case ST_PAINT -> Blocks.WARPED_STAIRS.defaultBlockState();
+			case SL_SOOT -> Blocks.POLISHED_BLACKSTONE_BRICK_SLAB.defaultBlockState();
+			case SL_PAINT -> Blocks.WARPED_SLAB.defaultBlockState();
+			case TOP_SOOT -> top(Blocks.POLISHED_BLACKSTONE_BRICK_SLAB);
+			case TOP_PAINT -> top(Blocks.WARPED_SLAB);
+			case IRONBARS -> Blocks.IRON_BARS.defaultBlockState();
+			case PEARL -> Blocks.PEARLESCENT_FROGLIGHT.defaultBlockState();
+			case LOOT_CRATE -> LootInit.CRATE.defaultBlockState();
+			case LOOT_BARREL -> LootInit.BARREL.defaultBlockState();
+			case LOOT_LOCKER, LOCKER_TOP -> LootInit.LOCKER.defaultBlockState();
 		};
 	}
 

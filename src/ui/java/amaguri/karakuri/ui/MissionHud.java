@@ -3,6 +3,7 @@ package amaguri.karakuri.ui;
 import amaguri.karakuri.Alert;
 import amaguri.karakuri.MissionType;
 import amaguri.karakuri.Outfit;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.client.ClientState;
 import amaguri.karakuri.moveclient.MoveClientInit;
 import amaguri.karakuri.net.MissionSyncPayload;
@@ -11,18 +12,69 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.player.LocalPlayer;
 
 /** 仕事中だけ出すHUD。画面中央には何も置かない。 */
 final class MissionHud implements HudElement {
+	private static final long GLOW_MS = 700;
+
+	private LocalPlayer watched;
+	private float lastHealth, lastEnergy;
+	private long healedAt, chargedAt;
+	private int healed;
+
+	/** 増えた瞬間を覚える。からくり力は自然回復では光らせない。 */
+	private void watch(Minecraft mc) {
+		float health = mc.player.getHealth(), energy = ClientState.energy;
+		if (watched == mc.player) {
+			long now = System.currentTimeMillis();
+			if (health >= lastHealth + 2) {
+				healedAt = now;
+				healed = Math.round(health - lastHealth);
+			}
+			if (energy >= lastEnergy + 8) chargedAt = now;
+		} else {
+			healedAt = chargedAt = 0;
+		}
+		watched = mc.player;
+		lastHealth = health;
+		lastEnergy = energy;
+	}
+
+	/** 0〜1。光り終わったら0。 */
+	private static float glow(long since) {
+		return Math.max(0f, 1f - (System.currentTimeMillis() - since) / (float) GLOW_MS);
+	}
+
+	private void hearts(GuiGraphicsExtractor g, Font font) {
+		float k = glow(healedAt);
+		if (k <= 0) return;
+		int x = g.guiWidth() / 2 - 92, y = g.guiHeight() - 40;
+		g.fill(x, y, x + 83, y + 11, (int) (k * 110) << 24 | 0xFFF0A0);
+		g.outline(x - 1, y - 1, 85, 13, (int) (k * 255) << 24 | 0xFFE060);
+		Draw.outlined(g, "+" + healed, x + 86, y - 2 - (1f - k) * 6, 1f, 0xFFFFE060);
+	}
+
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
 		Minecraft mc = Minecraft.getInstance();
 		MissionSyncPayload m = ClientState.mission;
-		if (!m.active() || mc.player == null || mc.gui.hud.isHidden()) return;
-		if (!mc.getDebugOverlay().showDebugScreen()) order(g, mc.font, m);
-		alert(g, mc.font, m);
+		if (mc.player == null) return;
+		// 稽古場では道具とからくり力だけを出す
+		boolean drill = Realms.training(mc.player.level());
+		if (!m.active() && !drill) {
+			watched = null;
+			return;
+		}
+		watch(mc);
+		if (mc.gui.hud.isHidden()) return;
+		if (m.active()) {
+			if (!mc.getDebugOverlay().showDebugScreen()) order(g, mc.font, m);
+			alert(g, mc.font, m);
+		}
 		tools(g, mc.font, Outfit.get(mc.player).skills);
-		if (m.hasMarker()) marker(g, mc, m);
+		hearts(g, mc.font);
+		if (m.active() && m.hasMarker()) marker(g, mc, m);
 	}
 
 	private void order(GuiGraphicsExtractor g, Font font, MissionSyncPayload m) {
@@ -84,6 +136,10 @@ final class MissionHud implements HudElement {
 			g.fill(x, y, x + 11, y + 10, usable ? Draw.WOOD : Draw.WOOD_DARK);
 			g.text(font, key, x + 6 - font.width(key) / 2, y + 1, usable ? Draw.BRASS_LIGHT : 0xFF80705A, false);
 			Draw.text(g, a.jaName(), x + 12, y + 1, Draw.fit(a.jaName(), rowW - 12, 1f), usable ? Draw.INK : 0xFF9A8C74, false);
+		}
+		float k = glow(chargedAt);
+		if (k > 0) {
+			Draw.disc(g, x + rowW / 2, top - 18, 16 + (int) (4 * (1f - k)), (int) (k * 190) << 24 | 0xFFE060);
 		}
 		clock(g, font, x + rowW / 2, top - 18, ClientState.energy);
 	}

@@ -1,6 +1,7 @@
 package amaguri.karakuri.outfit;
 
 import amaguri.karakuri.guard.GuardEntity;
+import amaguri.karakuri.loot.Crates;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -19,7 +20,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** 花火師。どれもブロックは壊さず、怪盗には当たらない。 */
+/** 花火師。どれも壊すのは箱だけで、怪盗には当たらない。 */
 final class Firework {
 	private static final int[] COLORS = {0xE8473F, 0xF2B134, 0x4FB36B, 0x4A8FE0, 0xB56BD6};
 
@@ -96,6 +97,7 @@ final class Firework {
 			for (GuardEntity g : Targets.around(level, pos, 3)) {
 				if (Effects.visible(level, pos, Targets.center(g), p)) Targets.hurt(level, p, g, 12);
 			}
+			Crates.blast(level, pos, 3, p, 12);
 			Targets.noise(level, pos, 16);
 		}
 
@@ -151,6 +153,7 @@ final class Firework {
 				if (target != null && best <= 1) {
 					Targets.hurt(level, p, target, 8);
 					burst(level, m.pos, 0.8);
+					Crates.blast(level, m.pos, 1.5, p, 8);
 					Effects.sound(level, m.pos, SoundEvents.FIREWORK_ROCKET_BLAST, 1f, 1.5f);
 					Effects.discard(m.body);
 					return true;
@@ -224,6 +227,7 @@ final class Firework {
 			if (i < 0 || i % 2 != 0 || i / 2 >= points.size()) return true;
 			Vec3 at = points.get(i / 2).add(0, 0.8, 0);
 			burst(level, at, 1);
+			Crates.blast(level, at, 2, p, 12);
 			Effects.sound(level, at, SoundEvents.FIREWORK_ROCKET_BLAST, 1.5f, 1.1f);
 			for (GuardEntity g : Targets.around(level, at, 2)) {
 				if (Effects.visible(level, at, Targets.center(g), p) && hit.add(g.getUUID())) Targets.hurt(level, p, g, 12);
@@ -258,6 +262,7 @@ final class Firework {
 			Effects.sound(level, top, SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, 4f, 0.7f);
 			Effects.sound(level, top, SoundEvents.FIREWORK_ROCKET_TWINKLE, 3f, 1f);
 			for (GuardEntity g : Targets.around(level, p.position(), 12)) Targets.hurt(level, p, g, 40);
+			Crates.blast(level, p.position().add(0, 1, 0), 12, p, 40);
 			Targets.noise(level, p.position(), 32);
 		}
 	}

@@ -28,5 +28,7 @@ public final class Net {
 		PayloadTypeRegistry.clientboundPlay().register(HitPayload.TYPE, HitPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(HackOpenPayload.TYPE, HackOpenPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(HackStatePayload.TYPE, HackStatePayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(TrainingPayload.TYPE, TrainingPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(LessonPayload.TYPE, LessonPayload.CODEC);
 	}
 }

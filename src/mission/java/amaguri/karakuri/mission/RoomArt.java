@@ -2,13 +2,14 @@ package amaguri.karakuri.mission;
 
 import static amaguri.karakuri.mission.Mat.*;
 
+import amaguri.karakuri.Stage;
 import amaguri.karakuri.mission.Gadget.Kind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
 /** 部屋の型ごとの造り（MC非依存・全部この屋敷のための設計）。 */
-final class RoomArt {
+class RoomArt {
 	/** 部屋を塗った結果、設計図へ渡す物。 */
 	static final class Out {
 		/** 目標を置く場所（足元）。 */
@@ -16,16 +17,20 @@ final class RoomArt {
 		final List<Gadget> gadgets = new ArrayList<>();
 		/** わざと暗くする範囲 {x0,z0,x1,z1}（屋敷の座標）。 */
 		final List<int[]> shadows = new ArrayList<>();
+		/** 大槌の下や帯の上（人形や箱を置かない）。 */
+		final List<int[]> hazards = new ArrayList<>();
 	}
 
-	private final Brush b;
-	private final Random r;
-	private final int room;
-	private final Out out = new Out();
-	private final int X, Z, T;
+	final Brush b;
+	final Random r;
+	final int room;
+	final Out out = new Out();
+	final Stage stage;
+	final int X, Z, T;
 
-	private RoomArt(Brush b, int room) {
+	RoomArt(Brush b, int room, Stage stage) {
 		this.b = b;
+		this.stage = stage;
 		this.r = b.r;
 		this.room = room;
 		X = b.W - 1;
@@ -33,8 +38,18 @@ final class RoomArt {
 		T = b.H - 1;
 	}
 
-	static Out paint(RoomKind kind, Brush b, int room) {
-		RoomArt a = new RoomArt(b, room);
+	static Out paint(RoomKind kind, Brush b, int room, Stage stage) {
+		RoomArt a = switch (kind.wing) {
+			case FORGE -> new FoundryArt(b, room);
+			case RAIL -> new StationArt(b, room);
+			default -> new ManorArt(b, room, stage);
+		};
+		a.draw(kind);
+		return a.out;
+	}
+
+	void draw(RoomKind kind) {
+		RoomArt a = this;
 		switch (kind) {
 			case ENTRANCE -> a.entrance();
 			case BALLROOM -> a.ballroom();
@@ -62,27 +77,33 @@ final class RoomArt {
 			case VAULT_BLADE -> a.vaultBlade();
 			case VAULT_GLOW -> a.vaultGlow();
 			case BOSS_HALL -> a.bossHall();
+			default -> throw new IllegalStateException("造りがない " + kind);
 		}
-		return a.out;
 	}
 
 	// ===== 共通の部品 =====
 
-	private void focus(int x, int y, int z) {
+	void focus(int x, int y, int z) {
 		out.focus = b.spot(x, y, z);
 	}
 
-	private void shadow(int x0, int z0, int x1, int z1) {
+	void shadow(int x0, int z0, int x1, int z1) {
 		Spot p = b.spot(x0, 0, z0), q = b.spot(x1, 0, z1);
 		out.shadows.add(new int[] {Math.min(p.x(), q.x()), Math.min(p.z(), q.z()), Math.max(p.x(), q.x()), Math.max(p.z(), q.z())});
 	}
 
+	/** 人形の持ち場や箱を置かない範囲（部屋の座標）。 */
+	void hazard(int x0, int z0, int x1, int z1) {
+		Spot p = b.spot(x0, 0, z0), q = b.spot(x1, 0, z1);
+		out.hazards.add(new int[] {Math.min(p.x(), q.x()), Math.min(p.z(), q.z()), Math.max(p.x(), q.x()), Math.max(p.z(), q.z())});
+	}
+
 	/** axis: 0=x 1=y 2=z（部屋の座標）。 */
-	private int axis(int a) {
+	int axis(int a) {
 		return a == 1 ? 1 : (b.rot & 1) == 0 ? a : 2 - a;
 	}
 
-	private void gadget(Kind k, double x, double y, double z, int axis, double size, double speed, double reach, int moveAxis, int phase) {
+	void gadget(Kind k, double x, double y, double z, int axis, double size, double speed, double reach, int moveAxis, int phase) {
 		double[] p = b.map(x, z);
 		// 反転・回転で進む向きが逆になる分は符号で持つ
 		double sign = 1;
@@ -93,12 +114,12 @@ final class RoomArt {
 		out.gadgets.add(new Gadget(k, room, p[0], b.oy + y, p[1], axis(axis), size, speed, reach * sign, axis(moveAxis), phase));
 	}
 
-	private void gear(double x, double y, double z, int axis, double size, double speed) {
+	void gear(double x, double y, double z, int axis, double size, double speed) {
 		gadget(Kind.GEAR, x, y, z, axis, size, speed, 0, 1, 0);
 	}
 
 	/** 床・壁・天井。壁は腰板・壁紙・上の帯の3段。 */
-	private void shell(Mat floor, Mat dado, Mat paper, Mat trim, Mat ceil) {
+	void shell(Mat floor, Mat dado, Mat paper, Mat trim, Mat ceil) {
 		b.f(0, 0, 0, X, 0, Z, floor);
 		b.f(0, T, 0, X, T, Z, ceil);
 		for (int y = 1; y < T; y++) {
@@ -108,7 +129,7 @@ final class RoomArt {
 	}
 
 	/** 壁から張り出す柱（8ブロックおき・扉を避ける）と天井際の飾り。 */
-	private void pilasters(Mat m, Mat foot, Mat corniceTop) {
+	void pilasters(Mat m, Mat foot, Mat corniceTop) {
 		for (int x = 0; x <= X; x += 8) for (int s = 0; s < 2; s++) {
 			// 低い部屋では1マス幅にして重くしない
 			if (s == 1 && T < 8 && x + 7 < X) continue;
@@ -123,19 +144,19 @@ final class RoomArt {
 		if (corniceTop != null) b.ring(1, 1, X - 1, Z - 1, T - 1, corniceTop);
 	}
 
-	private void post(int x, int z, Mat m, Mat foot) {
+	void post(int x, int z, Mat m, Mat foot) {
 		b.f(x, 1, z, x, T - 1, z, m);
 		b.s(x, 1, z, foot);
 	}
 
 	/** 格天井。 */
-	private void coffer(Mat beam, int step) {
+	void coffer(Mat beam, int step) {
 		for (int x = step; x < X; x += step) b.f(x, T - 1, 1, x, T - 1, Z - 1, beam, 0);
 		for (int z = step; z < Z; z += step) b.f(1, T - 1, z, X - 1, T - 1, z, beam, 1);
 	}
 
 	/** かまぼこ形の天井（x 方向に曲がる）。 */
-	private void vault(Mat m) {
+	void vault(Mat m) {
 		int half = b.W / 2;
 		int rise = Math.min(4, b.H - 5);
 		for (int x = 1; x < X; x++) {
@@ -146,7 +167,7 @@ final class RoomArt {
 	}
 
 	/** ピクチャーレール風の額。壁の内側 (x,z) に張る。 */
-	private void frame(int x, int y, int z, int d) {
+	void frame(int x, int y, int z, int d) {
 		Mat[] art = {PICTURE_SKY, PICTURE_RED, PICTURE_GOLD, PICTURE_GREEN};
 		Mat a = art[r.nextInt(4)];
 		boolean along = d == 0 || d == 2;
@@ -156,29 +177,94 @@ final class RoomArt {
 		}
 	}
 
-	private void plant(int x, int z, int y) {
+	void plant(int x, int z, int y) {
 		b.s(x, y, z, SOIL);
 		b.s(x, y + 1, z, LEAF);
 		if (r.nextBoolean()) b.s(x, y + 2, z, BLOSSOM);
 	}
 
-	private void crates(int x, int z, int y, int n) {
+	void crates(int x, int z, int y, int n) {
 		b.f(x, y, z, x + n - 1, y, z + n - 1, BARREL);
 		b.s(x + r.nextInt(n), y + 1, z + r.nextInt(n), BARREL);
 		if (n > 2) b.f(x, y + 1, z, x + 1, y + 1, z + 1, r.nextBoolean() ? HAY : BARREL);
 	}
 
 	/** 手すり（床の上、1段）。 */
-	private void rail(int x0, int z0, int x1, int z1, int y, Mat m) {
+	void rail(int x0, int z0, int x1, int z1, int y, Mat m) {
 		b.f(x0, y, z0, x1, y, z1, m);
 	}
 
-	private void lampPost(int x, int z, int y, int h, Mat m) {
+	/** 24×24 の床に、幅2の道の迷路を作る。まん中に広場、壁の所々に低い抜け穴。 */
+	void maze(Mat wall, Mat post, int height, Mat lintel) {
+		int n = 7;
+		boolean[][] east = new boolean[n][n], south = new boolean[n][n], seen = new boolean[n][n];
+		java.util.ArrayDeque<int[]> stack = new java.util.ArrayDeque<>();
+		stack.push(new int[] {0, 0});
+		seen[0][0] = true;
+		while (!stack.isEmpty()) {
+			int[] c = stack.peek();
+			List<Integer> to = new ArrayList<>();
+			for (int d = 0; d < 4; d++) {
+				int x = c[0] + Grid.DX[d], z = c[1] + Grid.DZ[d];
+				if (x >= 0 && z >= 0 && x < n && z < n && !seen[x][z]) to.add(d);
+			}
+			if (to.isEmpty()) {
+				stack.pop();
+				continue;
+			}
+			int d = to.get(r.nextInt(to.size())), x = c[0] + Grid.DX[d], z = c[1] + Grid.DZ[d];
+			if (d == 1) east[c[0]][c[1]] = true;
+			if (d == 3) east[x][z] = true;
+			if (d == 2) south[c[0]][c[1]] = true;
+			if (d == 0) south[x][z] = true;
+			seen[x][z] = true;
+			stack.push(new int[] {x, z});
+		}
+		for (int i = 0; i < n; i++) for (int k = 0; k < n; k++) {
+			int x = 1 + i * 3, z = 1 + k * 3;
+			if (i < n - 1 && !east[i][k] && r.nextInt(10) > 2) side(x + 2, z, x + 2, z + 1, wall, height, lintel);
+			if (k < n - 1 && !south[i][k] && r.nextInt(10) > 2) side(x, z + 2, x + 1, z + 2, wall, height, lintel);
+			if (i < n - 1 && k < n - 1) b.f(x + 2, 1, z + 2, x + 2, height, z + 2, post);
+		}
+		b.f(9, 1, 9, 14, height, 14, AIR);
+	}
+
+	private void side(int x0, int z0, int x1, int z1, Mat wall, int height, Mat lintel) {
+		b.f(x0, 1, z0, x1, height, z1, wall);
+		if (r.nextInt(6) > 0) return;
+		b.f(x0, 1, z0, x1, 1, z1, AIR);
+		b.f(x0, 2, z0, x1, 2, z1, lintel);
+	}
+
+	/** 壁ぞいの4辺の張り出し（幅4）と手すり。 */
+	void ledges(int y, Mat floor, Mat rail, Mat edge) {
+		for (int[] e : new int[][] {{1, 1, X - 1, 4}, {1, Z - 4, X - 1, Z - 1}, {1, 1, 4, Z - 1}, {X - 4, 1, X - 1, Z - 1}}) b.f(e[0], y, e[1], e[2], y, e[3], floor);
+		b.ring(4, 4, X - 4, Z - 4, y - 1, edge);
+		b.ring(4, 4, X - 4, Z - 4, y + 1, rail);
+	}
+
+	/** 張り出しの内側を1階ぶん登る階段（幅2）。西側は南へ z から、東側は北へ z から登る。y は登り口の床。 */
+	void climb(boolean west, int z, int y, Mat stair, Mat floor, Mat rail) {
+		int x0 = west ? 5 : X - 6, x1 = x0 + 1, s = west ? 1 : -1, ledge = west ? 4 : X - 4, open = west ? 7 : X - 7, end = z + 8 * s;
+		if (y > 0) {
+			b.f(x0, y, z - 2 * s, x1, y, z - s, floor);
+			b.f(open, y + 1, z - 3 * s, open, y + 1, z - s, rail);
+			b.f(x0, y + 1, z - 3 * s, x1, y + 1, z - 3 * s, rail);
+			b.f(ledge, y + 1, z - 2 * s, ledge, y + 1, z - s, AIR);
+		}
+		b.flight(x0, z, west ? 2 : 0, 2, y + 1, 8, stair, null);
+		b.f(x0, y + 8, end, x1, y + 8, end + s, floor);
+		b.f(ledge, y + 9, end, ledge, y + 9, end + s, AIR);
+		b.f(open, y + 9, end, open, y + 9, end + 2 * s, rail);
+		b.f(x0, y + 9, end + 2 * s, x1, y + 9, end + 2 * s, rail);
+	}
+
+	void lampPost(int x, int z, int y, int h, Mat m) {
 		b.f(x, y, z, x, y + h - 1, z, m);
 		b.s(x, y + h, z, LANTERN);
 	}
 
-	private void tree(int x, int z, int y, int h, int radius, Mat leaf) {
+	void tree(int x, int z, int y, int h, int radius, Mat leaf) {
 		for (int i = 0; i < h; i++) b.s(x, y + i, z, TRUNK);
 		for (int d = 0; d < 4; d++) b.s(x + Grid.DX[d], y, z + Grid.DZ[d], TRUNK);
 		for (int dy = -1; dy <= radius; dy++) for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
@@ -190,7 +276,7 @@ final class RoomArt {
 	}
 
 	/** 見上げるほどの花。 */
-	private void giantFlower(int x, int z, int y, int h, Mat petal) {
+	void giantFlower(int x, int z, int y, int h, Mat petal) {
 		for (int i = 0; i < h; i++) b.s(x, y + i, z, GREEN);
 		int t = y + h;
 		b.s(x, t, z, SHROOM);
@@ -207,27 +293,27 @@ final class RoomArt {
 	}
 
 	/** 壁ぎわの配管。 */
-	private void pipeX(int z, int y, int x0, int x1, Mat m) {
+	void pipeX(int z, int y, int x0, int x1, Mat m) {
 		b.f(x0, y, z, x1, y, z, m);
 		for (int x = x0 + 2; x < x1; x += 5) b.s(x, y, z, CHISEL);
 	}
 
 	/** 絨毯（床の上に置く。物があれば避ける）。 */
-	private void rug(int x0, int z0, int x1, int z1, Mat m, Mat edge) {
+	void rug(int x0, int z0, int x1, int z1, Mat m, Mat edge) {
 		for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) {
 			if (b.get(x, 1, z) != AIR || !b.get(x, 0, z).standable()) continue;
 			b.s(x, 1, z, edge != null && (x == x0 || x == x1 || z == z0 || z == z1) ? edge : m);
 		}
 	}
 
-	private void pedestalSteps(int x, int z, int radius, int y, Mat step, Mat top) {
+	void pedestalSteps(int x, int z, int radius, int y, Mat step, Mat top) {
 		b.ring(x - radius, z - radius, x + radius, z + radius, y, step);
 		b.f(x - radius + 1, y, z - radius + 1, x + radius - 1, y, z + radius - 1, top);
 	}
 
 	// ===== 迎賓棟 =====
 
-	private void entrance() {
+	void entrance() {
 		shell(MARBLE, ROSEWOOD, PLASTER, GILT, DARKWOOD);
 		b.checker(1, 1, X - 1, Z - 1, 0, 2, MARBLE, ANDESITE);
 		// 玄関の大扉（外へは開かない）
@@ -274,7 +360,7 @@ final class RoomArt {
 		focus(12, 1, 9);
 	}
 
-	private void ballroom() {
+	void ballroom() {
 		shell(MARBLE, ROSEWOOD, PLASTER, GILT, PLASTER);
 		b.checker(1, 1, X - 1, Z - 1, 0, 2, MARBLE, ROSEWOOD);
 		// 床の大きな花時計の模様
@@ -325,7 +411,7 @@ final class RoomArt {
 		focus(20, 1, 16);
 	}
 
-	private void column(int x, int z) {
+	void column(int x, int z) {
 		b.f(x, 1, z, x, 7, z, PILLAR_PALE);
 		b.s(x, 1, z, GILT);
 		b.s(x, 7, z, GILT);
@@ -333,7 +419,7 @@ final class RoomArt {
 		b.s(x, 10, z, GILT);
 	}
 
-	private void vaultZ() {
+	void vaultZ() {
 		for (int i = 0; i < 4; i++) {
 			int drop = 4 - i;
 			b.f(1, T - drop, 1 + i, X - 1, T - 1, 1 + i, PLASTER);
@@ -343,7 +429,7 @@ final class RoomArt {
 		}
 	}
 
-	private void dining() {
+	void dining() {
 		shell(PARQUET, DARKWOOD, r.nextBoolean() ? CRIMSON : TEAL, GILT, DARKWOOD);
 		pilasters(PILLAR, BRASS, TOP_DARK);
 		rug(4, 5, X - 4, Z - 5, r.nextBoolean() ? RED_CARPET : BLUE_CARPET, GOLD_CARPET);
@@ -371,7 +457,7 @@ final class RoomArt {
 		focus(18, 1, 8);
 	}
 
-	private void lounge() {
+	void lounge() {
 		shell(PARQUET, DARKWOOD, TEAL, PILLAR, DARKWOOD);
 		pilasters(PILLAR, BRASS, null);
 		// 暖炉と本棚（奥の壁いっぱい）
@@ -395,7 +481,7 @@ final class RoomArt {
 		focus(8, 1, 9);
 	}
 
-	private void portrait() {
+	void portrait() {
 		shell(PARQUET, DARKWOOD, CRIMSON, GILT, PLASTER);
 		pilasters(PILLAR, BRASS, TOP_DARK);
 		vault(PLASTER);
@@ -418,13 +504,13 @@ final class RoomArt {
 		focus(16, 1, 4);
 	}
 
-	private Mat QUARTZ() {
+	Mat QUARTZ() {
 		return PILLAR_PALE;
 	}
 
 	// ===== 時計塔のまわり =====
 
-	private void library() {
+	void library() {
 		shell(SPRUCE, DARKWOOD, PALE, PILLAR, DARKWOOD);
 		// 中2階
 		for (int[] e : new int[][] {{1, 1, X - 1, 4}, {1, Z - 4, X - 1, Z - 1}, {1, 1, 4, Z - 1}, {X - 4, 1, X - 1, Z - 1}}) b.f(e[0], 8, e[1], e[2], 8, e[3], SPRUCE);
@@ -471,41 +557,12 @@ final class RoomArt {
 		shadow(X - 4, 1, X - 1, 4);
 	}
 
-	private void clockTower() {
+	void clockTower() {
 		shell(ANDESITE, STONEBRICK, BRICK, GILT, DARKWOOD);
 		for (int y = 1; y < T; y++) for (int[] c : new int[][] {{1, 1}, {1, Z - 1}, {X - 1, 1}, {X - 1, Z - 1}}) b.s(c[0], y, c[1], PILLAR);
 		b.disc(12, 12, 6.5, 0, GILT);
 		b.disc(12, 12, 5.8, 0, NAVY);
-		// 壁に沿って回る階段。各階の踊り場は扉の前の回廊になる
-		int y = 0;
-		int[][] legs = {{3, 0}, {0, 1}, {1, 2}, {2, 3}};
-		// 1周で8段ずつ4辺＝16上がる。2階(16)と4階(32)に回廊
-		for (int turn = 0; turn < 2; turn++) {
-			int base = turn * 16;
-			// 西: 南へ、南: 東へ、東: 北へ、北: 西へ と登る（踊り場は角）
-			ramp(1, 5, 2, base + 1, 5);
-			landing(1, 10, 4, 14, base + 5);
-			ramp(1, 15, 2, base + 6, 3);
-			landing(1, 18, 5, Z - 1, base + 8);
-			ramp(6, Z - 3, 1, base + 9, 4);
-			landing(10, Z - 3, 13, Z - 1, base + 12);
-			ramp(14, Z - 3, 1, base + 13, 4);
-			landing(18, Z - 3, X - 1, Z - 1, base + 16);
-			// 回廊
-			for (int[] e : new int[][] {{1, 1, X - 1, 3}, {1, Z - 3, X - 1, Z - 1}, {X - 3, 1, X - 1, Z - 1}}) b.f(e[0], base + 16, e[1], e[2], base + 16, e[3], PARQUET);
-			b.f(1, base + 16, 1, 3, base + 16, 4, PARQUET);
-			b.f(4, base + 17, 3, X - 4, base + 17, 3, FENCE);
-			b.f(X - 3, base + 17, 4, X - 3, base + 17, Z - 4, FENCE);
-			b.f(5, base + 17, Z - 3, X - 4, base + 17, Z - 3, FENCE);
-			b.f(1, base + 17, 4, 3, base + 17, 4, AIR);
-			for (int lx : new int[] {4, X - 3}) b.s(lx, base + 17, 3, LANTERN);
-		}
-		// 西側の扉へ通じる3つ目の回廊（最上階）
-		b.f(1, 32, 9, 3, 32, 14, PARQUET);
-		b.f(1, 32, 5, 3, 32, 8, PARQUET);
-		b.f(4, 33, 5, 4, 33, 14, FENCE);
-		b.f(1, 33, 15, 3, 33, 15, FENCE);
-		b.f(1, 33, 5, 3, 36, 14, AIR);
+		spiral(2, ST_DARK, PARQUET, FENCE, TOP_DARK, LANTERN);
 		// 四面の文字盤（硝子）
 		for (int d = 0; d < 4; d++) clockFace(d);
 		// 振り子と大歯車
@@ -528,23 +585,77 @@ final class RoomArt {
 		focus(12, 1, 15);
 	}
 
-	/** 塔の壁ぞいの坂（幅3）。 */
-	private void ramp(int x, int z, int d, int y0, int n) {
-		b.flight(x, z, d, 3, y0, n, ST_DARK, null);
-		boolean alongZ = d == 0 || d == 2;
-		for (int i = 0; i < n; i++) {
-			int px = alongZ ? x + 3 : x + i, pz = alongZ ? z + i : z - 1;
-			b.s(px, y0 + i, pz, TOP_DARK);
-			b.s(px, y0 + i + 1, pz, FENCE);
+	Mat rampStair = ST_DARK, rampEdge = TOP_DARK, rampRail = FENCE, rampFloor = PARQUET;
+
+	/** 24×24 の部屋の壁を回る階段。1周で16上がり、16ごとに扉の前の回廊がある。 */
+	void spiral(int turns, Mat stair, Mat floor, Mat rail, Mat edge, Mat lamp) {
+		rampStair = stair;
+		rampEdge = edge;
+		rampRail = rail;
+		rampFloor = floor;
+		// 壁に沿って回る階段。各階の踊り場は扉の前の回廊になる
+		// 1周で8段ずつ4辺＝16上がる。2階(16)と4階(32)に回廊
+		for (int turn = 0; turn < turns; turn++) {
+			int base = turn * 16;
+			// 西: 南へ、南: 東へ、東: 北へ、北: 西へ と登る（踊り場は角）
+			ramp(1, 5, 2, base + 1, 5);
+			landing(1, 10, 4, 14, base + 5);
+			ramp(1, 15, 2, base + 6, 3);
+			landing(1, 18, 5, Z - 1, base + 8);
+			ramp(6, Z - 3, 1, base + 9, 4);
+			landing(10, Z - 3, 13, Z - 1, base + 12);
+			ramp(14, Z - 3, 1, base + 13, 4);
+			landing(18, Z - 3, X - 1, Z - 1, base + 16);
+			// 回廊
+			for (int[] e : new int[][] {{1, 1, X - 1, 3}, {X - 3, 1, X - 1, Z - 1}}) b.f(e[0], base + 16, e[1], e[2], base + 16, e[3], floor);
+			b.f(1, base + 16, 1, 3, base + 16, 4, floor);
+			b.f(4, base + 17, 3, X - 4, base + 17, 3, rail);
+			b.f(X - 3, base + 17, 4, X - 3, base + 17, Z - 4, rail);
+			b.f(20, base + 17, Z - 3, X - 4, base + 17, Z - 3, rail);
+			if (turn == 0) {
+				// 南の扉へは、登ってきた坂の内側を回る板道で
+				b.f(9, 16, Z - 6, 13, 16, Z - 1, floor);
+				b.f(14, 16, Z - 6, 19, 16, Z - 5, floor);
+				b.f(18, 16, Z - 4, 19, 16, Z - 4, floor);
+				b.f(9, 17, Z - 7, 20, 17, Z - 7, rail);
+				b.f(9, 16, Z - 7, 20, 16, Z - 7, edge);
+				b.f(8, 17, Z - 7, 8, 17, Z - 1, rail);
+				b.f(8, 16, Z - 7, 8, 16, Z - 1, edge);
+				b.f(20, 16, Z - 6, 20, 16, Z - 4, edge);
+				b.f(20, 17, Z - 6, 20, 17, Z - 3, rail);
+				b.f(18, 17, Z - 4, 19, 17, Z - 3, AIR);
+				b.f(9, 17, Z - 6, 13, 19, Z - 1, AIR);
+			}
+			b.f(1, base + 17, 4, 3, base + 17, 4, AIR);
+			for (int lx : new int[] {4, X - 3}) b.s(lx, base + 17, 3, lamp);
+		}
+		if (turns >= 2) {
+			// 西側の扉へ通じる3つ目の回廊（最上階）
+			b.f(1, 32, 9, 3, 32, 14, floor);
+			b.f(1, 32, 5, 3, 32, 8, floor);
+			b.f(4, 33, 5, 4, 33, 14, rail);
+			b.f(1, 33, 15, 3, 33, 15, rail);
+			b.f(1, 33, 5, 3, 36, 14, AIR);
 		}
 	}
 
-	private void landing(int x0, int z0, int x1, int z1, int y) {
-		b.f(x0, y, z0, x1, y, z1, PARQUET);
+	/** 塔の壁ぞいの坂（幅3）。 */
+	void ramp(int x, int z, int d, int y0, int n) {
+		b.flight(x, z, d, 3, y0, n, rampStair, null);
+		boolean alongZ = d == 0 || d == 2;
+		for (int i = 0; i < n; i++) {
+			int px = alongZ ? x + 3 : x + i, pz = alongZ ? z + i : z - 1;
+			b.s(px, y0 + i, pz, rampEdge);
+			b.s(px, y0 + i + 1, pz, rampRail);
+		}
+	}
+
+	void landing(int x0, int z0, int x1, int z1, int y) {
+		b.f(x0, y, z0, x1, y, z1, rampFloor);
 		b.f(x0, y + 1, z0, x1, y + 3, z1, AIR);
 	}
 
-	private void clockFace(int d) {
+	void clockFace(int d) {
 		for (int u = -5; u <= 5; u++) for (int v = -5; v <= 5; v++) {
 			double q = Math.sqrt(u * u + v * v);
 			if (q > 5.3) continue;
@@ -559,7 +670,7 @@ final class RoomArt {
 		}
 	}
 
-	private void dial() {
+	void dial() {
 		shell(NAVY, STONEBRICK, NAVY, GILT, NAVY);
 		b.checker(1, 1, X - 1, Z - 1, 0, 1, NAVY, ANDESITE);
 		// 奥の壁いっぱいの硝子の文字盤
@@ -584,7 +695,7 @@ final class RoomArt {
 		focus(8, 1, 8);
 	}
 
-	private void chasm() {
+	void chasm() {
 		shell(ANDESITE, STONEBRICK, BRICK, GILT, DARKWOOD);
 		// 両岸は2階、真ん中は1階の床。橋の中央 10 ブロックが落ちている
 		b.f(1, 1, 1, X - 1, 7, 6, STONEBRICK);
@@ -641,7 +752,7 @@ final class RoomArt {
 
 	// ===== 温室棟 =====
 
-	private void glasshouse() {
+	void glasshouse() {
 		shell(MOSS, STONEBRICK, GLASS, COPPER_GREEN, GLASS);
 		for (int i = 0; i <= X; i++) if (i % 4 == 0 || i == X) {
 			b.f(i, 3, 0, i, T, 0, COPPER_GREEN);
@@ -702,14 +813,14 @@ final class RoomArt {
 		focus(16, 1, 12);
 	}
 
-	private void canal(int x0, int z0, int x1, int z1) {
+	void canal(int x0, int z0, int x1, int z1) {
 		for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) {
 			b.s(x, 0, z, WATER);
 			if (r.nextInt(7) == 0 && b.get(x, 1, z) == AIR) b.s(x, 1, z, LILY);
 		}
 	}
 
-	private void waterGarden() {
+	void waterGarden() {
 		shell(STONEBRICK, MOSSBRICK, GLASS, COPPER_GREEN, GLASS);
 		for (int x = 0; x <= X; x += 4) b.f(x, T, 0, x, T, Z, COPPER_GREEN);
 		// 広い池に、曲がった飛び石と太鼓橋
@@ -735,7 +846,7 @@ final class RoomArt {
 		focus(15, 1, 8);
 	}
 
-	private void nursery() {
+	void nursery() {
 		shell(MOSSBRICK, BRICK, GLASS, BEAM_LIGHT, GLASS);
 		for (int x = 0; x <= X; x += 5) b.f(x, T, 0, x, T, Z, BEAM_LIGHT, 0);
 		// 段々の苗床。間は人が通れる
@@ -754,7 +865,7 @@ final class RoomArt {
 		focus(8, 1, 12);
 	}
 
-	private void courtyard() {
+	void courtyard() {
 		// 屋根のない庭。壁は蔦の石垣
 		b.f(0, 0, 0, X, 0, Z, GRASS);
 		for (int y = 1; y < T; y++) b.ring(0, 0, X, Z, y, y == T - 1 ? GILT : y < 3 ? MOSSBRICK : STONEBRICK);
@@ -786,7 +897,7 @@ final class RoomArt {
 
 	// ===== 機関棟 =====
 
-	private void greatGear() {
+	void greatGear() {
 		shell(DEEPTILE, DEEPBRICK, BRICK, COPPER, DEEPBRICK);
 		b.checker(1, 1, X - 1, Z - 1, 0, 3, DEEPTILE, DEEPBRICK);
 		// 中央の歯車穴（2段下りる。階段で戻れる）
@@ -847,7 +958,7 @@ final class RoomArt {
 		focus(10, 1, 16);
 	}
 
-	private void boiler() {
+	void boiler() {
 		shell(DEEPTILE, BRICK, BRICK, COPPER, DEEPBRICK);
 		b.f(1, 0, 6, X - 1, 0, 9, GRATE);
 		// 3つの蒸気がま（奥の壁）
@@ -892,7 +1003,7 @@ final class RoomArt {
 		focus(9, 1, 4);
 	}
 
-	private void belt() {
+	void belt() {
 		shell(DEEPTILE, DEEPBRICK, BRICK, COPPER, DEEPBRICK);
 		// 部屋を横切る2本の送り帯と、荷の下をくぐる隙間
 		for (int z : new int[] {5, 10}) {
@@ -921,7 +1032,7 @@ final class RoomArt {
 		focus(12, 1, 8);
 	}
 
-	private void workshop() {
+	void workshop() {
 		shell(SPRUCE, DARKWOOD, BRICK, COPPER, DARKWOOD);
 		pilasters(PILLAR, COPPER, null);
 		b.f(5, 1, 7, 10, 1, 8, TOP_DARK);
@@ -946,7 +1057,7 @@ final class RoomArt {
 		focus(8, 1, 11);
 	}
 
-	private void dollStore() {
+	void dollStore() {
 		shell(SPRUCE, DEEPBRICK, DARKWOOD, COPPER, DARKWOOD);
 		// 棚に並ぶ人形の部品と、吊られた胴体
 		for (int z : new int[] {5, 11, 17}) {
@@ -974,7 +1085,7 @@ final class RoomArt {
 		focus(8, 1, 11);
 	}
 
-	private void bossHall() {
+	void bossHall() {
 		shell(BLACKTILE, DEEPBRICK, CRIMSON, BRASS, DARKWOOD);
 		b.checker(1, 1, X - 1, Z - 1, 0, 4, BLACKTILE, DEEPTILE);
 		b.disc(16, 16, 9.5, 0, BRASS);
@@ -1007,7 +1118,7 @@ final class RoomArt {
 
 	// ===== 地下 =====
 
-	private void cistern() {
+	void cistern() {
 		shell(STONEBRICK, MOSSBRICK, STONEBRICK, TUFF, STONEBRICK);
 		b.f(3, 0, 3, X - 3, 0, Z - 3, WATER);
 		// 十字の渡りと柱の森
@@ -1031,7 +1142,7 @@ final class RoomArt {
 		focus(19, 1, 12);
 	}
 
-	private void sluice() {
+	void sluice() {
 		shell(STONEBRICK, MOSSBRICK, DEEPBRICK, COPPER_GREEN, STONEBRICK);
 		vault(DEEPBRICK);
 		// 中央を貫く水路と水門の歯車
@@ -1058,7 +1169,7 @@ final class RoomArt {
 		focus(5, 1, 8);
 	}
 
-	private void cellar() {
+	void cellar() {
 		shell(PARQUET, BRICK, BRICK, PILLAR, BRICK);
 		b.f(1, 0, 1, X - 1, 0, Z - 1, r.nextBoolean() ? SPRUCE : ANDESITE);
 		vault(BRICK);
@@ -1091,18 +1202,34 @@ final class RoomArt {
 
 	// ===== 宝物庫 =====
 
-	private void treasury(Mat paper) {
-		shell(BLACKTILE, DEEPBRICK, paper, BRASS, BLACKTILE);
-		pilasters(DEEPBRICK, BRASS, null);
+	void treasury(Mat paper) {
+		switch (stage) {
+			case MANSION -> {
+				shell(BLACKTILE, DEEPBRICK, paper, BRASS, BLACKTILE);
+				pilasters(DEEPBRICK, BRASS, null);
+			}
+			// 鋳造所：鉄板を鋲で留めた金庫
+			case FOUNDRY -> {
+				shell(BLACKTILE, IRON, RUST, BRASS, SOOT);
+				pilasters(CHISEL, IRON, TOP_SOOT);
+				for (int x = 3; x < X; x += 4) for (int z : new int[] {0, Z}) for (int y = 4; y < T - 1; y += 2) b.s(x, y, z, SMOOTH);
+			}
+			// 停車場：白い琺瑯の金庫車
+			case STATION -> {
+				shell(BLACKTILE, PAINT, ENAMEL, BRASS, PAINT);
+				pilasters(PAINT, BRASS, TOP_PAINT);
+				for (int z = 3; z < Z; z += 4) for (int x : new int[] {0, X}) b.f(x, 5, z, x, 5, z + 1, SKY);
+			}
+		}
 	}
 
-	private void hoard(int x, int z) {
+	void hoard(int x, int z) {
 		b.s(x, 1, z, BRASS);
 		if (r.nextBoolean()) b.s(x, 2, z, r.nextBoolean() ? GOLD_CARPET : CANDLES);
 	}
 
 	/** 光の糸。跳ぶ・かがむ・待つで抜ける。 */
-	private void vaultBeam() {
+	void vaultBeam() {
 		treasury(NAVY);
 		b.checker(1, 1, X - 1, Z - 1, 0, 2, BLACKTILE, NAVY);
 		// 糸を出す真鍮の柱
@@ -1127,7 +1254,7 @@ final class RoomArt {
 	}
 
 	/** 音で起きる床。絨毯の飛び石は静か、板は鳴く。 */
-	private void vaultBell() {
+	void vaultBell() {
 		treasury(CRIMSON);
 		b.f(1, 0, 5, X - 1, 0, Z - 1, SPRUCE);
 		for (int x = 1; x < X; x++) for (int z = 5; z < Z; z++) if ((x + z) % 5 == 0) b.s(x, 0, z, BEAM_LIGHT, 1);
@@ -1163,7 +1290,7 @@ final class RoomArt {
 	}
 
 	/** 回る刃の縦穴。壁の段を登って最上段の宝へ。 */
-	private void vaultBlade() {
+	void vaultBlade() {
 		treasury(TEAL);
 		// 底は浅い水（落ちても痛くない）
 		b.f(5, 0, 5, 10, 0, 10, WATER);
@@ -1193,7 +1320,7 @@ final class RoomArt {
 	}
 
 	/** 影踏み。市松の床が交互に光る。 */
-	private void vaultGlow() {
+	void vaultGlow() {
 		treasury(ROSEWOOD);
 		for (int x = 1; x < X; x++) for (int z = 4; z <= 11; z++) b.s(x, 0, z, (x / 2 + z / 2) % 2 == 0 ? GLOW : GLOW_OFF);
 		b.f(1, 0, 12, X - 1, 0, Z - 1, BLACKTILE);

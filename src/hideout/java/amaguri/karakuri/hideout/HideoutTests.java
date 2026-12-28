@@ -3,9 +3,11 @@ package amaguri.karakuri.hideout;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.weapon.WeaponInit;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -51,6 +53,7 @@ public class HideoutTests {
 			}
 			check(h, reach, "歩いて行けない " + f);
 		}
+		for (HideoutPlan.Seat s : HideoutPlan.SEATS) check(h, seen.contains(key(s.x(), s.z() + 2)), "操り座敷に行けない");
 		for (HideoutPlan.Spot s : HideoutPlan.DUMMIES) check(h, seen.contains(key(s.x(), s.z())), "人形の場所に行けない");
 		h.succeed();
 	}
@@ -114,6 +117,35 @@ public class HideoutTests {
 		check(h, p.getHealth() == 7f && p.getFoodData().getFoodLevel() == 9 && p.getFoodData().getSaturationLevel() == 2f, "体力・満腹");
 		MobEffectInstance e = p.getEffect(MobEffects.SPEED);
 		check(h, e != null && e.getAmplifier() == 1 && e.getDuration() == 600, "効果");
+		h.succeed();
+	}
+
+	/** 椅子は3脚まで・先着順・抜けたら空き、4人目は空くのを待つ。 */
+	@GameTest
+	public void seatsAreAssignedInOrder(GameTestHelper h) {
+		UUID a = new UUID(0, 1), b = new UUID(0, 2), c = new UUID(0, 3), d = new UUID(0, 4);
+		List<UUID> queue = new ArrayList<>();
+		UUID[] seats = new UUID[HideoutPlan.SEATS.size()];
+		Operators.assign(queue, seats, List.of(a, b, c, d));
+		check(h, a.equals(seats[0]) && b.equals(seats[1]) && c.equals(seats[2]), "先着3人でない");
+		Operators.assign(queue, seats, List.of(d, c, a));
+		check(h, a.equals(seats[0]) && d.equals(seats[1]) && c.equals(seats[2]), "空席に4人目が座らない");
+		Operators.assign(queue, seats, List.of(a, b, c, d));
+		check(h, d.equals(seats[1]) && queue.size() == 4, "入り直した人が割り込んだ");
+		Operators.assign(queue, seats, List.of());
+		check(h, seats[0] == null && seats[1] == null && seats[2] == null && queue.isEmpty(), "空席にならない");
+		h.succeed();
+	}
+
+	/** 椅子の前まで歩いて行け、どの椅子のマスも番号が引ける。 */
+	@GameTest
+	public void seatsAreFound(GameTestHelper h) {
+		for (int i = 0; i < HideoutPlan.SEATS.size(); i++) {
+			HideoutPlan.Seat s = HideoutPlan.SEATS.get(i);
+			check(h, HideoutPlan.seatAt(s.x(), s.z()) == i && HideoutPlan.seatAt(s.x(), s.z() + 1) == i, "椅子の番号 " + i);
+			check(h, HideoutPlan.get(s.x(), 1, s.z()) == HideoutPlan.Mat.CHAIR_NORTH, "椅子がない " + i);
+			check(h, stand(s.x(), s.z() + 1) && stand(s.x(), s.z() + 2), "椅子の前に立てない " + i);
+		}
 		h.succeed();
 	}
 

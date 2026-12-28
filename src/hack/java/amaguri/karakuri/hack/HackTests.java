@@ -53,7 +53,7 @@ public class HackTests {
 			check(h, !a.apply(-1) && !a.apply(1000) && !a.apply(Integer.MIN_VALUE), "範囲外の手が通った " + i);
 		}
 		check(h, gears > 60 && gears < 140, "盤の種類が偏っている " + gears);
-		check(h, HackBoard.limitTicks(1) == 400 && HackBoard.limitTicks(2) == 500 && HackBoard.limitTicks(3) == 600, "制限時間");
+		check(h, HackBoard.limitTicks(1) == 600 && HackBoard.limitTicks(2) == 800 && HackBoard.limitTicks(3) == 1000, "制限時間");
 		h.succeed();
 	}
 }

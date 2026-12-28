@@ -1,6 +1,7 @@
 package amaguri.karakuri.hideout;
 
 import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.mission.MissionInit;
 import amaguri.karakuri.net.HideoutPayload;
 import amaguri.karakuri.net.OpenBoardPayload;
@@ -18,8 +19,10 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
@@ -35,6 +38,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -93,6 +97,7 @@ public final class HideoutInit {
 
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			HideoutShip.reset();
+			Operators.hook();
 			REJOINED.clear();
 			RESPAWNED.clear();
 			ARRIVED.clear();
@@ -104,7 +109,7 @@ public final class HideoutInit {
 		net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> {
 			if (to.dimension().equals(HIDEOUT)) ARRIVED.add(player.getUUID());
 			// 復活後に屋敷か船へ戻った人の印は用済み
-			if (to.dimension().equals(HIDEOUT) || to.dimension().equals(MissionInit.MANSION)) RESPAWNED.remove(player.getUUID());
+			if (Realms.ours(to)) RESPAWNED.remove(player.getUUID());
 		});
 		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
 			if (!alive && isStashed(newPlayer)) RESPAWNED.add(newPlayer.getUUID());
@@ -125,6 +130,21 @@ public final class HideoutInit {
 
 		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> !level.dimension().equals(HIDEOUT));
 		UseBlockCallback.EVENT.register(HideoutInit::onUseBlock);
+		// 椅子の本人は押せも殴れもしない（当たり判定は LivingEntityMixin で消す。これは念のため）
+		UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+			if (!seated(entity)) return InteractionResult.PASS;
+			if (player instanceof ServerPlayer p && hand == InteractionHand.MAIN_HAND && !p.isSpectator())
+				Operators.speak(p, HideoutPlan.seatAt(entity.getBlockX(), entity.getBlockZ()));
+			return InteractionResult.SUCCESS;
+		});
+		AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> seated(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
+	}
+
+	/** 操り椅子に座っている「本人」か。サーバー・クライアントの両方で使える。 */
+	public static boolean seated(Entity e) {
+		if (!(e instanceof Mannequin) || !Realms.ship(e.level())) return false;
+		int y = e.getBlockY() - HideoutShip.BASE_Y;
+		return y >= 0 && y <= 1 && HideoutPlan.seatAt(e.getBlockX(), e.getBlockZ()) >= 0;
 	}
 
 	/** 持ち物を預かっている最中か。 */
@@ -136,6 +156,11 @@ public final class HideoutInit {
 		if (!level.dimension().equals(HIDEOUT) || player.isSpectator()) return InteractionResult.PASS;
 		BlockPos pos = hit.getBlockPos();
 		HideoutPlan.Facility f = HideoutPlan.facilityAt(pos.getX(), pos.getY() - HideoutShip.BASE_Y, pos.getZ());
+		int seat = pos.getY() - HideoutShip.BASE_Y >= 1 && pos.getY() - HideoutShip.BASE_Y <= 3 ? HideoutPlan.seatAt(pos.getX(), pos.getZ()) : -1;
+		if (seat >= 0) {
+			if (player instanceof ServerPlayer p && hand == InteractionHand.MAIN_HAND) Operators.speak(p, seat);
+			return InteractionResult.SUCCESS;
+		}
 		if (f == null) {
 			// 収納を開く・ブロックを置くことはできない
 			BlockState state = level.getBlockState(pos);
@@ -193,7 +218,7 @@ public final class HideoutInit {
 		p.closeContainer();
 		Belongings belongings = Belongings.read(p, loose);
 
-		boolean away = p.level().dimension().equals(HIDEOUT) || p.level().dimension().equals(MissionInit.MANSION);
+		boolean away = Realms.ours(p.level());
 		GameType mode = p.gameMode();
 		if (away && mode == GameType.SPECTATOR) mode = GameType.SURVIVAL;
 		Vec3 at = away ? overworldSpawn(server) : p.position();
@@ -254,7 +279,7 @@ public final class HideoutInit {
 		if (!p.isAlive() || p.hasDisconnected()) return;
 		if (isStashed(p)) {
 			giveBack(p, true);
-		} else if (p.level().dimension().equals(HIDEOUT)) {
+		} else if (Realms.ship(p.level()) || Realms.training(p.level())) {
 			// 預かり物のない見学者（管理者の移動など）
 			MinecraftServer server = p.level().getServer();
 			Vec3 at = overworldSpawn(server);
@@ -337,8 +362,8 @@ public final class HideoutInit {
 		for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
 			if (!p.isAlive() || p.hasDisconnected()) continue;
 			boolean aboard = p.level().dimension().equals(HIDEOUT);
-			// 飛行船・屋敷以外に居て預かり中なら、どんな経緯でも必ず返す
-			if (!aboard && !p.level().dimension().equals(MissionInit.MANSION)) {
+			// 飛行船・屋敷・稽古場以外に居て預かり中なら、どんな経緯でも必ず返す
+			if (!Realms.ours(p.level())) {
 				if (isStashed(p)) {
 					// 死んで復活した人は復活地点のまま、それ以外（観戦で飛んだ等）は元の場所へ
 					giveBack(p, !RESPAWNED.remove(p.getUUID()));
@@ -354,6 +379,7 @@ public final class HideoutInit {
 		}
 
 		if (ship == null) return;
+		Operators.tick(server);
 		HideoutShip.upkeep(ship);
 		if (ticks % 5 == 0 && !ship.players().isEmpty()) rescueItems(ship);
 	}

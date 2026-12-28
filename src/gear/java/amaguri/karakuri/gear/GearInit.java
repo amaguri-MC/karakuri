@@ -2,7 +2,7 @@ package amaguri.karakuri.gear;
 
 import amaguri.karakuri.GearType;
 import amaguri.karakuri.KEvents;
-import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.Loadout;
 import amaguri.karakuri.net.ChoicePayload;
 import amaguri.karakuri.net.GearActionPayload;
@@ -83,7 +83,7 @@ public final class GearInit {
 
 	/** 付け替えできる場所か。仕事中（屋敷の次元）は作業台のそばだけ。 */
 	public static boolean canEdit(ServerPlayer player) {
-		if (!player.level().dimension().identifier().equals(Karakuri.id("mansion"))) return true;
+		if (!Realms.mission(player.level())) return true;
 		BlockPos c = player.blockPosition();
 		for (BlockPos pos : BlockPos.betweenClosed(c.offset(-BENCH_RADIUS, -BENCH_RADIUS, -BENCH_RADIUS), c.offset(BENCH_RADIUS, BENCH_RADIUS, BENCH_RADIUS))) {
 			if (player.level().getBlockState(pos).is(Blocks.SMITHING_TABLE)) return true;

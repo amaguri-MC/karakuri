@@ -135,6 +135,7 @@ final class Tools {
 			s.energy -= cost;
 			sync(player, s);
 			Anim.play(player, Anim.SKILL, MoveMath.SKILL_ANIM, index);
+			MoveInit.onAbility.accept(player);
 		}
 	}
 

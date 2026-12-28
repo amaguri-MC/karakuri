@@ -1,9 +1,10 @@
 package amaguri.karakuri.ui;
 
-import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.client.ClientState;
 import amaguri.karakuri.moveclient.MoveClientInit;
 import amaguri.karakuri.net.HideoutPayload;
+import amaguri.karakuri.net.TrainingPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -29,17 +30,24 @@ abstract class TabScreen extends Screen {
 		int x0 = width / 2 - 158;
 		for (int i = 0; i < names.length; i++) {
 			int to = i;
-			Button b = addRenderableWidget(Button.builder(Component.literal(names[i]), x -> Minecraft.getInstance().gui.setScreen(create(to)))
-				.bounds(x0 + i * 57, y, 55, 16).build());
+			Button t = addRenderableWidget(Button.builder(Component.literal(names[i]), x -> Minecraft.getInstance().gui.setScreen(create(to)))
+				.bounds(x0 + i * 45, y, 43, 16).build());
 			// 今いるタブは押せない
-			b.active = i != tab;
+			t.active = i != tab;
 		}
 		var p = Minecraft.getInstance().player;
-		boolean home = p != null && p.level().dimension().identifier().equals(Karakuri.id("hideout"));
-		Button move = addRenderableWidget(Button.builder(Component.literal(home ? "元の世界へ帰る" : "アジトへ行く"), x -> {
-			ClientPlayNetworking.send(new HideoutPayload(!home));
+		boolean home = p != null && Realms.ship(p.level());
+		boolean training = p != null && Realms.training(p.level());
+		Button drill = addRenderableWidget(Button.builder(Component.literal(training ? "飛ばす" : "稽古場へ"), x -> {
+			ClientPlayNetworking.send(new TrainingPayload(training ? 2 : 0));
 			onClose();
-		}).bounds(x0 + names.length * 57 + 4, y, 84, 16).build());
+		}).bounds(x0 + 182, y, 48, 16).build());
+		drill.active = !ClientState.mission.active();
+		Button move = addRenderableWidget(Button.builder(Component.literal(training ? "稽古をやめる" : home ? "元の世界へ帰る" : "アジトへ行く"), x -> {
+			if (training) ClientPlayNetworking.send(new TrainingPayload(1));
+			else ClientPlayNetworking.send(new HideoutPayload(!home));
+			onClose();
+		}).bounds(x0 + 233, y, 83, 16).build());
 		move.active = !ClientState.mission.active();
 	}
 

@@ -130,6 +130,12 @@ final class Brush {
 			if ((x + 0.5 - cx) * (x + 0.5 - cx) + (z + 0.5 - cz) * (z + 0.5 - cz) <= radius * radius) s(x, y, z, m);
 	}
 
+	/** 立てた丸い板（z の面）。 */
+	void discZ(double cx, double cy, double radius, int z, Mat m) {
+		for (int y = (int) (cy - radius) - 1; y <= cy + radius + 1; y++) for (int x = (int) (cx - radius) - 1; x <= cx + radius + 1; x++)
+			if ((x + 0.5 - cx) * (x + 0.5 - cx) + (y + 0.5 - cy) * (y + 0.5 - cy) <= radius * radius) s(x, y, z, m);
+	}
+
 	/** 長椅子。d は背もたれの向き。 */
 	void sofa(int x, int z, int d, int n, int y) {
 		for (int i = 0; i < n; i++) s(x + (d == 0 || d == 2 ? i : 0), y, z + (d == 0 || d == 2 ? 0 : i), Mat.ST_DARK, d);

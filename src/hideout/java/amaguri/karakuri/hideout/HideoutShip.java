@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.storage.TagValueInput;
@@ -30,10 +31,10 @@ import net.minecraft.world.phys.Vec3;
 
 /** 飛行船の建築と、看板・練習人形の世話。サーバースレッド専用。 */
 final class HideoutShip {
-	static final int BASE_Y = 64;
+	static final int BASE_Y = HideoutPlan.BASE_Y;
 	private static final long BUDGET_NANOS = 10_000_000L;
 	private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-	private static final String TAG = "karakuri_hideout";
+	static final String TAG = "karakuri_hideout";
 	private static final int DUMMY_DELAY = 100;
 
 	/** 次に置くマスの通し番号。-1 は建築していない。 */
@@ -50,6 +51,7 @@ final class HideoutShip {
 		next = -1;
 		ORPHANS.clear();
 		SIGNS.clear();
+		Operators.reset();
 		java.util.Arrays.fill(DUMMIES, null);
 		java.util.Arrays.fill(WAIT, 0);
 	}
@@ -158,6 +160,13 @@ final class HideoutShip {
 			case DOOR_LOW -> door(DoubleBlockHalf.LOWER);
 			case DOOR_HIGH -> door(DoubleBlockHalf.UPPER);
 			case BLADE -> Blocks.DARK_OAK_PLANKS.defaultBlockState();
+			case ARM -> Blocks.DARK_OAK_SLAB.defaultBlockState();
+			case STAGE -> Blocks.BAMBOO_MOSAIC_SLAB.defaultBlockState();
+			case SHOJI -> Blocks.OCHRE_FROGLIGHT.defaultBlockState();
+			case PULLEY -> Blocks.GRINDSTONE.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE, AttachFace.CEILING)
+				.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
+			case PIPE_X -> Blocks.LIGHTNING_ROD.waxed().unaffected().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST);
+			case PIPE_Z -> Blocks.LIGHTNING_ROD.waxed().unaffected().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.SOUTH);
 		};
 	}
 
@@ -190,13 +199,13 @@ final class HideoutShip {
 	}
 
 	/** 自分で出している最中（読み込みと区別する）。 */
-	private static boolean SPAWNING;
+	static boolean SPAWNING;
 
 	/** 保存から戻った看板・人形を見つける（消すのは次の tick）。 */
 	static void onLoad(Entity e) {
 		if (!e.entityTags().contains(TAG)) return;
 		// 実体そのもので照合する（同じ UUID でも、保存から戻った古い実体は片付ける）
-		boolean current = SPAWNING || SIGNS.contains(e) && !e.isRemoved();
+		boolean current = SPAWNING || (SIGNS.contains(e) || Operators.owns(e)) && !e.isRemoved();
 		for (Entity d : DUMMIES) current |= d == e && !e.isRemoved();
 		if (!current) ORPHANS.add(e);
 	}
@@ -206,6 +215,7 @@ final class HideoutShip {
 		ORPHANS.forEach(Entity::discard);
 		ORPHANS.clear();
 		if (!ready() || level.players().isEmpty()) return;
+		Operators.upkeep(level);
 		if (SIGNS.isEmpty() || SIGNS.stream().anyMatch(Entity::isRemoved)) {
 			SIGNS.forEach(Entity::discard);
 			SIGNS.clear();

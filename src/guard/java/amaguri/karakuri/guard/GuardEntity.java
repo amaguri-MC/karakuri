@@ -2,9 +2,13 @@ package amaguri.karakuri.guard;
 
 import amaguri.karakuri.Alert;
 import amaguri.karakuri.KEvents;
+import amaguri.karakuri.GuardKind;
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.Loadout;
+import amaguri.karakuri.Realms;
 import amaguri.karakuri.Stat;
+import amaguri.karakuri.Weapon;
+import amaguri.karakuri.loot.LootInit;
 import amaguri.karakuri.move.MoveInit;
 import amaguri.karakuri.outfit.OutfitInit;
 import amaguri.karakuri.weapon.WeaponInit;
@@ -18,6 +22,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -26,19 +31,31 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.BodyRotationControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /** からくり人形（親方も同じ型）。AI は goal を使わず customServerAiStep にまとめる。 */
 public class GuardEntity extends PathfinderMob {
@@ -58,7 +75,19 @@ public class GuardEntity extends PathfinderMob {
 	private static final EntityDataAccessor<Boolean> DATA_STOMP = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.BOOLEAN);
 	/** 攻撃の予備動作の残り tick。 */
 	private static final EntityDataAccessor<Integer> DATA_WINDUP = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Integer> DATA_KIND = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Integer> DATA_ACT = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.INT);
+	/** 体の向き。盾を構える間と、動作の間だけ使う。 */
+	private static final EntityDataAccessor<Float> DATA_FACE = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.FLOAT);
+	/** 盾の残り。 */
+	private static final EntityDataAccessor<Float> DATA_SHIELD = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Boolean> DATA_BOOST = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> DATA_LEADER = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> DATA_CEILING = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.BOOLEAN);
+	/** 狙っている点（矢・突進・飛びかかり）。 */
+	private static final EntityDataAccessor<Vector3fc> DATA_AIM = SynchedEntityData.defineId(GuardEntity.class, EntityDataSerializers.VECTOR3);
 
+	private static final net.minecraft.resources.Identifier BOOST = Karakuri.id("drum_boost");
 	private static final ResourceKey<DamageType> PUPPET = ResourceKey.create(Registries.DAMAGE_TYPE, Karakuri.id("puppet"));
 
 	/** 直近に怪しまれた場所（捜索中の人形が向かう）。サーバースレッド専用。 */
@@ -91,6 +120,29 @@ public class GuardEntity extends PathfinderMob {
 	/** 静かな一撃を受けている最中。 */
 	private boolean quietHit;
 
+	/** 襲う番と、囲む位置。Squads が配る。 */
+	private boolean seated;
+	private int slot;
+	private int slots = 1;
+	/** いまの動作が終わるまでの tick。 */
+	private int actLeft;
+	private ServerPlayer actTarget;
+	/** 決めた後の狙い。null なら相手を追う。 */
+	private Vec3 lockPoint;
+	/** 突進・飛びかかりの1tickの移動。 */
+	private Vec3 rush = Vec3.ZERO;
+	private double rushLeft;
+	private final Set<UUID> struck = new HashSet<>();
+	private int retreatTicks;
+	private boolean sees;
+	private int nextLook;
+	private int nextPath;
+	private Vec3 pathGoal;
+	/** 遠くの怪盗のもとへ向かう（大掃除の部隊）。見つけるまでの行き先。 */
+	private Vec3 march;
+	/** クライアント: いまの動作が始まった tickCount。 */
+	private int actStart;
+
 	public GuardEntity(EntityType<? extends GuardEntity> type, Level level) {
 		super(type, level);
 	}
@@ -109,8 +161,19 @@ public class GuardEntity extends PathfinderMob {
 		LAST_SUSPICIOUS.clear();
 	}
 
-	void setup(Vec3 pos, boolean boss, List<Vec3> route, int players) {
+	void setup(Vec3 pos, GuardKind kind, boolean boss, boolean leader, List<Vec3> route, int players) {
 		home = pos;
+		entityData.set(DATA_FACE, getYRot());
+		entityData.set(DATA_KIND, kind.ordinal());
+		entityData.set(DATA_LEADER, leader);
+		if (kind == GuardKind.SHIELD) entityData.set(DATA_SHIELD, Tactics.SHIELD_HEALTH);
+		getAttribute(Attributes.MAX_HEALTH).setBaseValue(kind.health * (leader ? 4 : 1));
+		getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(Tactics.speed(kind));
+		getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(leader ? 6 : Tactics.damage(kind));
+		getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(leader ? 0.7 : kind == GuardKind.SHIELD || kind == GuardKind.RAMMER ? 0.5 : 0);
+		if (leader) getAttribute(Attributes.SCALE).setBaseValue(1.4);
+		refreshDimensions();
+		setHealth(getMaxHealth());
 		patrol.clear();
 		patrol.addAll(route);
 		setPersistenceRequired();
@@ -126,6 +189,52 @@ public class GuardEntity extends PathfinderMob {
 
 	public boolean isBoss() {
 		return entityData.get(DATA_BOSS);
+	}
+
+	public GuardKind kind() {
+		int i = entityData.get(DATA_KIND);
+		return i >= 0 && i < GuardKind.values().length ? GuardKind.values()[i] : GuardKind.SENTRY;
+	}
+
+	/** 大掃除の最後に出る班長。 */
+	public boolean isLeader() {
+		return entityData.get(DATA_LEADER);
+	}
+
+	public Act act() {
+		return Act.byIndex(entityData.get(DATA_ACT));
+	}
+
+	/** 動作の経過 tick（クライアントの描画用）。 */
+	public float actAge(float partialTick) {
+		return tickCount - actStart + partialTick;
+	}
+
+	/** 盾の残り 0〜1。盾が無ければ 0。 */
+	public float shield() {
+		return entityData.get(DATA_SHIELD) / Tactics.SHIELD_HEALTH;
+	}
+
+	public boolean boosted() {
+		return entityData.get(DATA_BOOST);
+	}
+
+	public boolean onCeiling() {
+		return entityData.get(DATA_CEILING);
+	}
+
+	public Vec3 aim() {
+		Vector3fc v = entityData.get(DATA_AIM);
+		return new Vec3(v.x(), v.y(), v.z());
+	}
+
+	public float face() {
+		return entityData.get(DATA_FACE);
+	}
+
+	@Override
+	protected Component getTypeName() {
+		return Component.literal(isBoss() ? "親方" : isLeader() ? "班長" : kind().jaName);
 	}
 
 	/** CALM / SUSPICIOUS / SPOTTED。 */
@@ -155,6 +264,39 @@ public class GuardEntity extends PathfinderMob {
 		builder.define(DATA_BOSS, false);
 		builder.define(DATA_STOMP, false);
 		builder.define(DATA_WINDUP, 0);
+		builder.define(DATA_KIND, 0);
+		builder.define(DATA_ACT, 0);
+		builder.define(DATA_FACE, 0f);
+		builder.define(DATA_SHIELD, 0f);
+		builder.define(DATA_BOOST, false);
+		builder.define(DATA_LEADER, false);
+		builder.define(DATA_CEILING, false);
+		builder.define(DATA_AIM, new Vector3f());
+	}
+
+	@Override
+	public void onSyncedDataUpdated(EntityDataAccessor<?> accessor) {
+		super.onSyncedDataUpdated(accessor);
+		if (DATA_KIND.equals(accessor)) refreshDimensions();
+		else if (DATA_ACT.equals(accessor)) actStart = tickCount;
+	}
+
+	@Override
+	protected EntityDimensions getDefaultDimensions(Pose pose) {
+		float[] size = Tactics.size(kind());
+		return EntityDimensions.scalable(size[0], size[1]).withEyeHeight(size[2]);
+	}
+
+	/** 盾を構える間と動作の間は、体を決めた向きに保つ（サーバーと画面で同じ向きになる）。 */
+	@Override
+	protected BodyRotationControl createBodyControl() {
+		return new BodyRotationControl(this) {
+			@Override
+			public void clientTick() {
+				if (kind() == GuardKind.SHIELD || act() != Act.NONE) yBodyRot = face();
+				else super.clientTick();
+			}
+		};
 	}
 
 	@Override
@@ -176,6 +318,9 @@ public class GuardEntity extends PathfinderMob {
 	protected void addAdditionalSaveData(ValueOutput out) {
 		super.addAdditionalSaveData(out);
 		out.putBoolean("karakuri_boss", isBoss());
+		out.putInt("karakuri_kind", kind().ordinal());
+		out.putBoolean("karakuri_leader", isLeader());
+		out.putFloat("karakuri_shield", entityData.get(DATA_SHIELD));
 		out.store("karakuri_patrol", Vec3.CODEC.listOf(), patrol);
 		if (home != null) out.store("karakuri_home", Vec3.CODEC, home);
 	}
@@ -184,6 +329,11 @@ public class GuardEntity extends PathfinderMob {
 	protected void readAdditionalSaveData(ValueInput in) {
 		super.readAdditionalSaveData(in);
 		entityData.set(DATA_BOSS, in.getBooleanOr("karakuri_boss", false));
+		entityData.set(DATA_KIND, in.getIntOr("karakuri_kind", 0));
+		entityData.set(DATA_LEADER, in.getBooleanOr("karakuri_leader", false));
+		entityData.set(DATA_SHIELD, in.getFloatOr("karakuri_shield", 0));
+		// 天井に張り付いたまま保存された時のため
+		setNoGravity(false);
 		patrol.clear();
 		patrol.addAll(in.read("karakuri_patrol", Vec3.CODEC.listOf()).orElse(List.of()));
 		home = in.read("karakuri_home", Vec3.CODEC).orElse(null);
@@ -218,7 +368,7 @@ public class GuardEntity extends PathfinderMob {
 
 	// ---- AI ----
 
-	private static boolean eligible(ServerPlayer p) {
+	static boolean eligible(ServerPlayer p) {
 		return p.isAlive() && !p.isCreative() && !p.isSpectator() && !p.hasDisconnected();
 	}
 
@@ -227,12 +377,17 @@ public class GuardEntity extends PathfinderMob {
 		super.customServerAiStep(level);
 		age++;
 		if (home == null) home = position();
+		Squads squads = Squads.of(level);
+		squads.join(this);
+		squads.update(level, level.getGameTime());
 		if (suspiciousCooldown > 0) suspiciousCooldown--;
 		if (attackCooldown > 0) attackCooldown--;
 		if (drowsyTicks > 0) drowsyTicks--;
+		if (retreatTicks > 0) retreatTicks--;
 		if (OutfitInit.bound(this)) {
 			getNavigation().stop();
 			entityData.set(DATA_WINDUP, 0);
+			stopAct();
 			return;
 		}
 		if (windup() > 0) {
@@ -240,26 +395,33 @@ public class GuardEntity extends PathfinderMob {
 			return;
 		}
 
+		boolean slowed = drowsyTicks > 0 || MoveInit.inSlow(level, position());
+		if (act() != Act.NONE) {
+			act(level, slowed);
+			return;
+		}
 		List<ServerPlayer> players = level.getPlayers(GuardEntity::eligible);
+		// 遠い人形は4回に1回だけ考える（歩きは続く）
+		if ((age + getId()) % 4 != 0 && far(players)) return;
 		Alert alert = KEvents.alerts.alertAt(level, position());
 		ServerPlayer seen = perceive(level, players);
 		if (age % 5 == 0) listen(level, players);
 		ServerPlayer target = chooseTarget(players, alert, seen);
 		Vec3 decoy = MoveInit.decoyNear(level, position(), 12);
 		if (decoy == null) decoy = WeaponInit.bellNear(level, position(), 12);
-		boolean slowed = drowsyTicks > 0 || MoveInit.inSlow(level, position());
 
 		updateMood(alert, target, decoy);
-		if (isBoss() && stomp(level, players, target != null)) return;
+		if ((isBoss() || isLeader()) && stomp(level, players, target != null)) return;
 
 		if (decoy != null) {
 			walk(decoy, CHASE_SPEED, slowed, 1.5);
 			getLookControl().setLookAt(decoy.x, decoy.y + 1, decoy.z);
 		} else if (target != null) {
-			chase(level, target, slowed);
+			fight(level, target, slowed);
 		} else if (chasing != null || (alert == Alert.ALARM && lastSeen != null)) {
 			// 見失った（煙幕など）。最後に見た場所へ
 			chasing = null;
+			sees = false;
 			if (investigate == null && lastSeen != null) look(lastSeen, 100);
 			lastSeen = null;
 		} else if (strongestGauge() >= 0.2) {
@@ -270,11 +432,23 @@ public class GuardEntity extends PathfinderMob {
 			walk(investigate, SEARCH_SPEED, slowed, 1.5);
 			getLookControl().setLookAt(investigate.x, investigate.y + 1.2, investigate.z);
 			if (--investigateTicks <= 0) investigate = null;
+		} else if (march != null) {
+			walk(march, CHASE_SPEED, slowed, 3);
 		} else if (alert == Alert.SEARCH) {
 			search(level, slowed);
 		} else {
 			patrol(slowed);
 		}
+		if (kind() == GuardKind.SHIELD) {
+			float want = target == null ? getYRot() : Tactics.yawTo(target.getX() - getX(), target.getZ() - getZ());
+			face(want, target == null ? 12 : slowed ? Tactics.SHIELD_TURN * 0.3f : Tactics.SHIELD_TURN);
+			if (target != null) slammed(level, players);
+		}
+	}
+
+	private boolean far(List<ServerPlayer> players) {
+		for (ServerPlayer p : players) if (p.distanceToSqr(this) < 40 * 40) return false;
+		return true;
 	}
 
 	/** 視界の判定とゲージ更新。いま見えている中で一番近い発見済みの相手を返す。 */
@@ -407,10 +581,23 @@ public class GuardEntity extends PathfinderMob {
 
 	private void walk(Vec3 to, double speed, boolean slowed, double stopWithin) {
 		double s = GuardLogic.speed(speed, slowed);
-		if (position().distanceToSqr(to) <= stopWithin * stopWithin) {
+		double d = position().distanceToSqr(to);
+		if (d <= stopWithin * stopWithin) {
 			getNavigation().stop();
-		} else if ((age + getId()) % 10 == 0) {
-			getNavigation().moveTo(to.x, to.y, to.z, s);
+			pathGoal = null;
+		} else if (age >= nextPath) {
+			// 着く先がほとんど変わらなければ、今の道をそのまま進む
+			boolean same = pathGoal != null && !getNavigation().isDone() && pathGoal.distanceToSqr(to) < 1;
+			if (same && age < nextPath + 40) {
+				getNavigation().setSpeedModifier(s);
+				return;
+			}
+			if (Squads.of((ServerLevel) level()).mayPath(level().getGameTime())) {
+				boolean found = getNavigation().moveTo(to.x, to.y, to.z, s);
+				int wait = d < 12 * 12 ? 8 : d < 28 * 28 ? 16 : 40;
+				nextPath = age + (found ? wait : wait * 3) + random.nextInt(4);
+				pathGoal = to;
+			}
 		}
 		getNavigation().setSpeedModifier(s);
 	}
@@ -418,7 +605,7 @@ public class GuardEntity extends PathfinderMob {
 	private void chase(ServerLevel level, ServerPlayer target, boolean slowed) {
 		getLookControl().setLookAt(target, 30, 30);
 		walk(target.position(), CHASE_SPEED, slowed, 1.0);
-		if (attackCooldown == 0 && canStrike(level, target)) {
+		if (attackCooldown == 0 && (seated || isBoss() || isLeader()) && canStrike(level, target)) {
 			attackCooldown = slowed ? 60 : 20;
 			windupTarget = target;
 			entityData.set(DATA_WINDUP, GuardLogic.WINDUP);
@@ -449,6 +636,462 @@ public class GuardEntity extends PathfinderMob {
 			WeaponInit.shielded(target, position(),
 				OutfitInit.thiefDamage(target, (float) getAttributeValue(Attributes.ATTACK_DAMAGE))));
 	}
+
+	// ---- 種類ごとの戦い ----
+
+	UUID chasing() {
+		return chasing;
+	}
+
+	boolean seated() {
+		return seated;
+	}
+
+	/** 動作の途中（襲う番を手放さない）。 */
+	boolean busy() {
+		Act a = act();
+		return windup() > 0 || a != Act.NONE && a != Act.STUN && a != Act.RECOVER;
+	}
+
+	double targetDistance() {
+		return lastSeen == null ? 1.0e6 : lastSeen.distanceTo(position());
+	}
+
+	void seat(boolean on, int slot, int slots) {
+		seated = on;
+		this.slot = slot;
+		this.slots = slots;
+	}
+
+	/** 太鼓の応援。速さと攻撃が1.25倍。 */
+	void boost(boolean on) {
+		if (boosted() == on) return;
+		entityData.set(DATA_BOOST, on);
+		set(Attributes.MOVEMENT_SPEED, on, Tactics.speedFactor(Tactics.DRUM_POWER) - 1);
+		set(Attributes.ATTACK_DAMAGE, on, Tactics.DRUM_POWER - 1);
+	}
+
+	private void set(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute, boolean on, double add) {
+		AttributeInstance a = getAttribute(attribute);
+		if (a == null) return;
+		if (on) a.addOrUpdateTransientModifier(new AttributeModifier(BOOST, add, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+		else a.removeModifier(BOOST);
+	}
+
+	/** 大掃除の部隊の行き先。null でやめる。 */
+	public void march(Vec3 to) {
+		march = to;
+	}
+
+	/** 出し直す。体力と盾はそのまま、気づきは忘れる。 */
+	public void relocate(Vec3 to) {
+		stopAct();
+		entityData.set(DATA_WINDUP, 0);
+		getNavigation().stop();
+		pathGoal = null;
+		nextPath = 0;
+		gauges.clear();
+		known.clear();
+		chasing = null;
+		sees = false;
+		lastSeen = null;
+		investigate = null;
+		setDeltaMovement(Vec3.ZERO);
+		resetFallDistance();
+		home = to;
+		patrol.clear();
+		teleportTo(to.x, to.y, to.z);
+	}
+
+	/** 相手を見て戦っている最中か（出し直さない）。 */
+	public boolean fighting() {
+		return mood() == SPOTTED && sees && isAlive();
+	}
+
+	/** 蜘蛛足は天井から落ちても平気。 */
+	@Override
+	public boolean causeFallDamage(double distance, float multiplier, DamageSource source) {
+		return kind() != GuardKind.CRAWLER && super.causeFallDamage(distance, multiplier, source);
+	}
+
+	private void fight(ServerLevel level, ServerPlayer target, boolean slowed) {
+		if (age >= nextLook) {
+			nextLook = age + 4;
+			sees = distanceToSqr(target) < 32 * 32 && hasLineOfSight(target)
+				&& !OutfitInit.sightBlocked(level, getEyePosition(), target.getEyePosition());
+		}
+		double flat = target.position().subtract(position()).horizontalDistance();
+		boolean waiting = Tactics.melee(kind()) && !seated && !isBoss() && !isLeader();
+		if (waiting && flat < 9 && sees) {
+			circle(target, 4.5 + getId() % 3 * 0.8, slowed);
+			return;
+		}
+		switch (kind()) {
+			case SENTRY -> chase(level, target, slowed);
+			case SWEEPER -> {
+				if (retreatTicks > 0) circle(target, 4, slowed);
+				else brawl(level, target, slowed, flat > 3 ? 1 : 0.2);
+			}
+			case SHIELD -> brawl(level, target, slowed, 0);
+			case ARCHER -> shootOut(level, target, flat, slowed);
+			case RAMMER -> {
+				getLookControl().setLookAt(target, 30, 30);
+				if (attackCooldown == 0 && seated && sees && flat < 11 && Math.abs(target.getY() - getY()) < 1.5) {
+					begin(Act.SPIN, target);
+					playSound(SoundEvents.GRINDSTONE_USE, 1.2f, 0.7f);
+					playSound(SoundEvents.BREEZE_WHIRL, 1.0f, 1.2f);
+				} else if (sees && flat < 7) {
+					circle(target, 6.5, slowed);
+				} else {
+					walk(target.position(), CHASE_SPEED, slowed, 1);
+				}
+			}
+			case CRAWLER -> {
+				getLookControl().setLookAt(target, 30, 30);
+				if (attackCooldown == 0 && seated && sees && flat < 11 && flat > 2.5) {
+					boolean climb = ceilingAbove(9) > getBbHeight() + 2;
+					begin(climb ? Act.CLIMB : Act.READY, target);
+					setNoGravity(climb);
+					playSound(climb ? SoundEvents.CHAIN_PLACE : SoundEvents.SPIDER_STEP, 1.2f, climb ? 1.4f : 0.5f);
+				} else {
+					brawl(level, target, slowed, 0);
+				}
+			}
+			case DRUMMER -> drum(level, target, flat, slowed);
+		}
+	}
+
+	/** 囲んで隙を待つ。 */
+	private void circle(ServerPlayer target, double radius, boolean slowed) {
+		getLookControl().setLookAt(target, 30, 30);
+		walk(Tactics.ring(target.position(), slot, slots, radius, level().getGameTime() * 0.012), SEARCH_SPEED, slowed, 0.8);
+	}
+
+	/** 詰めて振る。spread は自分の番の方向へ回り込む幅。 */
+	private void brawl(ServerLevel level, ServerPlayer target, boolean slowed, double spread) {
+		getLookControl().setLookAt(target, 30, 30);
+		walk(spread > 0 ? Tactics.ring(target.position(), slot, slots, spread, 0) : target.position(),
+			kind() == GuardKind.SHIELD && entityData.get(DATA_SHIELD) <= 0 ? 1.15 : CHASE_SPEED, slowed, 0.6);
+		if (attackCooldown == 0 && seated && canStrike(level, target)
+			&& (kind() != GuardKind.SHIELD || Tactics.shieldFaces(yBodyRot, target.getX() - getX(), target.getZ() - getZ()))) {
+			begin(Act.STRIKE, target);
+			playSound(SoundEvents.TRIPWIRE_CLICK_ON, 0.9f, kind() == GuardKind.SWEEPER ? 1.5f : 0.7f);
+		}
+	}
+
+	private void shootOut(ServerLevel level, ServerPlayer target, double flat, boolean slowed) {
+		getLookControl().setLookAt(target, 30, 30);
+		if (flat < 6 && attackCooldown > 0 || flat < 3.5) {
+			flee(target, slowed);
+		} else if (attackCooldown == 0 && seated && sees && flat < 22) {
+			begin(Act.AIM, target);
+			playSound(SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 1.0f, 0.8f);
+		} else if (!sees || flat > 15) {
+			walk(target.position(), CHASE_SPEED, slowed, 1);
+		} else {
+			// 次の矢まで横へ動く
+			walk(Tactics.ring(target.position(), slot, slots, 11, level.getGameTime() * 0.008), PATROL_SPEED, slowed, 1.5);
+		}
+	}
+
+	private void flee(ServerPlayer from, boolean slowed) {
+		Vec3 away = position().subtract(from.position()).multiply(1, 0, 1);
+		if (away.lengthSqr() < 1.0e-4) away = new Vec3(1, 0, 0);
+		away = away.normalize();
+		// 壁を背負ったら横へ逃げる
+		double side = getId() % 2 == 0 ? 1 : -1;
+		Vec3 to = position().add(away.scale(7));
+		if (level().clip(new ClipContext(getEyePosition(), getEyePosition().add(away.scale(3)), ClipContext.Block.COLLIDER,
+			ClipContext.Fluid.NONE, this)).getType() != HitResult.Type.MISS) {
+			to = position().add(-away.z * side * 7, 0, away.x * side * 7);
+		}
+		walk(to, 1.1, slowed, 1);
+	}
+
+	private void drum(ServerLevel level, ServerPlayer target, double flat, boolean slowed) {
+		getLookControl().setLookAt(target, 30, 30);
+		if ((age + getId()) % 20 == 0) {
+			level.playSound(null, getX(), getY(), getZ(), SoundEvents.NOTE_BLOCK_BASEDRUM.value(), getSoundSource(), 2.0f, 0.5f);
+			level.sendParticles(ParticleTypes.NOTE, getX(), getY() + 2.3, getZ(), 2, 0.6, 0.2, 0.6, 1);
+		}
+		if (flat < 6) flee(target, slowed);
+		else if (flat > 13 || !sees) walk(target.position(), CHASE_SPEED, slowed, 1);
+		else getNavigation().stop();
+	}
+
+	private void begin(Act act, ServerPlayer target) {
+		getNavigation().stop();
+		pathGoal = null;
+		nextPath = age;
+		actTarget = target;
+		lockPoint = null;
+		struck.clear();
+		entityData.set(DATA_FACE, target == null ? yBodyRot : Tactics.yawTo(target.getX() - getX(), target.getZ() - getZ()));
+		if (target != null) aimAt(target.position());
+		go(act);
+	}
+
+	private void go(Act act) {
+		entityData.set(DATA_ACT, act.ordinal());
+		actLeft = Tactics.ticks(kind(), act);
+	}
+
+	private void stopAct() {
+		if (isNoGravity()) setNoGravity(false);
+		entityData.set(DATA_CEILING, false);
+		if (act() != Act.NONE) entityData.set(DATA_ACT, 0);
+		actTarget = null;
+		lockPoint = null;
+	}
+
+	/** 崩れて動けない。 */
+	private void stun() {
+		stopAct();
+		entityData.set(DATA_WINDUP, 0);
+		begin(Act.STUN, null);
+		attackCooldown = Math.max(attackCooldown, actLeft + 20);
+		playSound(SoundEvents.CHAIN_BREAK, 1.0f, 0.6f);
+	}
+
+	private void face(float yaw, float max) {
+		float next = Tactics.turn(face(), yaw, max);
+		if (Math.abs(Tactics.wrap(next - face())) > 0.5f) entityData.set(DATA_FACE, next);
+	}
+
+	private void aimAt(Vec3 at) {
+		entityData.set(DATA_AIM, new Vector3f((float) at.x, (float) at.y, (float) at.z));
+	}
+
+	private static Vec3 chest(ServerPlayer p) {
+		return p.position().add(0, p.getBbHeight() * 0.6, 0);
+	}
+
+	/** 動作の1tick。 */
+	private void act(ServerLevel level, boolean slowed) {
+		getNavigation().stop();
+		// 時間がゆっくりなら、予告も動きも約3割の速さで進む
+		if (slowed && age % 3 != 0) {
+			if (act() == Act.POUNCE) setDeltaMovement(Vec3.ZERO);
+			return;
+		}
+		ServerPlayer t = actTarget;
+		if (t != null && (!eligible(t) || t.level() != level)) t = actTarget = null;
+		Act now = act();
+		actLeft--;
+		boolean prepare = now == Act.STRIKE || now == Act.AIM || now == Act.SPIN || now == Act.READY;
+		if (prepare) {
+			// 途中で煙幕やとばりに隠れられたら、最後に見た所を狙う
+			if (t != null && lockPoint == null && !concealed(level, t)) {
+				aimAt(now == Act.AIM ? chest(t) : t.position());
+				getLookControl().setLookAt(t, 30, 30);
+				if (kind() != GuardKind.SHIELD) face(Tactics.yawTo(t.getX() - getX(), t.getZ() - getZ()), 20);
+			}
+			if (lockPoint == null && actLeft <= Tactics.LOCK_TICKS) {
+				lockPoint = aim();
+				if (now == Act.AIM || now == Act.SPIN) playSound(SoundEvents.TRIPWIRE_CLICK_ON, 1.2f, 1.8f);
+			}
+		}
+		switch (now) {
+			case STRIKE -> {
+				if (actLeft <= 0) land(level, t);
+			}
+			case AIM -> {
+				if (t != null && lockPoint == null && distanceToSqr(t) < 3 * 3) {
+					attackCooldown = 20;
+					stopAct();
+				} else if (actLeft <= 0) {
+					Vec3 from = getEyePosition().add(Vec3.directionFromRotation(0, face()).scale(0.5)).add(0, -0.25, 0);
+					GuardBolt.shoot(level, this, from, Tactics.bolt(from, aim()), (float) getAttributeValue(Attributes.ATTACK_DAMAGE));
+					playSound(SoundEvents.CROSSBOW_SHOOT, 1.2f, 0.9f);
+					swing(InteractionHand.MAIN_HAND);
+					attackCooldown = 45 + random.nextInt(25);
+					stopAct();
+				}
+			}
+			case SPIN -> {
+				if (actLeft % 4 == 0) playSound(SoundEvents.GRINDSTONE_USE, 0.6f, 1.9f - actLeft * 0.06f);
+				if (actLeft <= 0) {
+					Vec3 d = lockPoint.subtract(position()).multiply(1, 0, 1);
+					Vec3 dir = d.lengthSqr() < 1.0e-4 ? Vec3.directionFromRotation(0, face()) : d.normalize();
+					rush = dir.scale(Tactics.RAM_SPEED);
+					rushLeft = Tactics.ramLength(d.length());
+					entityData.set(DATA_FACE, Tactics.yawTo(dir.x, dir.z));
+					go(Act.CHARGE);
+					playSound(SoundEvents.TRIDENT_RIPTIDE_1.value(), 0.8f, 1.3f);
+				}
+			}
+			case CHARGE -> ram(level);
+			case CLIMB, CLING -> creep(level, t, now);
+			case READY -> {
+				if (actLeft == 10) playSound(SoundEvents.SPIDER_STEP, 1.5f, 0.4f);
+				if (actLeft <= 0) {
+					rush = Tactics.pounce(position(), lockPoint, onCeiling());
+					rushLeft = onCeiling() ? 1 : 0;
+					entityData.set(DATA_FACE, Tactics.yawTo(lockPoint.x - getX(), lockPoint.z - getZ()));
+					setNoGravity(false);
+					entityData.set(DATA_CEILING, false);
+					setDeltaMovement(rush);
+					go(Act.POUNCE);
+					playSound(SoundEvents.CHAIN_FALL, 1.3f, 1.5f);
+				}
+			}
+			case POUNCE -> leap(level);
+			case STUN, RECOVER -> {
+				if (now == Act.STUN && actLeft % 8 == 0) {
+					level.sendParticles(ParticleTypes.CRIT, getX(), getY() + getBbHeight() + 0.2, getZ(), 5, 0.3, 0.05, 0.3, 0.02);
+				}
+				if (actLeft <= 0) stopAct();
+			}
+			default -> stopAct();
+		}
+	}
+
+	/** 振り下ろし。間合いに残っていれば当たる。 */
+	private void land(ServerLevel level, ServerPlayer target) {
+		swing(InteractionHand.MAIN_HAND);
+		playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 0.6f, kind() == GuardKind.SWEEPER ? 1.5f : 0.7f);
+		attackCooldown = kind() == GuardKind.SWEEPER ? 24 : kind() == GuardKind.SHIELD ? 36 : 28;
+		retreatTicks = kind() == GuardKind.SWEEPER ? 18 : 0;
+		stopAct();
+		if (target == null || !canStrike(level, target)) return;
+		// 盾持ちは横へ回った相手に届かない
+		if (kind() == GuardKind.SHIELD && !Tactics.shieldFaces(face(), target.getX() - getX(), target.getZ() - getZ())) return;
+		strike(level, target, (float) getAttributeValue(Attributes.ATTACK_DAMAGE), position());
+		if (kind() == GuardKind.SHIELD) shove(target, target.position().subtract(position()), 0.6, 0.25);
+	}
+
+	/** 専用ダメージを当てる。from は攻撃の来た場所。 */
+	void strike(ServerLevel level, ServerPlayer target, float amount, Vec3 from) {
+		target.hurtServer(level, puppetDamage(level), WeaponInit.shielded(target, from, OutfitInit.thiefDamage(target, amount)));
+	}
+
+	private static void shove(ServerPlayer target, Vec3 dir, double flat, double up) {
+		Vec3 d = dir.multiply(1, 0, 1);
+		if (d.lengthSqr() < 1.0e-4) return;
+		d = d.normalize().scale(flat);
+		target.setDeltaMovement(d.x, up, d.z);
+		target.hurtMarked = true;
+	}
+
+	/** 突進の1tick。壁・屏風に当たれば目を回し、床の無い所と水の手前で止まる。 */
+	private void ram(ServerLevel level) {
+		Vec3 from = position();
+		AABB ahead = getBoundingBox().move(rush.normalize().scale(0.9));
+		boolean floor = !level.noCollision(this, ahead.move(0, -1.2, 0));
+		if (onGround() && (!floor || !level.getFluidState(net.minecraft.core.BlockPos.containing(ahead.getCenter().x, getY() - 0.3, ahead.getCenter().z)).isEmpty())) {
+			endRam(Act.RECOVER);
+			return;
+		}
+		move(MoverType.SELF, new Vec3(rush.x, onGround() ? -0.1 : 0, rush.z));
+		double moved = position().subtract(from).horizontalDistance();
+		rushLeft -= moved;
+		if (age % 2 == 0) level.sendParticles(ParticleTypes.CRIT, getX(), getY() + 0.1, getZ(), 4, 0.3, 0.05, 0.3, 0.1);
+		for (ServerPlayer p : level.players()) {
+			if (!eligible(p) || Math.abs(p.getY() - getY()) > 1.4 || struck.contains(p.getUUID())) continue;
+			Vec3 at = new Vec3(p.getX(), from.y, p.getZ());
+			if (!Tactics.sweeps(from, new Vec3(getX(), from.y, getZ()), at, 0.5 + getBbWidth() / 2)) continue;
+			struck.add(p.getUUID());
+			strike(level, p, (float) getAttributeValue(Attributes.ATTACK_DAMAGE), from);
+			shove(p, rush, 0.9, 0.35);
+			playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 1.2f, 0.7f);
+		}
+		if (Tactics.ramBlocked(moved, rush.length())) {
+			playSound(SoundEvents.ANVIL_LAND, 1.0f, 0.8f);
+			playSound(SoundEvents.WOOD_BREAK, 1.0f, 0.6f);
+			level.sendParticles(ParticleTypes.POOF, getX(), getY() + 0.6, getZ(), 14, 0.4, 0.3, 0.4, 0.03);
+			endRam(Act.STUN);
+		} else if (rushLeft <= 0 || actLeft <= 0) {
+			endRam(Act.RECOVER);
+		}
+	}
+
+	private void endRam(Act next) {
+		setDeltaMovement(Vec3.ZERO);
+		attackCooldown = Tactics.ticks(kind(), next) + 40;
+		go(next);
+	}
+
+	/** 真上の天井までの高さ。limit まで無ければ -1。 */
+	private double ceilingAbove(double limit) {
+		Vec3 from = position().add(0, 0.2, 0);
+		BlockHitResult hit = level().clip(new ClipContext(from, from.add(0, limit, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+		return hit.getType() == HitResult.Type.MISS ? -1 : hit.getLocation().y - getY();
+	}
+
+	/** 天井へ巻き上がり、相手の真上近くまで這う。 */
+	private void creep(ServerLevel level, ServerPlayer target, Act now) {
+		setDeltaMovement(Vec3.ZERO);
+		if (target == null || concealed(level, target)) {
+			stopAct();
+			attackCooldown = 30;
+			return;
+		}
+		aimAt(target.position());
+		Vec3 d = target.position().subtract(position()).multiply(1, 0, 1);
+		if (d.lengthSqr() > 0.25) face(Tactics.yawTo(d.x, d.z), 20);
+		if (now == Act.CLIMB) {
+			double before = getY();
+			move(MoverType.SELF, new Vec3(0, 0.34, 0));
+			if (getY() - before > 0.05 && actLeft > 0) return;
+			// 天井に着いた（途中で引っかかった時は、そこから飛ぶ）
+			boolean top = !level.noCollision(this, getBoundingBox().move(0, 0.3, 0));
+			entityData.set(DATA_CEILING, top);
+			go(top ? Act.CLING : Act.READY);
+			playSound(SoundEvents.CHAIN_HIT, 1.2f, 1.2f);
+			return;
+		}
+		double flat = d.length();
+		boolean over = false;
+		if (flat > 1.8) {
+			Vec3 step = d.scale(Math.min(0.24, flat) / flat);
+			// 天井が続いている所だけ進む
+			if (!level.noCollision(this, getBoundingBox().move(step.x, 0.3, step.z))) {
+				Vec3 from = position();
+				move(MoverType.SELF, step);
+				over = position().subtract(from).horizontalDistance() < 0.05;
+			} else {
+				over = true;
+			}
+			if (age % 5 == 0) playSound(SoundEvents.SPIDER_STEP, 0.7f, 1.2f);
+		}
+		if (flat <= 1.8 || over || actLeft <= 0) {
+			go(Act.READY);
+			lockPoint = null;
+		}
+	}
+
+	private void leap(ServerLevel level) {
+		if (rushLeft > 0) setDeltaMovement(rush);
+		else setDeltaMovement(rush.x, getDeltaMovement().y, rush.z);
+		for (ServerPlayer p : level.players()) {
+			if (!eligible(p) || struck.contains(p.getUUID()) || !getBoundingBox().inflate(0.35).intersects(p.getBoundingBox())) continue;
+			struck.add(p.getUUID());
+			strike(level, p, (float) getAttributeValue(Attributes.ATTACK_DAMAGE), position());
+			playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 1.0f, 1.3f);
+		}
+		boolean landed = onGround() && actLeft < Act.POUNCE.ticks - 3;
+		if (!landed && actLeft > 0) return;
+		setDeltaMovement(0, Math.min(0, getDeltaMovement().y), 0);
+		if (landed) {
+			playSound(SoundEvents.WOOD_FALL, 1.0f, 0.7f);
+			level.sendParticles(ParticleTypes.POOF, getX(), getY() + 0.1, getZ(), 8, 0.4, 0.05, 0.4, 0.02);
+		}
+		attackCooldown = 70 + random.nextInt(30);
+		go(Act.RECOVER);
+	}
+
+	/** ワイヤーなどで勢いよく飛び込まれると、盾が崩れる。 */
+	private void slammed(ServerLevel level, List<ServerPlayer> players) {
+		if (entityData.get(DATA_SHIELD) <= 0) return;
+		for (ServerPlayer p : players) {
+			if (p.distanceToSqr(this) > 9 || !Tactics.slams(p.getKnownMovement(), p.onGround(), position().subtract(p.position()))) continue;
+			playSound(SoundEvents.SHIELD_BLOCK.value(), 1.5f, 0.5f);
+			level.sendParticles(ParticleTypes.CRIT, getX(), getY() + 0.9, getZ(), 16, 0.3, 0.3, 0.3, 0.3);
+			stun();
+			return;
+		}
+	}
+
 
 	/** 難易度で減らない専用ダメージ（ピースフルでも当たる）。 */
 	private DamageSource puppetDamage(ServerLevel level) {
@@ -524,21 +1167,63 @@ public class GuardEntity extends PathfinderMob {
 		boolean melee = attacker != null && source.getDirectEntity() == attacker && amount > 0;
 		boolean behind = melee && GuardLogic.isBehind(yBodyRot, attacker.getX() - getX(), attacker.getZ() - getZ());
 		boolean alerted = mood() == SPOTTED || KEvents.alerts.alertAt(level, position()) == Alert.ALARM;
-		if (GuardLogic.backstab(melee, behind, alerted)) {
-			amount = isBoss() ? amount * 2 : 10000f;
-		}
 		if (attacker != null) OutfitInit.reveal(attacker);
+		if (entityData.get(DATA_SHIELD) > 0 && act() != Act.STUN && amount > 0 && blocked(source, attacker, melee, amount)) {
+			noticed(level, attacker);
+			return false;
+		}
+		if (GuardLogic.backstab(melee, behind, alerted)) {
+			amount = isBoss() || isLeader() ? amount * 2 : 10000f;
+		}
+		if (act() == Act.STUN) amount *= (float) Tactics.STUN_DAMAGE;
 		boolean hurt = super.hurtServer(level, source, OutfitInit.guardDamage(this, amount));
-		if (hurt && isAlive() && quietHit && mood() != SPOTTED) {
+		if (hurt && isAlive()) {
+			// 天井にいる所を撃たれたら落ちる
+			if (kind() == GuardKind.CRAWLER && isNoGravity()) stun();
+			noticed(level, attacker);
+		}
+		return hurt;
+	}
+
+	/** 気づかれずに止められなければ、攻撃した相手を見つける。 */
+	private void noticed(ServerLevel level, ServerPlayer attacker) {
+		if (quietHit && mood() != SPOTTED) {
 			look(position(), 60);
-		} else if (hurt && isAlive() && attacker != null && eligible(attacker)) {
-			// 気づかれずに止められなければ、攻撃した相手を見つける
+		} else if (attacker != null && eligible(attacker)) {
 			gauges.put(attacker.getUUID(), 1.0);
 			if (known.add(attacker.getUUID())) spot(level, attacker);
 			chasing = attacker.getUUID();
 			unseenTicks = 0;
 		}
-		return hurt;
+	}
+
+	/** 盾で受けたら true。崩されたら false でダメージが通る。 */
+	private boolean blocked(DamageSource source, ServerPlayer attacker, boolean melee, float amount) {
+		if (source.getEntity() == null) return false;
+		Weapon held = attacker == null ? null : WeaponInit.of(attacker.getMainHandItem());
+		boolean blast = source.is(DamageTypeTags.IS_EXPLOSION) || !melee && (held == Weapon.TAIRIN || held == Weapon.YOBISUZU);
+		if (blast) {
+			stun();
+			return false;
+		}
+		Vec3 from = source.getEntity().position();
+		if (!Tactics.shieldFaces(yBodyRot, from.x - getX(), from.z - getZ())) return false;
+		double base = melee && held != null ? held.damage * Loadout.stat(attacker, Stat.MELEE_DAMAGE) : 0;
+		boolean heavy = Tactics.heavyHit(amount, base);
+		float left = entityData.get(DATA_SHIELD) - OutfitInit.guardDamage(this, amount);
+		entityData.set(DATA_SHIELD, Math.max(0, left));
+		if (left <= 0) {
+			playSound(SoundEvents.SHIELD_BREAK.value(), 1.4f, 0.7f);
+			playSound(SoundEvents.ANVIL_LAND, 0.5f, 1.7f);
+			stun();
+		} else if (heavy) {
+			stun();
+			return false;
+		} else {
+			playSound(SoundEvents.SHIELD_BLOCK.value(), 1.0f, 0.8f + random.nextFloat() * 0.2f);
+			playSound(SoundEvents.ANVIL_LAND, 0.25f, 2.0f);
+		}
+		return true;
 	}
 
 	@Override
@@ -546,6 +1231,9 @@ public class GuardEntity extends PathfinderMob {
 		super.die(source);
 		if (!downReported && isDeadOrDying() && level() instanceof ServerLevel level) {
 			downReported = true;
+			stopAct();
+			if (kind() == GuardKind.DRUMMER) Squads.of(level).dirty();
+			if (Realms.mission(level) || Realms.training(level)) LootInit.dropFromGuard(level, position(), kind());
 			KEvents.guards.onGuardDown(level, position(), isBoss(), source.getEntity() instanceof ServerPlayer p ? p : null);
 		}
 	}

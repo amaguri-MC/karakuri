@@ -7,27 +7,22 @@ import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 
-/** 担当: 外装の見た目。本人のスキンの上に小物を重ねる。 */
+/** 担当: 外装の見た目。舞台の次元では、本人の代わりに外装ごとのからくり人形を描く。 */
 public final class OutfitClientInit {
 	private OutfitClientInit() {}
 
 	public static void init() {
 		for (Outfit outfit : Outfit.values()) {
-			ModelLayerRegistry.registerModelLayer(layer(outfit), switch (outfit) {
-				case NOVICE -> OutfitMeshes::novice;
-				case FIREWORK -> OutfitMeshes::firework;
-				case CARPENTER -> OutfitMeshes::carpenter;
-				case SHADOW -> OutfitMeshes::shadow;
-				case CLOCKMAKER -> OutfitMeshes::clockmaker;
-			});
+			ModelLayerRegistry.registerModelLayer(layer(outfit, false), () -> PuppetMeshes.create(outfit.ordinal(), false));
+			ModelLayerRegistry.registerModelLayer(layer(outfit, true), () -> PuppetMeshes.create(outfit.ordinal(), true));
 		}
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
-			if (renderer instanceof AvatarRenderer<?> avatar) helper.register(new OutfitLayer(avatar, context));
+			if (renderer instanceof AvatarRenderer<?> avatar) helper.register(new PuppetLayer(avatar, context));
 		});
 	}
 
-	static ModelLayerLocation layer(Outfit outfit) {
-		return new ModelLayerLocation(Karakuri.id(name(outfit)), "main");
+	static ModelLayerLocation layer(Outfit outfit, boolean glow) {
+		return new ModelLayerLocation(Karakuri.id(name(outfit)), glow ? "glow" : "main");
 	}
 
 	/** テクスチャとモデル層に使う名前。 */

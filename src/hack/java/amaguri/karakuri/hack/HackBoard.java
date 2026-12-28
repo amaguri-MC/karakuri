@@ -19,7 +19,7 @@ public abstract class HackBoard {
 
 	/** 制限時間（tick）。 */
 	public static int limitTicks(int level) {
-		return (15 + clampLevel(level) * 5) * 20;
+		return (20 + clampLevel(level) * 10) * 20;
 	}
 
 	public static HackBoard create(long seed, int level) {

@@ -18,9 +18,11 @@
 			"amaguri.karakuri.outfit.OutfitTests",
 			"amaguri.karakuri.weapon.WeaponTests",
 			"amaguri.karakuri.hideout.HideoutTests",
-			"amaguri.karakuri.hack.HackTests"
+			"amaguri.karakuri.hack.HackTests",
+			"amaguri.karakuri.loot.LootTests",
+			"amaguri.karakuri.training.TrainingTests"
 		]
 	},
-	"mixins": [{"config": "karakuri.view.mixins.json", "environment": "client"}, {"config": "karakuri.fx.mixins.json", "environment": "client"}, {"config": "karakuri.weaponclient.mixins.json", "environment": "client"}],
+	"mixins": ["karakuri.hideout.mixins.json", {"config": "karakuri.opsclient.mixins.json", "environment": "client"}, {"config": "karakuri.panel.mixins.json", "environment": "client"}, {"config": "karakuri.view.mixins.json", "environment": "client"}, {"config": "karakuri.fx.mixins.json", "environment": "client"}, {"config": "karakuri.weaponclient.mixins.json", "environment": "client"}],
 	"depends": {"fabricloader": ">=0.20.1", "minecraft": "~26.2", "java": ">=25", "fabric-api": "*"}
 }

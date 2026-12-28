@@ -10,6 +10,9 @@ public final class GuardInit {
 	public static void init() {
 		Guards.init();
 		FabricDefaultAttributeRegistry.register(Guards.TYPE, GuardEntity.createAttributes());
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> GuardEntity.clearShared());
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			GuardEntity.clearShared();
+			Squads.clear();
+		});
 	}
 }

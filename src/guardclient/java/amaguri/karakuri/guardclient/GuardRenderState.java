@@ -1,9 +1,22 @@
 package amaguri.karakuri.guardclient;
 
+import amaguri.karakuri.GuardKind;
+import amaguri.karakuri.guard.Act;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 
 /** 描画に使う人形の状態。 */
 public class GuardRenderState extends LivingEntityRenderState {
+	public GuardKind kind = GuardKind.SENTRY;
+	public Act act = Act.NONE;
+	/** 動作の進み 0→1。 */
+	public float actT;
+	/** 動作の経過 tick。 */
+	public float actAge;
+	/** 盾の残り 0〜1。 */
+	public float shield;
+	public boolean leader;
+	public boolean boosted;
+	public boolean ceiling;
 	public int mood;
 	public float gauge;
 	public float attack;

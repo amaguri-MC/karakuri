@@ -1,5 +1,6 @@
 package amaguri.karakuri.mission;
 
+import amaguri.karakuri.guard.GuardEntity;
 import com.mojang.math.Transformation;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,6 +16,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -95,16 +97,25 @@ final class Machines {
 			Vec3 at = at(g);
 			switch (g.kind()) {
 				case GEAR -> props.put(g, List.of(add(MansionBlocks.GEAR, at)));
+				case SAIL -> props.put(g, List.of(add(MansionBlocks.FAN, at)));
+				case HAMMER -> props.put(g, List.of(add(MansionBlocks.HAMMER, at)));
+				case LIFT -> props.put(g, List.of(add(MansionBlocks.DECK, at)));
+				case CARGO -> props.put(g, List.of(add(Blocks.BARREL, at)));
 				case PENDULUM -> props.put(g, List.of(add(MansionBlocks.ROD, at), add(MansionBlocks.GEAR, at)));
 				case BEAM -> props.put(g, List.of(add(MansionBlocks.RAY, at)));
 				case BLADE -> props.put(g, List.of(add(MansionBlocks.SAW, at)));
-				case FOOTHOLD -> {
+				case FOOTHOLD, LOAD -> {
 					Foothold f = new Foothold();
 					f.gadget = g;
 					f.step = (int) (Math.abs(g.reach()) * g.phase() / 180);
 					footholds.add(f);
+					// 吊り荷は、天井からの鎖が一緒に動く
+					if (g.kind() == Gadget.Kind.LOAD) {
+						props.put(g, List.of(add(MansionBlocks.ROD, at.add(0, g.size(), 0)), add(MansionBlocks.GEAR, at.add(0, g.size(), 0))));
+						hang(g, f.step, 0);
+					}
 				}
-				case STEAM -> {
+				case STEAM, GUST -> {
 				}
 			}
 		}
@@ -178,9 +189,30 @@ final class Machines {
 				p.get(0).pose(shift, facing(g.axis()), new Vector3f(1, 1, (float) g.size()), ticks, 15);
 			}
 			case BLADE -> p.get(0).pose(new Vector3f(), new Quaternionf().rotateY((float) -Math.toRadians(bladeAngle(g, t) % 360)), new Vector3f((float) g.size(), 1.2f, 1.6f), ticks, 13);
+			case SAIL -> {
+				float s = (float) (g.size() / 2);
+				p.get(0).pose(new Vector3f(), facing(g.axis()).rotateZ((float) Math.toRadians(g.speed() * t / 20 % 360)), new Vector3f(s, s, Math.max(1f, s * 0.5f)), ticks, 13);
+			}
+			case HAMMER -> {
+				float s = (float) g.size();
+				p.get(0).pose(new Vector3f(0, (float) (g.reach() * MissionRules.hammer((int) t + g.phase())), 0), new Quaternionf(), new Vector3f(s, s, s), ticks, 12);
+			}
+			case LIFT -> {
+				float s = (float) g.size();
+				p.get(0).pose(new Vector3f(0, (float) (g.reach() * MissionRules.lift((int) t + g.phase())), 0), new Quaternionf(), new Vector3f(s, 2, s), ticks, 13);
+			}
 			default -> {
 			}
 		}
+	}
+
+	/** 吊り荷の鎖と滑車を、台の真上へ。 */
+	private void hang(Gadget g, int step, int ticks) {
+		float d = (float) (step * Math.signum(g.reach()));
+		Vector3f shift = g.moveAxis() == 0 ? new Vector3f(d, 0, 0) : new Vector3f(0, 0, d);
+		List<Prop> p = props.get(g);
+		p.get(0).pose(shift, new Quaternionf(), new Vector3f(2, (float) g.size(), 2), ticks, 12);
+		p.get(1).pose(new Vector3f(shift), facing(g.moveAxis() == 0 ? 2 : 0).rotateZ(d * 0.8f), new Vector3f(1.2f, 1.2f, 1.6f), ticks, 13);
 	}
 
 	private void spinFans(int ticks) {
@@ -198,7 +230,7 @@ final class Machines {
 		for (Gadget g : gadgets) {
 			boolean still = stopped.test(g.room());
 			switch (g.kind()) {
-				case GEAR -> {
+				case GEAR, SAIL -> {
 					if (age % SPIN == 0) turn(g, SPIN);
 				}
 				case PENDULUM -> {
@@ -212,6 +244,10 @@ final class Machines {
 					if (!still && age % 5 == 0) turn(g, 5);
 				}
 				case STEAM -> steam(g, players);
+				case GUST -> gust(g, players);
+				case HAMMER -> hammer(g, players);
+				case LIFT -> lift(g, players);
+				case CARGO -> cargo(g);
 				default -> {
 				}
 			}
@@ -278,6 +314,100 @@ final class Machines {
 		}
 	}
 
+	/** 吹きやまない風。上がりきると離れて、滑空で横へ抜けられる。 */
+	private void gust(Gadget g, List<ServerPlayer> players) {
+		Vec3 at = at(g);
+		if (age % 4 == 0 && near(players, at, 48)) {
+			double y = at.y + g.size() * ((age / 4 * 7 + g.phase()) % 20) / 20.0;
+			level.sendParticles(ParticleTypes.CLOUD, at.x, y, at.z, 2, 0.6, 0.6, 0.6, 0.03);
+			level.sendParticles(ParticleTypes.POOF, at.x, at.y + 0.4, at.z, 1, 0.7, 0.1, 0.7, 0.02);
+		}
+		for (ServerPlayer p : players) {
+			double dx = p.getX() - at.x, dz = p.getZ() - at.z, dy = p.getY() - at.y;
+			if (dx * dx + dz * dz > 2 || dy < -1 || dy > g.size()) continue;
+			// 降りてきた時も、数 tick かけて押し返す
+			Vec3 v = p.getKnownMovement();
+			p.setDeltaMovement(v.x, Math.min(0.7, Math.max(v.y, -0.2) + 0.22), v.z);
+			p.hurtMarked = true;
+			p.resetFallDistance();
+			if (age % 20 == 0) level.playSound(null, p.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.25f, 0.5f);
+		}
+	}
+
+	private static boolean near(List<ServerPlayer> players, Vec3 at, double range) {
+		for (ServerPlayer p : players) if (p.position().distanceToSqr(at) < range * range) return true;
+		return false;
+	}
+
+	/** 大槌。上で0.6秒止まって火花で知らせ、落ちる。 */
+	private void hammer(Gadget g, List<ServerPlayer> players) {
+		int t = Math.floorMod(age + g.phase(), 80);
+		if (t % 4 == 0) turn(g, 4);
+		Vec3 at = at(g);
+		if (!near(players, at, 48)) return;
+		if (t >= 48 && t < 60 && t % 3 == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK, at.x, at.y + 0.3, at.z, 5, g.size() * 0.35, 0.1, g.size() * 0.35, 0.05);
+		if (t == 48) level.playSound(null, at.x, at.y, at.z, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 0.7f, 0.5f);
+		if (t == 64) {
+			level.playSound(null, at.x, at.y, at.z, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 0.8f, 0.5f);
+			level.sendParticles(ParticleTypes.LAVA, at.x, at.y + 0.2, at.z, 6, g.size() * 0.3, 0.1, g.size() * 0.3, 0);
+			level.sendParticles(ParticleTypes.POOF, at.x, at.y, at.z, 14, g.size() * 0.5, 0.1, g.size() * 0.5, 0.08);
+		}
+		if (t < 61 || t > 65) return;
+		double half = g.size() / 2 + 0.2;
+		AABB under = new AABB(at.x - half, at.y - 1.2, at.z - half, at.x + half, at.y + g.reach() * MissionRules.hammer(t) + 0.5, at.z + half);
+		for (ServerPlayer p : players) if (p.getBoundingBox().intersects(under)) {
+			p.hurtServer(level, level.damageSources().generic(), 8f);
+			fling(p, at);
+		}
+		// 人形も巻き込まれる（おびき寄せる楽しみ）
+		for (GuardEntity e : level.getEntitiesOfClass(GuardEntity.class, under)) {
+			e.hurtServer(level, level.damageSources().generic(), 24f);
+			fling(e, at);
+		}
+	}
+
+	private static void fling(Entity e, Vec3 from) {
+		double dx = e.getX() - from.x, dz = e.getZ() - from.z, len = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
+		e.setDeltaMovement(dx / len * 0.9, 0.35, dz / len * 0.9);
+		e.hurtMarked = true;
+	}
+
+	/** 昇降台。乗った人を台の高さへそっと合わせ続ける。 */
+	private void lift(Gadget g, List<ServerPlayer> players) {
+		if (age % 10 == 0) turn(g, 10);
+		Vec3 at = at(g);
+		double now = MissionRules.lift(age + g.phase()) * g.reach(), next = MissionRules.lift(age + g.phase() + 1) * g.reach();
+		if (now < 0.05 && next <= now) return;
+		double half = g.size() / 2;
+		for (ServerPlayer p : players) {
+			double dy = p.getY() - at.y - now;
+			if (Math.abs(p.getX() - at.x) > half || Math.abs(p.getZ() - at.z) > half || dy < -1.2 || dy > 0.7) continue;
+			Vec3 v = p.getKnownMovement();
+			// 跳んで離れる人は止めない
+			if (v.y > next - now + 0.25) continue;
+			p.setDeltaMovement(v.x, next - now + Math.max(-0.25, Math.min(0.35, (0.06 - dy) * 0.4)), v.z);
+			p.hurtMarked = true;
+			p.resetFallDistance();
+		}
+	}
+
+	/** 帯の上を流れる荷。端まで行くと、最初の口からまた出てくる。 */
+	private void cargo(Gadget g) {
+		int span = (int) Math.abs(g.reach()) * 10;
+		int t = Math.floorMod(age + g.phase() * 2, span + 20);
+		if (t % 10 != 0) return;
+		Prop p = props.get(g).get(0);
+		float way = (float) Math.signum(g.reach());
+		if (t >= span) {
+			p.pose(new Vector3f(way * span / 10f, 0, 0), new Quaternionf(), new Vector3f(0.01f, 0.01f, 0.01f), 4, 12);
+			return;
+		}
+		// 出てくる時は瞬間に始点へ、そこから10tick先へ
+		float d = way * (t == 0 ? 0 : (t + 10) / 10f);
+		Vector3f shift = g.moveAxis() == 0 ? new Vector3f(d - 0.45f, 0, -0.45f) : new Vector3f(-0.45f, 0, d - 0.45f);
+		p.pose(shift, new Quaternionf(), new Vector3f(0.9f, 0.9f, 0.9f), t == 0 ? 0 : 10, 12);
+	}
+
 	/** 3×3 の足場を1マス進め、乗っている人を押す。 */
 	private void advance(Foothold f, List<ServerPlayer> players) {
 		Gadget g = f.gadget;
@@ -310,6 +440,7 @@ final class Machines {
 			p.hurtMarked = true;
 		}
 		f.step = next;
+		if (g.kind() == Gadget.Kind.LOAD) hang(g, next, 10);
 	}
 
 	// ===== 当たり =====

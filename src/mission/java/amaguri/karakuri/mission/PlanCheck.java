@@ -6,6 +6,9 @@ import java.util.Set;
 
 /** できた設計図を、組み立てとは別の見方で確かめる（テスト用・MC非依存）。 */
 final class PlanCheck {
+	/** 手元の確認用：戻れない場所を全部集める。 */
+	static java.util.List<Spot> traps;
+
 	private PlanCheck() {}
 
 	/** 問題があれば内容、無ければ null。 */
@@ -46,8 +49,8 @@ final class PlanCheck {
 		};
 		if (new HashSet<>(p.targets).size() != need) return "目標の数";
 		if (p.mission == MissionType.HEIST && p.targets.stream().map(m -> m.kind).distinct().count() != 3) return "宝物庫が同じ";
-		if (p.tour < MansionPlan.MIN_TOUR || p.tour > p.maxTour()) return "道のり " + p.tour;
-		if (p.ducts.size() < 3 || p.ducts.size() > 6) return "ダクトの数";
+		if (p.tour < MansionPlan.MIN_TOUR || p.tour > MansionPlan.MAX_TOUR) return "道のり " + p.tour;
+		if (p.ducts.size() < 3 || p.ducts.size() > 7) return "ダクトの数";
 		for (MansionPlan.Duct d : p.ducts) {
 			if (!p.passes(d)) return "ダクトが通じない";
 			if (d.length() >= d.walk()) return "ダクトが近道でない";
@@ -65,6 +68,23 @@ final class PlanCheck {
 		if (p.gates.isEmpty()) return "錠前格子がない";
 		for (MansionPlan.Console c : p.consoles) if (!beside(g, open, c.pos())) return "台へ行けない " + c.kind();
 		if (!beside(g, closed, p.table)) return "作業台へ行けない";
+		// 壊せる箱：数と、床に置かれて手が届くこと
+		if (p.crates.size() < 60 || p.crates.size() > 90) return "箱の数 " + p.crates.size();
+		for (Spot s : p.crates) {
+			if (g.get(s.x(), s.y(), s.z()).form != Mat.Form.THIN || !g.get(s.x(), s.y() - 1, s.z()).standable()) return "箱が床の上でない";
+			if (!beside(g, closed, s)) return "箱へ行けない";
+		}
+		// 大掃除の出どころ：60か所以上、歩いて行けて、部屋に散っている
+		if (p.sweepPosts.size() < 60) return "出どころの数 " + p.sweepPosts.size();
+		Set<Integer> where = new HashSet<>();
+		for (Spot s : p.sweepPosts) {
+			if (!g.stand(s.x(), s.y(), s.z()) || closed[Grid.index(s.x(), s.y(), s.z())] < 0) return "出どころへ歩けない";
+			MansionPlan.Room m = p.roomAt(s.x(), s.y(), s.z());
+			if (m == null || m.kind.vault() || m == p.entrance) return "出どころの場所";
+			where.add(m.index);
+		}
+		if (where.size() < 20) return "出どころが偏る " + where.size();
+		for (MansionPlan.Room m : p.rooms) if (!m.kind.vault() && !m.kind.in(p.stage)) return "よその舞台の部屋 " + m.kind;
 		return escape(p, closed);
 	}
 
@@ -87,7 +107,7 @@ final class PlanCheck {
 		return room(g, x, y, z) && (below.standable() || below.form == Mat.Form.THIN || g.get(x, y, z) == Mat.LADDER);
 	}
 
-	/** 跳ぶ高さに限りがないとしても屋敷の外へ出られず、降りられる所のどこからでも玄関へ戻れるか。 */
+	/** 跳ぶ高さに限りがないとしても舞台の外へ出られず、降りられる所のどこからでも玄関へ戻れるか。 */
 	private static String escape(MansionPlan p, int[] walk) {
 		Grid g = p.grid;
 		int area = Grid.SIZE * Grid.SIZE, n = walk.length;
@@ -111,7 +131,8 @@ final class PlanCheck {
 		}
 		// 歩いて玄関に着ける所から逆にたどり、そこへ移れる場所を広げる
 		head = tail = 0;
-		for (int i = 0; i < n; i++) if (walk[i] >= 0) {
+		// 溶けた真鍮と雲は、落ちると安全な所へ戻されるので、帰れる所として扱う
+		for (int i = 0; i < n; i++) if (walk[i] >= 0 || i >= area && air[i] && g.at(i - area).form == Mat.Form.PIT) {
 			home[i] = true;
 			q[tail++] = i;
 		}
@@ -140,6 +161,10 @@ final class PlanCheck {
 			// 鍵のかかった親方の間の中は、扉が開くまで入れない
 			MansionPlan.Room m = p.roomAt(x, y, z);
 			if (p.mission == MissionType.BOSS && m == p.boss) continue;
+			if (traps != null) {
+				traps.add(new Spot(x, y, z));
+				continue;
+			}
 			return "戻れない場所 " + (m == null ? "通路・ダクト" : m.kind.name()) + " " + x + "," + y + "," + z + " 床" + g.get(x, y - 1, z);
 		}
 		return null;

@@ -2,6 +2,7 @@ package amaguri.karakuri.ui;
 
 import amaguri.karakuri.MissionType;
 import amaguri.karakuri.Outfit;
+import amaguri.karakuri.Stage;
 import amaguri.karakuri.client.ClientState;
 import amaguri.karakuri.net.StartMissionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -16,6 +17,9 @@ final class MissionScreen extends TabScreen {
 	private int x, top, w, h;
 	private int selected = -1;
 	private Button start;
+	/** 舞台。-1 はおまかせ。 */
+	private int stage = -1;
+	private final Button[] stages = new Button[Stage.values().length + 1];
 
 	MissionScreen() {
 		super("仕事選び", 1);
@@ -26,18 +30,29 @@ final class MissionScreen extends TabScreen {
 		int n = MissionType.values().length;
 		w = Math.min(300, width - 16);
 		x = (width - w) / 2;
-		h = Math.max(30, Math.min(46, (height - TABS - 40) / n - 3));
-		int head = Math.max(1, (height - (TABS + 13 + n * (h + 3) + 22)) / 2);
+		h = Math.max(30, Math.min(46, (height - TABS - 58) / n - 3));
+		int head = Math.max(1, (height - (TABS + 13 + n * (h + 3) + 40)) / 2);
 		addTabs(head);
 		top = head + TABS + 13;
 		int y = top + n * (h + 3) + 1;
+		int sw = (w - (stages.length - 1) * 2) / stages.length;
+		for (int i = 0; i < stages.length; i++) {
+			int value = i - 1;
+			String name = value < 0 ? "おまかせ" : Stage.values()[value].jaName;
+			stages[i] = addRenderableWidget(Button.builder(Component.literal(name), b -> {
+				stage = value;
+				for (int k = 0; k < stages.length; k++) stages[k].active = k != stage + 1;
+			}).bounds(x + i * (sw + 2), y, sw, 16).build());
+			stages[i].active = value != stage;
+		}
+		y += 18;
 		start = addRenderableWidget(Button.builder(Component.literal("この仕事を始める"), b -> begin())
 			.bounds(width / 2 - 70, y, 140, 20).build());
 	}
 
 	private void begin() {
 		if (selected < 0 || ClientState.mission.active()) return;
-		ClientPlayNetworking.send(new StartMissionPayload(selected));
+		ClientPlayNetworking.send(new StartMissionPayload(selected, stage));
 		Draw.sound(SoundEvents.NOTE_BLOCK_BELL, 0.8f);
 		onClose();
 	}

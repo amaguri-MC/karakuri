@@ -8,7 +8,17 @@ import java.util.Random;
 final class HallArt {
 	enum Style {
 		/** 肖像の廊下 */ GALLERY, /** 石の列柱 */ ARCADE, /** 書棚の小路 */ BOOKS, /** 硝子の渡り */ GLASSWAY, /** 蔦のあずまや */ PERGOLA,
-		/** 配管路 */ PIPES, /** 梁くぐり */ BARRICADE, /** 水の隧道 */ CANAL, /** 樽の穴蔵 */ BARRELS, /** 夜時計の渡り */ CLOCKWALK
+		/** 配管路 */ PIPES, /** 梁くぐり */ BARRICADE, /** 水の隧道 */ CANAL, /** 樽の穴蔵 */ BARRELS, /** 夜時計の渡り */ CLOCKWALK,
+		/** 煉瓦の煙道 */ FLUE, /** 格子床の点検路 */ IRONWALK, /** 荷車の軌道 */ CARTWAY, /** 湯道のわき */ SLUICEWAY,
+		/** 駅の通い廊下 */ CONCOURSE, /** 連結された車両 */ CARRIAGE, /** 雲の上の渡り */ CLOUDWALK, /** 切符と広告の廊下 */ POSTERS
+	}
+
+	static Style[] of(amaguri.karakuri.Stage stage) {
+		return switch (stage) {
+			case FOUNDRY -> new Style[] {Style.FLUE, Style.IRONWALK, Style.CARTWAY, Style.SLUICEWAY};
+			case STATION -> new Style[] {Style.CONCOURSE, Style.CARRIAGE, Style.CLOUDWALK, Style.CLOUDWALK, Style.POSTERS};
+			default -> new Style[] {Style.CANAL, Style.BARRELS, Style.ARCADE};
+		};
 	}
 
 	private final Style style;
@@ -27,6 +37,14 @@ final class HallArt {
 			case CANAL -> new Mat[] {STONEBRICK, STONEBRICK, MOSSBRICK, TUFF, STONEBRICK, MOSSBRICK, ST_STONE};
 			case BARRELS -> new Mat[] {ANDESITE, BRICK, BRICK, PILLAR, BRICK, PILLAR, ST_STONE};
 			case CLOCKWALK -> new Mat[] {BLACKTILE, NAVY, DEEPBRICK, BRASS, NAVY, PILLAR, ST_DEEP};
+			case FLUE -> new Mat[] {CINDER, MUD, SOOT, RUST, SOOT, SOOT, ST_SOOT};
+			case IRONWALK -> new Mat[] {GRATE, CINDER, SOOT, IRON, SOOT, IRON, ST_COPPER};
+			case CARTWAY -> new Mat[] {TUFF, BRICK, SOOT, RUST, CINDER, BEAM_LIGHT, ST_SOOT};
+			case SLUICEWAY -> new Mat[] {SOOT, SOOT, CINDER, COPPER, SOOT, MUD, ST_SOOT};
+			case CONCOURSE -> new Mat[] {TILE, ENAMEL, PAINT, BRASS, PAINT, PAINT, ST_PAINT};
+			case CARRIAGE -> new Mat[] {PARQUET, ROSEWOOD, ROSEWOOD, BRASS, ENAMEL, BRASS, ST_DARK};
+			case CLOUDWALK -> new Mat[] {SPRUCE, ENAMEL, PAINT, PAINT, PAINT, PAINT, ST_PAINT};
+			case POSTERS -> new Mat[] {BLACKTILE, TEAL, PAINT, BRASS, ENAMEL, PAINT, ST_PAINT};
 		};
 		floor = m[0];
 		wall = m[1];
@@ -112,6 +130,56 @@ final class HallArt {
 					b.f(3, 3, 0, 3, 4, 0, BLACK);
 				}
 			}
+			case FLUE -> {
+				// 肩の丸い壁と、のぞき火
+				b.f(1, 6, 1, 6, 6, 1, MUD);
+				b.f(1, 5, 1, 6, 5, 1, TOP_SOOT);
+				if (r.nextInt(3) == 0) {
+					b.f(3, 2, 0, 4, 3, 0, SHROOM);
+					b.f(3, 2, 1, 4, 3, 1, IRONBARS);
+				}
+			}
+			case IRONWALK -> {
+				b.f(1, 4, 1, 6, 4, 1, COPPER);
+				b.f(1, 6, 1, 6, 6, 1, RUST);
+				b.s(1 + r.nextInt(6), 4, 1, CHISEL);
+				if (outside) for (int x = 2; x <= 5; x++) b.f(x, 2, 0, x, 3, 0, x % 2 == 0 ? AMBER : IRONBARS);
+			}
+			case CARTWAY -> {
+				if (outside) b.f(3, 3, 0, 4, 4, 0, RUBY);
+				b.f(3, 1, 1, 4, 1, 1, r.nextInt(3) == 0 ? COAL : AIR);
+			}
+			case SLUICEWAY -> {
+				b.f(1, 2, 0, 6, 2, 0, RUST);
+				b.s(2, 4, 0, CHISEL);
+				b.s(5, 4, 0, CHISEL);
+			}
+			case CONCOURSE -> {
+				b.f(2, 2, 0, 5, 5, 0, outside ? GLASS : ENAMEL);
+				b.f(3, 5, 0, 4, 5, 0, outside ? SKY : BRASS);
+				if (r.nextInt(3) == 0) for (int x = 3; x <= 4; x++) b.s(x, 1, 1, ST_PAINT, 0);
+			}
+			case CARRIAGE -> {
+				b.f(1, 3, 0, 6, 4, 0, outside ? GLASS : NAVY);
+				b.f(1, 5, 1, 6, 5, 1, TOP_DARK);
+				b.f(1, 2, 0, 6, 2, 0, BRASS);
+			}
+			case CLOUDWALK -> {
+				if (outside) {
+					// 吹きさらし。落ちないよう見えない壁で受ける
+					b.f(1, 1, 0, 6, 1, 0, BARS);
+					b.f(1, 2, 0, 6, 5, 0, BARRIER);
+					b.s(3, 5, 0, PAINT);
+					b.s(4, 5, 0, PAINT);
+				}
+			}
+			case POSTERS -> {
+				for (int x : new int[] {1, 4}) {
+					Mat art = new Mat[] {PICTURE_SKY, PICTURE_RED, PICTURE_GOLD, PICTURE_GREEN}[r.nextInt(4)];
+					b.f(x, 3, 0, x + 1, 4, 0, art);
+				}
+				b.s(3, 5, 0, BULB);
+			}
 		}
 	}
 
@@ -180,6 +248,55 @@ final class HallArt {
 				if (straight) b.f(3, 1, 0, 4, 1, 7, BLUE_CARPET);
 				b.s(2, 7, 2, FROG);
 				b.s(5, 7, 5, FROG);
+			}
+			case FLUE -> {
+				b.s(3, 0, 3, SHROOM);
+				b.f(3, 0, 4, 4, 0, 4, GRATE);
+				b.s(4, 6, 4, BULB);
+			}
+			case IRONWALK -> {
+				b.f(1, 6, 4, 6, 6, 4, IRON);
+				b.s(4, 5, 4, BULB);
+				b.s(2, 7, 2, BULB);
+			}
+			case CARTWAY -> {
+				b.f(1, 6, 1, 6, 6, 1, BEAM_LIGHT, 1);
+				b.f(1, 6, 6, 6, 6, 6, BEAM_LIGHT, 1);
+				if (straight) for (int z = 0; z < 8; z++) for (int x : new int[] {2, 5}) b.s(x, 1, z, RAILBAR, 0);
+				b.s(4, 6, 4, HANG_LANTERN);
+			}
+			case SLUICEWAY -> {
+				if (straight) for (int x : new int[] {1, 6}) {
+					// 壁ぎわの湯道。柵ごしに光る
+					b.f(x, 0, 0, x, 0, 7, MOLTEN);
+					b.f(x, 1, 0, x, 1, 7, IRONBARS);
+				}
+				b.s(4, 6, 4, BULB);
+			}
+			case CONCOURSE -> {
+				b.checker(1, 1, 6, 6, 0, 1, TILE, CALCITE);
+				b.f(1, 6, 1, 6, 6, 1, TOP_PAINT);
+				b.f(1, 6, 6, 6, 6, 6, TOP_PAINT);
+				b.s(3, 6, 4, CHAIN);
+				b.s(3, 5, 4, PEARL);
+			}
+			case CARRIAGE -> {
+				if (straight) b.f(3, 1, 0, 4, 1, 7, RED_CARPET);
+				b.s(3, 7, 3, PEARL);
+				b.s(4, 7, 3, PEARL);
+			}
+			case CLOUDWALK -> {
+				b.f(2, 7, 2, 5, 7, 5, GLASS);
+				b.f(3, 0, 1, 4, 0, 6, TILE);
+				b.s(1, 5, 1, HANG_LANTERN);
+				b.s(1, 6, 1, PAINT);
+				b.s(6, 5, 6, HANG_LANTERN);
+				b.s(6, 6, 6, PAINT);
+			}
+			case POSTERS -> {
+				if (straight) b.f(3, 1, 0, 4, 1, 7, BLUE_CARPET);
+				b.s(3, 6, 4, CHAIN);
+				b.s(3, 5, 4, HANG_LANTERN);
 			}
 		}
 	}

@@ -2,15 +2,21 @@ package amaguri.karakuri.view;
 
 /** 骨組み。胴は腰、腕は肩、足は股を軸に回し、最後にモデルの6部品の位置と角度へ直す（MC非依存）。 */
 final class Rig {
-	static final int ROOT = 0, TORSO = 1, HEAD = 2, RARM = 3, LARM = 4, WRIST = 5, RLEG = 6, LLEG = 7, JOINTS = 8;
-	static final String[] NAMES = {"ROOT", "TORSO", "HEAD", "RARM", "LARM", "WRIST", "RLEG", "LLEG"};
+	static final int ROOT = 0, TORSO = 1, HEAD = 2, RARM = 3, LARM = 4, WRIST = 5, RLEG = 6, LLEG = 7, RELBOW = 8, LELBOW = 9, RKNEE = 10, LKNEE = 11,
+		JOINTS = 12;
+	static final String[] NAMES = {"ROOT", "TORSO", "HEAD", "RARM", "LARM", "WRIST", "RLEG", "LLEG", "RELBOW", "LELBOW", "RKNEE", "LKNEE"};
 	/** 腰と股の高さ。全身もここを軸に回る。 */
 	static final double HIP = 12;
 	/** 腕の付け根から見た、手に持つ物の位置（バニラの持ち方と同じ点）。 */
 	static final double[] GRIP_R = {-1, 10, -2};
 	static final double[] GRIP_L = {1, 10, -2};
 
-	/** 親から見た回転。HEAD〜WRIST は胴から、WRIST は右腕から。 */
+	/** 人形の腕の節の長さ。握る点までの既定の距離では肘が少し曲がる。 */
+	private static final double ARM = 6.2;
+	private static final double REACH = Math.sqrt(105);
+	private static final double REST = Math.toDegrees(2 * Math.acos(REACH / (2 * ARM)));
+
+	/** 親から見た回転。肘と膝は x だけを使い、曲げると手足の先が付け根へ近づく（向きは変えない）。HEAD〜WRIST は胴から、WRIST は右腕から。 */
 	final double[][] q = new double[JOINTS][];
 	/** ずれ（ピクセル）。 */
 	final double[][] p = new double[JOINTS][3];
@@ -57,11 +63,33 @@ final class Rig {
 		return Q.mul(q[TORSO], q[right ? RARM : LARM]);
 	}
 
+	/** 肩から手までの長さの、既定に対する割合。肘の値 0 が既定。 */
+	double armLength(boolean right) {
+		double b = Math.max(0, Math.min(150, REST + Q.bend(q[right ? RELBOW : LELBOW])));
+		return 2 * ARM * Math.cos(Math.toRadians(b / 2)) / REACH;
+	}
+
+	/** 手が肩から d の所へ来る肘の値。 */
+	private void armLength(boolean right, double d) {
+		q[right ? RELBOW : LELBOW] = Q.x(Math.toDegrees(2 * Math.acos(Math.max(0.3, Math.min(1, d / (2 * ARM))))) - REST);
+	}
+
+	/** 股から足の裏までの長さ。膝の値 0 が伸ばし切り。 */
+	double legLength(boolean right) {
+		return HIP * Math.cos(Math.toRadians(Math.max(0, Math.min(150, Q.bend(q[right ? RKNEE : LKNEE]))) / 2));
+	}
+
+	/** 手足が曲がらない体（本人の姿）で描く時。 */
+	void straighten() {
+		for (int j = RELBOW; j <= LKNEE; j++) q[j] = Q.ID;
+	}
+
 	/** 手の位置（全身を回す前）。 */
 	double[] hand(boolean right) {
 		double[] s = shoulder(right);
 		double[] g = Q.rot(armWorld(right), right ? GRIP_R : GRIP_L);
-		return new double[] {s[0] + g[0], s[1] + g[1], s[2] + g[2]};
+		double k = armLength(right);
+		return new double[] {s[0] + g[0] * k, s[1] + g[1] * k, s[2] + g[2] * k};
 	}
 
 	/** 武器の先が向く方向（全身を回す前）。 */
@@ -91,10 +119,21 @@ final class Rig {
 
 	/** 右手で握った所から武器に沿って along 進んだ所を左手で持つ。 */
 	void holdWithLeft(double along, double weight) {
+		holdWithLeft(along, weight, false);
+	}
+
+	/** bend=肘を曲げて、左手を武器へぴったり届かせる。 */
+	void holdWithLeft(double along, double weight, boolean bend) {
 		if (weight <= 0) return;
 		double[] h = hand(true), d = weaponDir();
 		Rig r = copy();
-		r.reach(false, new double[] {h[0] + d[0] * along, h[1] + d[1] * along + 0.5, h[2] + d[2] * along});
+		double[] at = {h[0] + d[0] * along, h[1] + d[1] * along + 0.5, h[2] + d[2] * along};
+		r.reach(false, at);
+		if (bend) {
+			double[] s = shoulder(false);
+			r.armLength(false, Math.sqrt((at[0] - s[0]) * (at[0] - s[0]) + (at[1] - s[1]) * (at[1] - s[1]) + (at[2] - s[2]) * (at[2] - s[2])));
+			q[LELBOW] = Q.mix(q[LELBOW], r.q[LELBOW], weight);
+		}
 		q[LARM] = Q.mix(q[LARM], r.q[LARM], weight);
 		for (int k = 0; k < 3; k++) p[LARM][k] *= 1 - weight;
 	}
@@ -122,7 +161,9 @@ final class Rig {
 		double low = Double.NEGATIVE_INFINITY;
 		for (int i = 0; i < BOX.length; i++) {
 			for (int c = 0; c < 8; c++) {
-				double[] v = Q.rot(rot[i], new double[] {BOX[i][(c & 1) * 3], BOX[i][1 + (c >> 1 & 1) * 3], BOX[i][2 + (c >> 2) * 3]});
+				double y = BOX[i][1 + (c >> 1 & 1) * 3];
+				if (i >= 4 && y > 0) y = legLength(i == 4);
+				double[] v = Q.rot(rot[i], new double[] {BOX[i][(c & 1) * 3], y, BOX[i][2 + (c >> 2) * 3]});
 				low = Math.max(low, toModel(new double[] {v[0] + at[i][0], v[1] + at[i][1], v[2] + at[i][2]})[1]);
 			}
 		}

@@ -3,6 +3,7 @@ package amaguri.karakuri.view;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.world.entity.HumanoidArm;
 import org.joml.Quaternionf;
 
 /** 1人の1コマ分の姿勢。描画は後回しで何度も呼ばれるので、作った後は変えない。 */
@@ -19,6 +20,10 @@ public final class PoseData {
 	private final float gripX;
 	private final float wind;
 	private final float hang;
+	private final float[] bend;
+	private final float[] grip;
+	private final boolean left;
+	private final float[] up;
 
 	PoseData(Motion.Frame f, double weight, boolean leftHanded, boolean crouching) {
 		Rig r = f.rig();
@@ -31,6 +36,11 @@ public final class PoseData {
 		double[] g = Q.rot(Q.inv(Q.mul(r.q[Rig.ROOT], r.q[Rig.TORSO])), new double[] {0, 1, 0});
 		hang = (float) Math.atan2(g[2], g[1]);
 		wind = (float) f.wind();
+		float[] b = new float[4];
+		for (int i = 0; i < 4; i++) b[i] = (float) (Q.bend(r.q[Rig.RELBOW + i]) * this.weight);
+		// 右・左の順。左利きは入れ替える
+		grip = new float[] {length(r.armLength(!leftHanded)), length(r.armLength(leftHanded))};
+		left = leftHanded;
 		if (leftHanded) {
 			// 左利きは左右を裏返す
 			p = new double[][] {p[0], p[1], p[3], p[2], p[5], p[4]};
@@ -42,8 +52,12 @@ public final class PoseData {
 			q = new double[] {q[0], -q[1], -q[2], q[3]};
 			w = new double[] {w[0], -w[1], -w[2], w[3]};
 			off[0] = -off[0];
+			b = new float[] {b[1], b[0], b[3], b[2]};
 		}
 		parts = p;
+		bend = b;
+		double[] u = Q.rot(Q.inv(q), new double[] {0, -1, 0});
+		up = new float[] {(float) u[0], (float) u[1], (float) u[2]};
 		gripX = (float) (leftHanded ? -Rig.GRIP_R[0] : Rig.GRIP_R[0]);
 		// モデルは上下と左右を裏返して描かれるので、その前の座標に直す
 		root = new Quaternionf((float) -q[0], (float) -q[1], (float) q[2], (float) q[3]);
@@ -55,6 +69,25 @@ public final class PoseData {
 
 	public float wind() {
 		return wind * (float) weight;
+	}
+
+	/** 右肘・左肘・右膝・左膝の曲がり（度。0 が既定の伸び方）。 */
+	public float bend(int i) {
+		return bend[i];
+	}
+
+	private float length(double k) {
+		return (float) (1 + (k - 1) * weight);
+	}
+
+	/** 肩から握る点までの長さの割合（1 がバニラと同じ）。 */
+	public float grip(HumanoidArm arm) {
+		return grip[arm == HumanoidArm.RIGHT ? 0 : 1];
+	}
+
+	/** 体から見た、世界の真上。操り糸の向きに使う。 */
+	public float[] up() {
+		return up.clone();
 	}
 
 	/** 布がまっすぐ下へ垂れる時の、体から見た角度（後ろが+、ラジアン）。 */
@@ -90,7 +123,9 @@ public final class PoseData {
 	/** 手首。腕の座標に入った後に呼ぶ。 */
 	public void wrist(PoseStack stack) {
 		float x = gripX / 16, y = (float) Rig.GRIP_R[1] / 16, z = (float) Rig.GRIP_R[2] / 16;
-		stack.translate(x, y, z);
+		// 肘を曲げた分だけ、握る所も肩へ寄る
+		float k = grip[left ? 1 : 0];
+		stack.translate(x * k, y * k, z * k);
 		stack.mulPose(wrist);
 		stack.translate(-x, -y, -z);
 	}

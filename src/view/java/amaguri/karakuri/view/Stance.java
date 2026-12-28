@@ -11,6 +11,8 @@ final class Stance {
 		double aim;
 		/** ためている割合。 */
 		double charge;
+		/** 肘と膝が曲がる人形か。本人の姿（バニラの手足）なら false。 */
+		boolean puppet;
 		/** Weapon の番号。無ければ -1。 */
 		int weapon = -1;
 	}
@@ -76,7 +78,9 @@ final class Stance {
 		r.mix(armed, Rig.RARM, hands * (1 - keepR));
 		r.mix(armed, Rig.WRIST, hands * (1 - keepR));
 		r.mix(armed, Rig.LARM, hands * (1 - keepL));
-		for (int j : new int[] {Rig.ROOT, Rig.TORSO, Rig.RLEG, Rig.LLEG}) r.mix(armed, j, hands * (1 - Math.max(keepR, moving * (1 - in.aim))));
+		r.mix(armed, Rig.RELBOW, hands * (1 - keepR));
+		r.mix(armed, Rig.LELBOW, hands * (1 - keepL));
+		for (int j : new int[] {Rig.ROOT, Rig.TORSO, Rig.RLEG, Rig.LLEG, Rig.RKNEE, Rig.LKNEE}) r.mix(armed, j, hands * (1 - Math.max(keepR, moving * (1 - in.aim))));
 	}
 
 	static Rig body(In in) {
@@ -95,6 +99,18 @@ final class Stance {
 		double stand = 2.5 * (1 - speed);
 		r.set(Rig.RLEG, right, 0, stand + open);
 		r.set(Rig.LLEG, left, 0, -stand - open);
+		if (in.puppet) {
+			// 前へ運ぶ足ほど膝を曲げ、床に着いた足は伸ばす
+			double lift = Math.sin(in.phase * 0.6662) * Math.signum(in.fwd == 0 ? 1 : in.fwd);
+			double base = 7 * (1 - speed) + 66 * crouch;
+			double swingKnee = speed * (38 + 52 * in.sprint);
+			r.set(Rig.RKNEE, base + 10 * speed + swingKnee * Math.max(0, lift), 0, 0);
+			r.set(Rig.LKNEE, base + 10 * speed + swingKnee * Math.max(0, -lift), 0, 0);
+			// 手ぶらの腕は、立っている間は楽に下げ、走ると肘を畳む
+			double fold = -22 + speed * (20 + 58 * in.sprint);
+			r.set(Rig.RELBOW, fold, 0, 0);
+			r.set(Rig.LELBOW, fold, 0, 0);
+		}
 		// 足を開いた分だけ腰を落として、足先を床に合わせる
 		double reach = Math.max(foot(r, Rig.RLEG), foot(r, Rig.LLEG));
 		double hop = in.sprint * speed * 1.3 * Math.abs(Math.sin(in.phase * 0.6662));
@@ -117,6 +133,12 @@ final class Stance {
 			a.set(Rig.LLEG, 20 - 6 * fall, 0, -5);
 			a.set(Rig.RARM, -18, 0, 30 + 62 * fall + sway);
 			a.set(Rig.LARM, -18, 0, -30 - 62 * fall + sway);
+			if (in.puppet) {
+				a.set(Rig.RKNEE, 84 - 44 * fall, 0, 0);
+				a.set(Rig.LKNEE, 46 - 14 * fall, 0, 0);
+				a.set(Rig.RELBOW, -14, 0, 0);
+				a.set(Rig.LELBOW, -14, 0, 0);
+			}
 			r.mixAll(a, in.air);
 		}
 		if (in.climb > 0) {
@@ -130,6 +152,12 @@ final class Stance {
 			c.p[Rig.LLEG][1] = -1.5;
 			c.set(Rig.TORSO, 4, 0, s * 0.12);
 			c.set(Rig.WRIST, 80, 0, 0);
+			if (in.puppet) {
+				c.set(Rig.RELBOW, 26 + s, 0, 0);
+				c.set(Rig.LELBOW, 26 - s, 0, 0);
+				c.set(Rig.RKNEE, 62 + s, 0, 0);
+				c.set(Rig.LKNEE, 62 - s, 0, 0);
+			}
 			r.mixAll(c, in.climb);
 		}
 		return r;
@@ -137,19 +165,20 @@ final class Stance {
 
 	/** 足先の深さ（股から）。 */
 	private static double foot(Rig r, int leg) {
-		return Q.rot(r.q[leg], new double[] {0, 12, 0})[1];
+		return Q.rot(r.q[leg], new double[] {0, r.legLength(leg == Rig.RLEG), 0})[1];
 	}
 
 	/** 手ぶらの腕振りの上に、武器を下げて持つ。 */
 	private static void ready(Rig r, In in) {
 		double run = Math.min(1, in.speed) * (1 - in.air);
 		double beat = Math.sin(in.phase * 0.6662 * 2) * run;
+		r.q[Rig.RELBOW] = Q.ID;
 		if (gun(in.weapon)) {
 			Gun g = GUNS[in.weapon];
 			double[] at = r.onTorso(g.ready[0], g.ready[1] - 0.8 * in.sprint * run + 0.4 * beat, g.ready[2]);
 			r.reach(true, at);
 			r.pointWeapon(Q.mul(r.q[Rig.TORSO], Q.mul(Q.y(g.readyDir[0]), Q.x(g.readyDir[1] - 22 * in.sprint * run + 3 * beat))));
-			if (g.left > 2) r.holdWithLeft(g.left, 1);
+			if (g.left > 2) r.holdWithLeft(g.left, 1, in.puppet);
 			return;
 		}
 		double swing = -Math.cos(in.phase * 0.6662) * run * (26 + 10 * in.sprint);
@@ -194,7 +223,7 @@ final class Stance {
 			double[] at = Q.rot(aim, g.aim);
 			r.reach(true, new double[] {neck[0] + at[0], neck[1] + at[1], neck[2] + at[2]});
 			r.pointWeapon(aim);
-			r.holdWithLeft(g.left, 1);
+			r.holdWithLeft(g.left, 1, in.puppet);
 		} else if (thrown(in.weapon)) {
 			r.q[Rig.TORSO] = Q.mul(Q.y(yaw + 40), Q.x(-6));
 			r.set(Rig.RARM, -208, 10, 18);
@@ -209,7 +238,7 @@ final class Stance {
 			double[] at = Q.rot(aim, new double[] {-4, 6, -7});
 			r.reach(true, new double[] {neck[0] + at[0], neck[1] + at[1], neck[2] + at[2]});
 			r.pointWeapon(Q.mul(aim, Q.x(in.weapon == KAZEKIRI ? -60 : -24)));
-			if (leftGrip(in.weapon) != 0) r.holdWithLeft(leftGrip(in.weapon), 1);
+			if (leftGrip(in.weapon) != 0) r.holdWithLeft(leftGrip(in.weapon), 1, in.puppet);
 		}
 	}
 
@@ -220,7 +249,7 @@ final class Stance {
 		r.set(Rig.RARM, -128 + shake, 52, 12);
 		r.set(Rig.WRIST, -46, 0, 0);
 		if (leftGrip(in.weapon) != 0) {
-			r.holdWithLeft(leftGrip(in.weapon), 1);
+			r.holdWithLeft(leftGrip(in.weapon), 1, in.puppet);
 		} else {
 			r.set(Rig.LARM, -70, -30, 0);
 		}
@@ -229,8 +258,12 @@ final class Stance {
 			Rig low = r.copy();
 			low.set(Rig.RLEG, 34, 0, 8);
 			low.set(Rig.LLEG, -34, 0, -6);
+			if (in.puppet) {
+				low.set(Rig.RKNEE, 26, 0, 0);
+				low.set(Rig.LKNEE, 58, 0, 0);
+			}
 			low.p[Rig.ROOT][1] = 12 - Math.max(foot(low, Rig.RLEG), foot(low, Rig.LLEG));
-			for (int j : new int[] {Rig.ROOT, Rig.RLEG, Rig.LLEG}) r.mix(low, j, still);
+			for (int j : new int[] {Rig.ROOT, Rig.RLEG, Rig.LLEG, Rig.RKNEE, Rig.LKNEE}) r.mix(low, j, still);
 		}
 	}
 }
