@@ -15,8 +15,18 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            .gradle/loom-cache
+          key: gradle-${{ github.workflow }}-${{ hashFiles('build.gradle', 'gradle.properties') }}
+          restore-keys: |
+            gradle-${{ github.workflow }}-
+            gradle-
       - run: command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
-      - run: chmod +x gradlew && for i in 1 2 3; do ./gradlew gametestClasses && exit 0; sleep 45; done; exit 1
+      - run: chmod +x gradlew && for i in 1 2 3 4 5; do ./gradlew gametestClasses && exit 0; sleep $((i*60)); done; exit 1
       - run: timeout 2400 xvfb-run -a ./gradlew runClientGameTest --stacktrace
       - if: always()
         run: |

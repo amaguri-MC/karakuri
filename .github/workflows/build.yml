@@ -14,10 +14,20 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            .gradle/loom-cache
+          key: gradle-${{ github.workflow }}-${{ hashFiles('build.gradle', 'gradle.properties') }}
+          restore-keys: |
+            gradle-${{ github.workflow }}-
+            gradle-
       - run: chmod +x ./gradlew
       - name: build (3回まで再試行：Maven取得失敗対策)
         run: |
-          for i in 1 2 3; do ./gradlew build --stacktrace && exit 0; echo "retry $i"; sleep 60; done; exit 1
+          for i in 1 2 3 4 5; do ./gradlew build --stacktrace && exit 0; echo "retry $i"; sleep $((i*60)); done; exit 1
       - name: gametest
         run: ./gradlew runGametest --stacktrace
       - name: show gametest log
