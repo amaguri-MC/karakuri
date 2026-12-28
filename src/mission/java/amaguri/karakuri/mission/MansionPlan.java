@@ -12,7 +12,7 @@ import java.util.*;
  * 部屋の型を置き、升目の経路探索で通路と階段を通し、最後に実際のブロックの上を歩けるか確かめる。
  */
 public final class MansionPlan {
-	static final int N = 28, L = 8, CELL = 8;
+	static final int N = 36, L = 9, CELL = 8;
 	/** 1階（庭）の床の高さ。 */
 	static final int GROUND = 8;
 	static final int MIN_TOUR = 220, MAX_TOUR = 400;
