@@ -2,8 +2,8 @@ package amaguri.karakuri.guard;
 
 /** 気づき・視野・背後判定などの純粋関数（MC非依存）。角度の yaw は Minecraft と同じ（0 が +Z、度）。 */
 public final class GuardLogic {
-	public static final double SIGHT = 16;
-	public static final double CROUCH_SIGHT = 12;
+	public static final double SIGHT = 22;
+	public static final double CROUCH_SIGHT = 14;
 	public static final double HALF_FOV = 50;
 	public static final double MAX_ELEVATION = 60;
 	public static final double BACK_ANGLE = 120;
@@ -17,7 +17,7 @@ public final class GuardLogic {
 		return crouching ? CROUCH_SIGHT : SIGHT;
 	}
 
-	/** 完全発見までの tick。5ブロック以内 0.4秒〜16ブロック 1.2秒を補間し DETECT_TIME を掛ける。 */
+	/** 完全発見までの tick。5ブロック以内 0.4秒〜22ブロック 1.2秒を補間し DETECT_TIME を掛ける。 */
 	public static double detectTicks(double dist, double detectTime) {
 		double t = Math.max(0, Math.min(1, (dist - 5) / (SIGHT - 5)));
 		return (0.4 + 0.8 * t) * 20 * detectTime;

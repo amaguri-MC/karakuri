@@ -23,19 +23,19 @@ public class GuardTests {
 	public void detectTime(GameTestHelper h) {
 		check(near(GuardLogic.detectTicks(0, 1), 8), "0m");
 		check(near(GuardLogic.detectTicks(5, 1), 8), "5m");
-		check(near(GuardLogic.detectTicks(10.5, 1), 16), "middle");
-		check(near(GuardLogic.detectTicks(16, 1), 24), "16m");
-		check(near(GuardLogic.detectTicks(16, 1.15), 27.6), "gear");
+		check(near(GuardLogic.detectTicks(13.5, 1), 16), "middle");
+		check(near(GuardLogic.detectTicks(22, 1), 24), "22m");
+		check(near(GuardLogic.detectTicks(22, 1.15), 27.6), "gear");
 		h.succeed();
 	}
 
 	@GameTest
 	public void view(GameTestHelper h) {
 		// yaw 0 は +Z が正面
-		check(GuardLogic.inView(0, 0, 0, 15, false), "front");
-		check(!GuardLogic.inView(0, 0, 0, 17, false), "too far");
-		check(!GuardLogic.inView(0, 0, 0, 13, true), "crouch far");
-		check(GuardLogic.inView(0, 0, 0, 11, true), "crouch near");
+		check(GuardLogic.inView(0, 0, 0, 21, false), "front");
+		check(!GuardLogic.inView(0, 0, 0, 23, false), "too far");
+		check(!GuardLogic.inView(0, 0, 0, 15, true), "crouch far");
+		check(GuardLogic.inView(0, 0, 0, 13, true), "crouch near");
 		check(GuardLogic.inView(0, Math.sin(Math.toRadians(49)) * 5, 0, Math.cos(Math.toRadians(49)) * 5, false), "49deg");
 		check(!GuardLogic.inView(0, Math.sin(Math.toRadians(51)) * 5, 0, Math.cos(Math.toRadians(51)) * 5, false), "51deg");
 		check(!GuardLogic.inView(0, 0, 0, -3, false), "behind");
