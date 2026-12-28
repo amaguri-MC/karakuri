@@ -453,7 +453,7 @@ final class Job {
 		for (ServerPlayer p : activePlayers()) {
 			int t = zoneOf(p.position());
 			if (t >= 0 && inZone.add(p.getUUID())) {
-				telop(p, "封鎖区域 — ここで警報が鳴ると お宝の封鎖が始まる", 2);
+				// 説明は画面の札（MissionHud）が出し続ける
 				sound(p.position(), SoundEvents.TRIPWIRE_CLICK_ON, 0.6f);
 			} else if (t < 0) {
 				inZone.remove(p.getUUID());

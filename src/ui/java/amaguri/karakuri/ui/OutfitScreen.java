@@ -89,14 +89,19 @@ final class OutfitScreen extends TabScreen {
 			if (o == now) Draw.text(g, "操作中", lx + 14, y + 12, 1f, Draw.RED, false);
 		}
 
-		// 中央: 自分の姿（今着ている傀儡）
+		// 中央: 選んでいる傀儡の見本
 		Draw.paper(g, mx0, top, mw, h);
-		Draw.centered(g, "今の姿", mx0 + mw / 2f, top + 5, mw - 8, 1f, Draw.INK_SOFT);
+		Draw.centered(g, selected == now ? "操作中の傀儡" : "見本", mx0 + mw / 2f, top + 5, mw - 8, 1f, Draw.INK_SOFT);
 		LocalPlayer p = Minecraft.getInstance().player;
 		int y0 = top + 15, y1 = top + h - (locked ? 48 : 27);
 		if (p != null) {
 			int size = Math.max(10, Math.min(Math.min((int) ((y1 - y0) / 2.3f), (int) (mw / 1.4f)), 60));
-			InventoryScreen.extractEntityInInventoryFollowsMouse(g, mx0 + 4, y0, mx0 + mw - 4, y1, size, 0.0625f, mouseX, mouseY, p);
+			amaguri.karakuri.outfitclient.Puppets.sample = selected;
+			try {
+				InventoryScreen.extractEntityInInventoryFollowsMouse(g, mx0 + 4, y0, mx0 + mw - 4, y1, size, 0.0625f, mouseX, mouseY, p);
+			} finally {
+				amaguri.karakuri.outfitclient.Puppets.sample = null;
+			}
 		}
 		if (locked) Draw.wrapped(g, "屋敷の中では乗り換えられない", mx0 + 5, top + h - 45, mw - 10, 2, Draw.RED);
 

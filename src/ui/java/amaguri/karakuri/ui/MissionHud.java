@@ -66,7 +66,7 @@ final class MissionHud implements HudElement {
 	/** 封鎖区域の札。中にいる間は赤い縁、封鎖が進むと残り秒を大きく出す。 */
 	private static void seal(GuiGraphicsExtractor g, Font font, MissionSyncPayload m) {
 		boolean hot = m.seal() == 2;
-		int sw = g.guiWidth(), sh = g.guiHeight(), cx = sw / 2, y = 34;
+		int sw = g.guiWidth(), sh = g.guiHeight(), cx = sw / 2, y = 50;
 		boolean blink = System.currentTimeMillis() / 300 % 2 == 0;
 		int edge = hot ? blink ? 0xD0FF4A38 : 0x70FF4A38 : 0x60E0362A;
 		g.fill(0, 0, sw, 2, edge);

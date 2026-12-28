@@ -121,7 +121,7 @@ final class PlayHud implements HudElement {
 
 	private void tags(GuiGraphicsExtractor g, Font font, Outfit.Skill[] skills) {
 		int sw = g.guiWidth(), sh = g.guiHeight(), side = side(sw) + 8;
-		int w = Math.max(28, Math.min(56, (sw - side * 2 - 6) / skills.length - 3)), h = 27;
+		int w = Math.max(28, Math.min(56, (sw - side * 2 - 6) / skills.length - 3)), h = 35;
 		int x0 = sw / 2 - (skills.length * (w + 3) - 3) / 2, y = sh - h - 4;
 		for (int i = 0; i < skills.length; i++) {
 			Outfit.Skill a = skills[i];
@@ -137,7 +137,16 @@ final class PlayHud implements HudElement {
 			g.text(font, key, x + 1 + (kw - font.width(key)) / 2, y + 3, usable ? Draw.BRASS_LIGHT : 0xFF80705A, false);
 			String cost = Integer.toString(a.cost());
 			g.text(font, cost, x + w - 3 - font.width(cost), y + 3, usable ? Draw.INK_SOFT : Draw.RED, false);
-			Draw.centered(g, a.jaName(), x + w / 2f, y + 15, w - 4, 1f, usable ? Draw.INK : 0xFF9A8C74);
+			int color = usable ? Draw.INK : 0xFF9A8C74;
+			String name = a.jaName();
+			if (font.width(name) <= w - 4) {
+				Draw.centered(g, name, x + w / 2f, y + 19, w - 4, 1f, color);
+			} else {
+				// 長い名前は2行に割る
+				int cut = (name.length() + 1) / 2;
+				Draw.centered(g, name.substring(0, cut), x + w / 2f, y + 14, w - 4, 1f, color);
+				Draw.centered(g, name.substring(cut), x + w / 2f, y + 24, w - 4, 1f, color);
+			}
 			if (!usable) {
 				// 足りない間は、たまり具合を下に
 				int fill = (int) ((w - 2) * Math.max(0, Math.min(1, ClientState.energy / Math.max(1, a.cost()))));
@@ -152,20 +161,19 @@ final class PlayHud implements HudElement {
 		int w = side(g.guiWidth()) * 4 / 5, x = g.guiWidth() - w - 4, y = g.guiHeight() - 48;
 		KeyMapping swap = WeaponClientInit.SWAP_KEY;
 		String key = mc.font.plainSubstrByWidth(swap.getTranslatedKeyMessage().getString(), 24);
-		boolean gun = now == null || now.slot == Weapon.Slot.MELEE;
 		for (Weapon.Slot slot : new Weapon.Slot[] {Weapon.Slot.MELEE, Weapon.Slot.SECONDARY, Weapon.Slot.PRIMARY}) {
 			if (now != null && now.slot == slot) continue;
 			Weapon o = Weapon.get(mc.player, slot);
 			if (o == null) continue;
 			g.fill(x, y, x + w, y + 12, Draw.WOOD_DARK);
-			g.fill(x + 1, y + 1, x + w - 1, y + 11, 0xD0C9B78E);
-			String tag = slot == Weapon.Slot.MELEE ? key + "長" : gun ? "" : key;
+			g.fill(x + 1, y + 1, x + w - 1, y + 11, 0xE8DCCBA2);
+			String tag = slot == Weapon.Slot.MELEE ? key + "長押し" : slot.ordinal() == WeaponClientInit.nextGun(now) ? key : "";
 			int tw = tag.isEmpty() ? 0 : mc.font.width(tag) + 4;
 			if (tw > 0) {
 				g.fill(x + 1, y + 1, x + 1 + tw, y + 11, Draw.WOOD);
 				g.text(mc.font, tag, x + 3, y + 2, Draw.BRASS_LIGHT, false);
 			}
-			Draw.text(g, o.jaName, x + tw + 4, y + 2, Draw.fit(o.jaName, w - tw - 7, 1f), Draw.INK_SOFT, false);
+			Draw.text(g, o.jaName, x + tw + 4, y + 2, Draw.fit(o.jaName, w - tw - 7, 1f), Draw.INK, false);
 			y -= 14;
 		}
 	}

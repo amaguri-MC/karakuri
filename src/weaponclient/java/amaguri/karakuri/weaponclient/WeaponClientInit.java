@@ -29,6 +29,11 @@ public final class WeaponClientInit {
 	private static int swapHeld = -1;
 	/** 最後に持っていた飛び道具の枠。 */
 	private static int gun;
+
+	/** 持ち替えキーを短く押した時に出る枠。 */
+	public static int nextGun(Weapon now) {
+		return now == null || now.slot == Weapon.Slot.MELEE ? gun : now.slot == Weapon.Slot.PRIMARY ? 1 : 0;
+	}
 	private static LocalPlayer last;
 	/** 引き金を引いたままの武器。null なら離している。 */
 	private static Weapon pulled;

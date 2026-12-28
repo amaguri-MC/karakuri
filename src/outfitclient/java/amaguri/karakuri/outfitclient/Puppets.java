@@ -15,6 +15,9 @@ public final class Puppets {
 	/** 操り糸を描くか（設定から書き換える）。 */
 	public static boolean threads = true;
 
+	/** 選ぶ画面の見本。描く直前に入れ、描いたら必ず null に戻す。 */
+	public static Outfit sample;
+
 	/** 描画の材料。outfit は外装の番号、skill は道具を使っている強さ。 */
 	record Look(int outfit, float skill) {}
 
@@ -29,7 +32,7 @@ public final class Puppets {
 
 	/** 人形の姿で描くか。舞台の外では普通のスキン。 */
 	public static boolean shown(AbstractClientPlayer p) {
-		return Realms.ours(p.level()) && !asSelf(p);
+		return sample != null || Realms.ours(p.level()) && !asSelf(p);
 	}
 
 	/** 描画の材料が集まった後に呼ぶ。人形なら、鎧など体に重ねる物を全部外す。材料は使い回されるので毎回書く。 */
@@ -39,7 +42,7 @@ public final class Puppets {
 			data.setData(KEY, null);
 			return;
 		}
-		data.setData(KEY, new Look(Outfit.get(p).ordinal(), Anims.skill(p)));
+		data.setData(KEY, new Look((sample != null ? sample : Outfit.get(p)).ordinal(), Anims.skill(p)));
 		s.headEquipment = ItemStack.EMPTY;
 		s.chestEquipment = ItemStack.EMPTY;
 		s.legsEquipment = ItemStack.EMPTY;
