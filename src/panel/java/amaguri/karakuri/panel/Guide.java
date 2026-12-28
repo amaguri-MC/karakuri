@@ -82,6 +82,8 @@ final class Guide {
 				default -> new String[] {"まわりの仲間全員が人形の目から消え、体も透ける。攻撃した人だけ解ける。",
 					"発見されかけた仲間をまとめて逃がす。", "半径12m／6秒"};
 			};
+			case CANDY, KITE, LION -> GuideA.skill(o, i, stat);
+			case INK, STAGE -> GuideB.skill(o, i, stat);
 			case CLOCKMAKER -> switch (i) {
 				case 0 -> new String[] {"照準の先の人形のネジを緩める。受ける傷が増え、重ねがけでさらに脆くなる。掛け直すと時間も戻る。",
 					"親方や班長など、固い相手に。", "届く距離24m／8秒／1回で+15%、最大3回で+45%"};

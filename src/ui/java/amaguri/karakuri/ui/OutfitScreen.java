@@ -15,7 +15,8 @@ import net.minecraft.sounds.SoundEvents;
 
 /** 着替え。左に傀儡の一覧、中央に自分の姿、右に説明と道具。 */
 final class OutfitScreen extends TabScreen {
-	private static final int ROW = 26;
+	/** 1行の高さ。数が増えても一覧が収まるように縮める。 */
+	private int row = 26;
 
 	private int lx, lw, mx0, mw, rx, rw, top, h;
 	private Outfit selected;
@@ -63,8 +64,8 @@ final class OutfitScreen extends TabScreen {
 		if (super.mouseClicked(e, doubleClick)) return true;
 		Outfit[] all = Outfit.values();
 		for (int i = 0; i < all.length; i++) {
-			int y = top + i * ROW;
-			if (e.button() == 0 && e.x() >= lx && e.x() < lx + lw && e.y() >= y && e.y() < y + ROW - 2) {
+			int y = top + i * row;
+			if (e.button() == 0 && e.x() >= lx && e.x() < lx + lw && e.y() >= y && e.y() < y + row - 2) {
 				selected = all[i];
 				Draw.sound(SoundEvents.NOTE_BLOCK_HAT, 1.2f);
 				return true;
@@ -78,15 +79,19 @@ final class OutfitScreen extends TabScreen {
 		Outfit now = worn();
 		boolean locked = inMansion();
 		Outfit[] all = Outfit.values();
+		row = Math.max(12, Math.min(26, (h + 2) / all.length));
 		for (int i = 0; i < all.length; i++) {
 			Outfit o = all[i];
-			int y = top + i * ROW;
-			Draw.paper(g, lx, y, lw, ROW - 2);
-			if (o == selected) g.outline(lx - 1, y - 1, lw + 2, ROW, Draw.WHITE);
-			g.fill(lx + 4, y + 4, lx + 10, y + ROW - 6, o.main);
+			int y = top + i * row;
+			Draw.paper(g, lx, y, lw, row - 2);
+			if (o == selected) g.outline(lx - 1, y - 1, lw + 2, row, Draw.WHITE);
+			g.fill(lx + 4, y + 4, lx + 10, y + row - 6, o.main);
 			g.fill(lx + 4, y + 4, lx + 10, y + 9, o.accent);
 			Draw.text(g, o.jaName, lx + 14, y + 4, Draw.fit(o.jaName, lw - 18, 1f), Draw.INK, false);
-			if (o == now) Draw.text(g, "操作中", lx + 14, y + 12, 1f, Draw.RED, false);
+			if (o == now) {
+				if (row >= 22) Draw.text(g, "操作中", lx + 14, y + 12, 1f, Draw.RED, false);
+				else g.fill(lx + lw - 8, y + 4, lx + lw - 4, y + row - 6, Draw.RED);
+			}
 		}
 
 		// 中央: 選んでいる傀儡の見本

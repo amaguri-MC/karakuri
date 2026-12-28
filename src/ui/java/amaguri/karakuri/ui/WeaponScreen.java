@@ -15,9 +15,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 
-/** 武器棚。左に枠のタブと4種、中央に大きな見本、右に比較。 */
+/** 武器棚。左に枠のタブと8種、中央に大きな見本、右に比較。 */
 final class WeaponScreen extends TabScreen {
-	private static final int ROW = 24;
+	private static final int ROWS = 8;
 	private static final int SLOT_H = 16;
 
 	private int lx, lw, mx0, mw, rx, rw, top, h;
@@ -43,6 +43,11 @@ final class WeaponScreen extends TabScreen {
 		if (selected == null) selected = equipped(Weapon.Slot.PRIMARY);
 		equip = addRenderableWidget(Button.builder(Component.literal("装備"), b -> choose())
 			.bounds(mx0 + 3, top + h - 23, mw - 6, 20).build());
+	}
+
+	/** 1行の高さ。8種が収まるように縮める。 */
+	private int row() {
+		return Math.max(12, Math.min(24, (h - SLOT_H + 1) / ROWS));
 	}
 
 	private static Weapon equipped(Weapon.Slot slot) {
@@ -72,7 +77,7 @@ final class WeaponScreen extends TabScreen {
 			return true;
 		}
 		List<Weapon> list = Weapon.of(selected.slot);
-		int i = (int) (e.y() - top - SLOT_H - 1) / ROW;
+		int i = (int) (e.y() - top - SLOT_H - 1) / row();
 		if (i >= 0 && i < list.size()) {
 			pick(list.get(i));
 			return true;
@@ -109,9 +114,9 @@ final class WeaponScreen extends TabScreen {
 		Weapon now = equipped(selected.slot);
 		for (int i = 0; i < list.size(); i++) {
 			Weapon w = list.get(i);
-			int y = top + SLOT_H + 1 + i * ROW;
-			Draw.paper(g, lx, y, lw, ROW - 2);
-			if (w == selected) g.outline(lx - 1, y - 1, lw + 2, ROW, Draw.WHITE);
+			int y = top + SLOT_H + 1 + i * row();
+			Draw.paper(g, lx, y, lw, row() - 2);
+			if (w == selected) g.outline(lx - 1, y - 1, lw + 2, row(), Draw.WHITE);
 			g.fakeItem(new ItemStack(WeaponInit.item(w)), lx + 3, y + 3);
 			Draw.text(g, w.jaName, lx + 21, y + (w == now ? 3 : 7), Draw.fit(w.jaName, lw - 25, 1f), Draw.INK, false);
 			if (w == now) Draw.text(g, "装備中", lx + 21, y + 12, 1f, Draw.RED, false);

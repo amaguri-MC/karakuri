@@ -9,7 +9,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.entity.player.Player;
 
-/** からくり武器12種。damage=1発(1振り)、interval=次までのtick、mag=装填数(近接0)、reload=装填tick、range=ブロック、noise=音の届く距離。 */
+/** からくり武器24種（番号は保存されるので、足す時は末尾へ）。damage=1発(1振り)、interval=次までのtick、mag=装填数(近接0)、reload=装填tick、range=ブロック、noise=音の届く距離。 */
 public enum Weapon {
 	SAMIDARE(Slot.PRIMARY, "連弩 五月雨", "押し続けて矢を降らせる", 5, 3, 30, 40, 32, 14),
 	ENRAI(Slot.PRIMARY, "長筒 遠雷", "ためて遠くを撃ち抜く", 45, 30, 4, 50, 64, 28),
@@ -22,7 +22,19 @@ public enum Weapon {
 	KURONEKO(Slot.MELEE, "仕込み杖 黒猫", "素早い3連。背後からが得意", 9, 7, 0, 0, 3.2, 4),
 	TACHIKIRI(Slot.MELEE, "大鋏 裁ち切り", "重い一撃で前をまとめて断つ", 26, 22, 0, 0, 3.6, 10),
 	FURIKO(Slot.MELEE, "鎖時計 振り子", "周りをぐるりと薙ぐ", 12, 14, 0, 0, 5, 8),
-	KAZEKIRI(Slot.MELEE, "鉄扇 風切り", "風で押し返し、飛び道具のない間合いを作る", 10, 10, 0, 0, 3.4, 6);
+	KAZEKIRI(Slot.MELEE, "鉄扇 風切り", "風で押し返し、飛び道具のない間合いを作る", 10, 10, 0, 0, 3.4, 6),
+	RYUTO(Slot.PRIMARY, "水からくり 龍吐水", "水の帯で押し流し、濡れた人形を鈍らせる", 3, 2, 60, 45, 18, 12),
+	KENKA(Slot.PRIMARY, "独楽弓 喧嘩独楽", "床で回り続け、触れた人形へ跳ね返る", 14, 18, 6, 45, 32, 16),
+	KUMODE(Slot.PRIMARY, "糸巻き筒 蜘蛛手", "人形どうしを糸でつなぎ、傷を分け合わせる", 16, 14, 8, 45, 32, 12),
+	SOMATO(Slot.PRIMARY, "幻灯筒 走馬灯", "同じ人形に当て続けるほど光が強まる", 3, 2, 80, 50, 28, 8),
+	ORIZURU(Slot.SECONDARY, "紙手裏剣 折り鶴", "投げた鶴が人形を追いかける", 9, 8, 10, 30, 28, 6),
+	ICHIBAN(Slot.SECONDARY, "けん玉 一番星", "戻る玉を拍子よく受けると次が強まる", 14, 12, 0, 0, 14, 6),
+	HINOKO(Slot.SECONDARY, "火打ち 火の粉", "近くへ炎をまき、燃え移らせる", 3, 3, 40, 40, 7, 12),
+	FUKUWA(Slot.SECONDARY, "豆筒 福は内", "豆を貼りつけ、装填キーで一斉に弾く", 4, 5, 16, 30, 26, 10),
+	UCHIDE(Slot.MELEE, "双小槌 打出", "叩き続けるほど速く重くなる", 8, 8, 0, 0, 3.0, 8),
+	JUSSHAKU(Slot.MELEE, "折れ尺 十尺", "しなって伸び、遠くまで一列に届く", 14, 16, 0, 0, 7, 7),
+	HITOFUDE(Slot.MELEE, "大筆 一筆", "描いた線が宙に残り、遅れて斬る", 11, 13, 0, 0, 3.8, 5),
+	MAKUHIKI(Slot.MELEE, "拍子木 幕引き", "拍に合わせて打つほど響きが広がる", 12, 12, 0, 0, 3.2, 14);
 
 	public enum Slot {
 		PRIMARY("主武器"), SECONDARY("副武器"), MELEE("近接");

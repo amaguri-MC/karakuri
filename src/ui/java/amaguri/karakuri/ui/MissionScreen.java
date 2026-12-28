@@ -113,9 +113,10 @@ final class MissionScreen extends TabScreen {
 			g.text(font, types[i].jaName, x + 11, y + 4, Draw.RED, false);
 			String no = "指令 " + (i + 1);
 			g.text(font, no, x + w - 6 - font.width(no), y + 4, Draw.INK_SOFT, false);
-			for (Outfit o : Outfit.values()) {
-				if (o.best != types[i]) continue;
-				String rec = "お勧め傀儡: " + o.jaName;
+			StringBuilder names = new StringBuilder();
+			for (Outfit o : Outfit.values()) if (o.best == types[i]) names.append(names.isEmpty() ? "" : "・").append(o.jaName);
+			if (!names.isEmpty()) {
+				String rec = "お勧め傀儡: " + names;
 				int left = x + 15 + font.width(types[i].jaName);
 				float sc = Draw.fit(rec, x + w - 12 - font.width(no) - left, 1f);
 				Draw.text(g, rec, left, y + 5, sc, Draw.INK_SOFT, false);

@@ -93,6 +93,11 @@ public final class OutfitInit {
 			case CARPENTER -> Carpenter.use(player, skill);
 			case SHADOW -> Shadow.use(player, skill);
 			case CLOCKMAKER -> Clockmaker.use(player, skill);
+			case CANDY -> Candy.use(player, skill);
+			case KITE -> Kite.use(player, skill);
+			case LION -> Lion.use(player, skill);
+			case INK -> Ink.use(player, skill);
+			case STAGE -> StageHand.use(player, skill);
 			case NOVICE -> false;
 		};
 	}
