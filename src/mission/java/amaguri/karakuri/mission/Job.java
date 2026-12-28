@@ -959,7 +959,7 @@ final class Job {
 			}
 		}
 		nextHelp = age + 14 * 20;
-		int cap = Math.min(MissionRules.MAX_GUARDS, 10 + 3 * players);
+		int cap = 10 + 4 * players;
 		ServerPlayer aim = here.get(random.nextInt(here.size()));
 		int room = roomOf(aim.position());
 		List<MansionPlan.Room> near = plan.nearRooms(plan.rooms.get(Math.max(0, room)));

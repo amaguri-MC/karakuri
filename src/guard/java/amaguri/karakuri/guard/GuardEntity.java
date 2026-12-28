@@ -153,7 +153,7 @@ public class GuardEntity extends PathfinderMob {
 			.add(Attributes.MAX_HEALTH, 40)
 			.add(Attributes.ATTACK_DAMAGE, 4)
 			.add(Attributes.MOVEMENT_SPEED, 0.32)
-			.add(Attributes.FOLLOW_RANGE, 48)
+			.add(Attributes.FOLLOW_RANGE, 72)
 			.add(Attributes.KNOCKBACK_RESISTANCE, 0)
 			.add(Attributes.SCALE, 1);
 	}
@@ -695,6 +695,9 @@ public class GuardEntity extends PathfinderMob {
 	public void errand(Vec3 to) {
 		errand = to;
 		setGlowingTag(to != null);
+		// 走者は遠くの半鐘まで道を探せるようにする（同時に1体だけ）
+		getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(to != null ? 112 : 72);
+		getNavigation().updatePathfinderMaxVisitedNodes();
 		if (to != null) {
 			stopAct();
 			entityData.set(DATA_WINDUP, 0);
