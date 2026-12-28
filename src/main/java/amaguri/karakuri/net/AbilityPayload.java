@@ -6,7 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** C2S 外装の道具の番号 0〜3。 */
+/** C2S 傀儡の道具の番号 0〜3。 */
 public record AbilityPayload(int ability) implements CustomPacketPayload {
 	public static final Type<AbilityPayload> TYPE = new Type<>(Karakuri.id("ability"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, AbilityPayload> CODEC = StreamCodec.composite(

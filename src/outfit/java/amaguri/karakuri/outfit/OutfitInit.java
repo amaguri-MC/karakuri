@@ -75,14 +75,14 @@ public final class OutfitInit {
 	private static boolean change(ServerPlayer player, Outfit outfit) {
 		if (!player.isAlive() || player.isSpectator()) return false;
 		if (Realms.mission(player.level())) {
-			player.sendOverlayMessage(Component.literal("屋敷の中では着替えられない"));
+			player.sendOverlayMessage(Component.literal("屋敷の中では乗り換えられない"));
 			return false;
 		}
 		if (Outfit.get(player) == outfit) return true;
 		clear(player.getUUID());
 		MoveInit.clearTools(player.getUUID());
 		player.setAttached(Outfit.TYPE, outfit.ordinal());
-		player.sendOverlayMessage(Component.literal(outfit.jaName + "に着替えた"));
+		player.sendOverlayMessage(Component.literal(outfit.jaName + "に乗り換えた"));
 		return true;
 	}
 

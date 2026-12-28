@@ -13,7 +13,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 
-/** 着替え。左に外装の一覧、中央に自分の姿、右に説明と道具。 */
+/** 着替え。左に傀儡の一覧、中央に自分の姿、右に説明と道具。 */
 final class OutfitScreen extends TabScreen {
 	private static final int ROW = 26;
 
@@ -22,7 +22,7 @@ final class OutfitScreen extends TabScreen {
 	private Button wear;
 
 	OutfitScreen() {
-		super("着替え", 2);
+		super("傀儡", 2);
 	}
 
 	@Override
@@ -38,7 +38,7 @@ final class OutfitScreen extends TabScreen {
 		addTabs(y);
 		top = y + TABS;
 		if (selected == null) selected = worn();
-		wear = addRenderableWidget(Button.builder(Component.literal("着替える"), b -> change())
+		wear = addRenderableWidget(Button.builder(Component.literal("乗り換える"), b -> change())
 			.bounds(mx0 + 3, top + h - 23, mw - 6, 20).build());
 	}
 
@@ -86,10 +86,10 @@ final class OutfitScreen extends TabScreen {
 			g.fill(lx + 4, y + 4, lx + 10, y + ROW - 6, o.main);
 			g.fill(lx + 4, y + 4, lx + 10, y + 9, o.accent);
 			Draw.text(g, o.jaName, lx + 14, y + 4, Draw.fit(o.jaName, lw - 18, 1f), Draw.INK, false);
-			if (o == now) Draw.text(g, "着用中", lx + 14, y + 12, 1f, Draw.RED, false);
+			if (o == now) Draw.text(g, "操作中", lx + 14, y + 12, 1f, Draw.RED, false);
 		}
 
-		// 中央: 自分の姿（今着ている外装）
+		// 中央: 自分の姿（今着ている傀儡）
 		Draw.paper(g, mx0, top, mw, h);
 		Draw.centered(g, "今の姿", mx0 + mw / 2f, top + 5, mw - 8, 1f, Draw.INK_SOFT);
 		LocalPlayer p = Minecraft.getInstance().player;
@@ -98,11 +98,11 @@ final class OutfitScreen extends TabScreen {
 			int size = Math.max(10, Math.min(Math.min((int) ((y1 - y0) / 2.3f), (int) (mw / 1.4f)), 60));
 			InventoryScreen.extractEntityInInventoryFollowsMouse(g, mx0 + 4, y0, mx0 + mw - 4, y1, size, 0.0625f, mouseX, mouseY, p);
 		}
-		if (locked) Draw.wrapped(g, "屋敷の中では着替えられない", mx0 + 5, top + h - 45, mw - 10, 2, Draw.RED);
+		if (locked) Draw.wrapped(g, "屋敷の中では乗り換えられない", mx0 + 5, top + h - 45, mw - 10, 2, Draw.RED);
 
 		drawInfo(g, selected);
 		wear.active = !locked && selected != now;
-		wear.setMessage(Component.literal(selected == now ? "着用中" : "着替える"));
+		wear.setMessage(Component.literal(selected == now ? "操作中" : "乗り換える"));
 		super.extractRenderState(g, mouseX, mouseY, partial);
 	}
 

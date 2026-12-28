@@ -101,6 +101,10 @@ final class Job {
 	private int alertEnd;
 	/** 半鐘: 鳴っている間は警報が解けず、増援が続く。 */
 	private boolean ringing;
+	private static final net.minecraft.core.particles.DustParticleOptions SEAL_LINE = new net.minecraft.core.particles.DustParticleOptions(0xE0362A, 1.1f);
+	private static final net.minecraft.core.particles.DustParticleOptions SEAL_HOT = new net.minecraft.core.particles.DustParticleOptions(0xFFB020, 1.6f);
+	/** いま封鎖区域にいる人。 */
+	private final java.util.Set<UUID> inZone = new java.util.HashSet<>();
 	private GuardEntity runner;
 	private Vec3 runnerTo;
 	private int runnerSince;
@@ -417,26 +421,55 @@ final class Job {
 		if (alert != Alert.ALARM) {
 			telopAll("見つかった！", 2);
 			for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.BELL_BLOCK, 1.2f);
-			if (type == MissionType.HEIST && phase == Phase.RUN && sealing < 0) beginSeal(at);
+			int zone = zoneOf(at);
+			if (zone >= 0 && sealing < 0) beginSeal(zone);
 		}
 		alert = Alert.ALARM;
 		alertEnd = age + MissionRules.alarmTicks(min);
 	}
 
-	private void beginSeal(Vec3 at) {
-		if (at == null) at = activePlayers().isEmpty() ? entranceSpawn() : activePlayers().get(0).position();
-		double best = Double.MAX_VALUE;
+	/** 封鎖区域（まだお宝のある宝物庫の中）なら宝の番号、ほかは -1。ここで警報が鳴ると封鎖が始まる。 */
+	private int zoneOf(Vec3 at) {
+		if (at == null || type != MissionType.HEIST || phase != Phase.RUN) return -1;
+		int room = roomOf(at);
+		for (int t = 0; t < 3; t++) if (!taken[t] && !sealed[t] && plan.targets.get(t).index == room) return t;
+		return -1;
+	}
+
+	private boolean anyInZone() {
+		for (ServerPlayer p : activePlayers()) if (zoneOf(p.position()) >= 0) return true;
+		return false;
+	}
+
+	private void beginSeal(int t) {
+		sealing = t;
+		sealAt = age + MissionRules.sealTicks(40);
+		telopAll("封鎖が始まった！ あと" + (sealAt - age) / 20 + "秒で お宝が封じられる", 2);
+		for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.PISTON_EXTEND, 0.5f);
+	}
+
+	/** 区域に入った人へ知らせ、入口に赤い光の幕を下ろす。警報のまま踏み込めば、その場で封鎖が始まる。 */
+	private void tickZone() {
+		for (ServerPlayer p : activePlayers()) {
+			int t = zoneOf(p.position());
+			if (t >= 0 && inZone.add(p.getUUID())) {
+				telop(p, "封鎖区域 — ここで警報が鳴ると お宝の封鎖が始まる", 2);
+				sound(p.position(), SoundEvents.TRIPWIRE_CLICK_ON, 0.6f);
+			} else if (t < 0) {
+				inZone.remove(p.getUUID());
+			}
+			if (t >= 0 && sealing < 0 && alert == Alert.ALARM) beginSeal(t);
+		}
+		if (age % 8 != 0) return;
 		for (int t = 0; t < 3; t++) {
 			if (taken[t] || sealed[t]) continue;
-			double d = vec(plan.targets.get(t).focus).distanceTo(at);
-			if (d < best) {
-				best = d;
-				sealing = t;
+			for (Spot s : plan.curtain(plan.targets.get(t))) {
+				Vec3 at = vec(s);
+				boolean seen = false;
+				for (ServerPlayer p : activePlayers()) seen |= p.position().distanceToSqr(at) < 32 * 32;
+				if (seen) level.sendParticles(sealing == t ? SEAL_HOT : SEAL_LINE, at.x, at.y + 0.5, at.z, 1, 0.3, 0.35, 0.3, 0);
 			}
 		}
-		if (sealing < 0) return;
-		sealAt = age + MissionRules.sealTicks(best);
-		telopAll("宝物庫が封じられていく！ あと" + (sealAt - age) / 20 + "秒", 2);
 	}
 
 	void suspicious() {
@@ -888,6 +921,13 @@ final class Job {
 			ringing = false;
 			return;
 		}
+		if (type == MissionType.HEIST && anyInZone()) {
+			// 封鎖区域では時間との勝負だけにする。走者も増援も止め、外へ出たら少し置いて再開
+			stopRunner();
+			nextRunner = Math.max(nextRunner, age + 8 * 20);
+			nextHelp = Math.max(nextHelp, age + 8 * 20);
+			return;
+		}
 		if (ringing) {
 			if (age % 40 == 0) {
 				Vec3 at = nearestBell(null);
@@ -1090,6 +1130,7 @@ final class Job {
 	}
 
 	private void tickHeist() {
+		tickZone();
 		if (sealing < 0) return;
 		int left = sealAt - age;
 		if (left > 0) {
@@ -1273,7 +1314,7 @@ final class Job {
 					}
 				}
 				case HEIST -> {
-					objective = sealing >= 0 ? "封鎖の前に盗め！" : "お宝を盗め";
+					objective = sealing >= 0 ? "封鎖が進んでいる！ 急いで盗め" : "お宝を盗め";
 					if (sealing >= 0) {
 						marker = vec(plan.targets.get(sealing).focus).add(0, 1, 0);
 						seconds = Math.max(0, (sealAt - age) / 20);
@@ -1294,7 +1335,7 @@ final class Job {
 				}
 			}
 		}
-		if (ringing) {
+		if (ringing && sealing < 0) {
 			objective = "半鐘を錠で止めろ！ 増援が続く";
 			seconds = -1;
 		} else if (seconds < 0 && alert == Alert.ALARM) seconds = Math.max(0, (alertEnd - age) / 20);
@@ -1302,12 +1343,13 @@ final class Job {
 			ServerPlayer p = player(id);
 			if (p == null) continue;
 			Vec3 to = marker;
-			if (ringing) {
+			if (ringing && sealing < 0) {
 				Vec3 bell = nearestBell(p.position());
 				if (bell != null) to = bell.add(0, 1, 0);
 			}
 			ServerPlayNetworking.send(p, new MissionSyncPayload(true, type.ordinal(), alert.ordinal(), progress, total, seconds, objective,
-				to != null, to == null ? 0f : (float) to.x, to == null ? 0f : (float) to.y, to == null ? 0f : (float) to.z));
+				to != null, to == null ? 0f : (float) to.x, to == null ? 0f : (float) to.y, to == null ? 0f : (float) to.z,
+				sealing >= 0 ? 2 : zoneOf(p.position()) >= 0 ? 1 : 0));
 		}
 	}
 

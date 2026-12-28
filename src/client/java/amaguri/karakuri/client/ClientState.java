@@ -8,7 +8,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 /** サーバーから届いた状態の置き場。クライアントスレッド専用。 */
 public final class ClientState {
-	private static final MissionSyncPayload IDLE = new MissionSyncPayload(false, 0, 0, 0, 0, -1, "", false, 0f, 0f, 0f);
+	private static final MissionSyncPayload IDLE = new MissionSyncPayload(false, 0, 0, 0, 0, -1, "", false, 0f, 0f, 0f, 0);
 	public static MissionSyncPayload mission = IDLE;
 	public static float energy = 100f;
 	private static final LessonPayload NO_LESSON = new LessonPayload(-1, 0, "", "", "", 0, 0);

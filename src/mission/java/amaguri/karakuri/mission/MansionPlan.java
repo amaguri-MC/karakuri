@@ -132,6 +132,7 @@ public final class MansionPlan {
 	/** 歩ける床のつながり（格子は通れるとみなす）。 */
 	private Walk.Net net;
 	private final Map<Room, int[]> floods = new HashMap<>();
+	private final Map<Room, List<Spot>> curtains = new HashMap<>();
 
 	/** 大きな配列。組み直しのたびに作らず使い回す。 */
 	private static final class Pool {
@@ -438,6 +439,16 @@ public final class MansionPlan {
 			case 2 -> b.spot(u, h, b.D - 1 - depth);
 			default -> b.spot(depth, h, u);
 		};
+	}
+
+	/** 封鎖区域の入口に下ろす光の幕（扉口の上下の縁と両脇）。 */
+	List<Spot> curtain(Room m) {
+		return curtains.computeIfAbsent(m, k -> {
+			List<Spot> out = new ArrayList<>();
+			for (Door d : m.doors) for (int i = 1; i <= 6; i++) for (int y = 1; y <= 5; y++)
+				if (i == 1 || i == 6 || y == 1 || y == 5) out.add(doorSpot(m, d.socket, i, y, 0));
+			return out;
+		});
 	}
 
 	private Door door(Room m, Socket s) {
@@ -821,8 +832,10 @@ public final class MansionPlan {
 			boolean hole = i >= 1 && i <= 6 && y <= 5;
 			put(doorSpot(m, d.socket, i, y, 0), hole ? Mat.AIR : y == 6 ? theme.sill : post);
 		}
+		boolean zone = mission == MissionType.HEIST && m.kind.vault();
 		for (int i = 1; i <= 6; i++) {
-			put(doorSpot(m, d.socket, i, 0, 0), theme.sill);
+			// 封鎖区域の境目は赤と黒の縞
+			put(doorSpot(m, d.socket, i, 0, 0), zone ? i % 2 == 0 ? Mat.BLACK : Mat.PETAL_RED : theme.sill);
 			for (int depth = 1; depth <= 3; depth++) {
 				for (int y = 1; y <= 5; y++) {
 					Spot s = doorSpot(m, d.socket, i, y, depth);
@@ -1200,13 +1213,21 @@ public final class MansionPlan {
 		for (Room m : rooms) if (m != entrance && m != workshop && !leaf(m)) open.add(m);
 		Collections.shuffle(open, r);
 		int alarms = 0, moves = 0;
+		// お宝泥棒では、宝物庫の隣に必ず1つずつ置こうとする
+		if (mission == MissionType.HEIST) {
+			List<Room> first = new ArrayList<>();
+			for (Room m : open) for (Room v : targets) if (m.links.contains(v.index) && !first.contains(m)) first.add(m);
+			open.removeAll(first);
+			open.addAll(0, first);
+		}
+		int bells = mission == MissionType.SWEEP ? 4 : 8;
 		for (Room m : open) {
-			if (alarms < 4) {
+			if (alarms < bells) {
 				if (console(ConsoleKind.ALARM, m, 0)) alarms++;
 			} else if (mission != MissionType.SWEEP && moves < 2 && console(ConsoleKind.POSTS, m, m.index)) moves++;
 		}
 		// 大掃除の人形は次々に来るので、持ち場盤は出さない
-		if (alarms < 2 || moves < 1 && mission != MissionType.SWEEP) throw new Failed("台を置けない");
+		if (alarms < (mission == MissionType.SWEEP ? 2 : 5) || moves < 1 && mission != MissionType.SWEEP) throw new Failed("台を置けない");
 		// 宝物庫の入口には、仕掛けを止める台
 		for (Room m : rooms) if (m.kind.vault()) {
 			Door d = m.doors.get(0);

@@ -7,7 +7,7 @@ import com.mojang.serialization.Codec;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.entity.player.Player;
 
-/** 怪盗の外装5種。道具4つは外装ごとに違う（AbilityPayload の番号 0〜3）。 */
+/** 怪盗の傀儡5種。道具4つは傀儡ごとに違う（AbilityPayload の番号 0〜3）。 */
 public enum Outfit {
 	NOVICE("見習い怪盗", "なんでもこなす", 0xFF4A4038, 0xFFC79A3B, null,
 		new Skill("煙幕", 25, "姿を隠す煙"), new Skill("おとり人形", 25, "人形を引きつける"),

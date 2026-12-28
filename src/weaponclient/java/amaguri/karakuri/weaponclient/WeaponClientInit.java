@@ -23,6 +23,12 @@ public final class WeaponClientInit {
 	private static final int PRESS = 0, RELEASE = 1, RELOAD = 2, CANCEL = 3;
 
 	private static KeyMapping reloadKey;
+	/** 短く押すと主武器⇔副武器、長く押すと近接。 */
+	public static KeyMapping SWAP_KEY;
+	private static final int SWAP_HOLD = 6;
+	private static int swapHeld = -1;
+	/** 最後に持っていた飛び道具の枠。 */
+	private static int gun;
 	private static LocalPlayer last;
 	/** 引き金を引いたままの武器。null なら離している。 */
 	private static Weapon pulled;
@@ -39,6 +45,9 @@ public final class WeaponClientInit {
 		// カテゴリは move 側で登録済みのものを使う（二重登録しない）
 		reloadKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 			"key.karakuri.reload", InputConstants.Type.KEYSYM, InputConstants.KEY_R, MoveClientInit.BOARD_KEY.getCategory()));
+		SWAP_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+			"key.karakuri.swap", InputConstants.Type.KEYSYM, InputConstants.KEY_F, MoveClientInit.BOARD_KEY.getCategory()));
+		ClientTickEvents.START_CLIENT_TICK.register(WeaponClientInit::swap);
 		// 武器を持つ間はバニラの攻撃と採掘を止める
 		ClientPreAttackCallback.EVENT.register((mc, player, clicks) -> {
 			if (held(player) == null) return false;
@@ -46,6 +55,35 @@ public final class WeaponClientInit {
 			return true;
 		});
 		ClientTickEvents.END_CLIENT_TICK.register(WeaponClientInit::tick);
+	}
+
+	/** 武器の持ち替え。枠は 0=主武器 1=副武器 2=近接 だけを使う。 */
+	private static void swap(Minecraft mc) {
+		LocalPlayer p = mc.player;
+		if (p == null || mc.level == null || !amaguri.karakuri.Realms.ours(mc.level) || p.isSpectator() || p.isCreative()) {
+			swapHeld = -1;
+			while (SWAP_KEY.consumeClick()) {}
+			return;
+		}
+		if (SWAP_KEY.same(mc.options.keySwapOffhand)) while (mc.options.keySwapOffhand.consumeClick()) {}
+		int now = p.getInventory().getSelectedSlot();
+		// ホイールは3つの武器の間だけを回る
+		if (now > 2) p.getInventory().setSelectedSlot(now = now > 5 ? 2 : 0);
+		if (now < 2) gun = now;
+		boolean click = false;
+		while (SWAP_KEY.consumeClick()) click = true;
+		if (mc.gui.screen() != null) {
+			swapHeld = -1;
+			return;
+		}
+		if (click && swapHeld < 0) swapHeld = 0;
+		if (swapHeld < 0) return;
+		if (SWAP_KEY.isDown()) {
+			if (swapHeld < SWAP_HOLD && ++swapHeld == SWAP_HOLD) p.getInventory().setSelectedSlot(2);
+		} else {
+			if (swapHeld < SWAP_HOLD) p.getInventory().setSelectedSlot(now == 2 ? gun : 1 - now);
+			swapHeld = -1;
+		}
 	}
 
 	/** 手に持っている武器。無ければ null。 */

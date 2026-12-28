@@ -38,9 +38,10 @@
 	"item.karakuri.furiko": "鎖時計 振り子",
 	"item.karakuri.kazekiri": "鉄扇 風切り",
 	"key.karakuri.reload": "装填",
-	"key.karakuri.skill1": "道具1",
-	"key.karakuri.skill2": "道具2",
-	"key.karakuri.skill3": "道具3",
-	"key.karakuri.skill4": "道具4",
-	"key.karakuri.roll": "受け身"
+	"key.karakuri.ability1": "道具1",
+	"key.karakuri.ability2": "道具2",
+	"key.karakuri.ability3": "道具3",
+	"key.karakuri.ability4": "道具4",
+	"key.karakuri.roll": "受け身",
+	"key.karakuri.swap": "武器の持ち替え（長押しで近接）"
 }

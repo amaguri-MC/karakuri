@@ -131,7 +131,7 @@ final class Pages {
 			gap(6);
 		}
 		line();
-		text("着替えは飛行船の中か、仕事の外で。屋敷の中では着替えられない。", Pen.SOFT, 0);
+		text("傀儡の乗り換えは飛行船の中か、仕事の外で。屋敷の中では乗り換えられない。", Pen.SOFT, 0);
 	}
 
 	// ===== 武器 =====
@@ -278,8 +278,10 @@ final class Pages {
 		key("攻撃・射撃", PanelInit.keyName(o.keyAttack));
 		key("構える・仕掛けを使う", PanelInit.keyName(o.keyUse));
 		named("装填", "key.karakuri.reload");
-		String[] slots = {"主武器", "副武器", "近接"};
-		for (int i = 0; i < slots.length; i++) key(slots[i], PanelInit.keyName(o.keyHotbarSlots[i]));
+		String swap = PanelInit.keyName(amaguri.karakuri.weaponclient.WeaponClientInit.SWAP_KEY);
+		key("主武器⇔副武器", swap);
+		key("近接に持ち替え", swap + " 長押し");
+		key("武器を順に選ぶ", "ホイール");
 		for (int i = 0; i < MoveClientInit.ABILITY_KEYS.length; i++) {
 			key("道具" + (i + 1), PanelInit.keyName(MoveClientInit.ABILITY_KEYS[i]));
 		}

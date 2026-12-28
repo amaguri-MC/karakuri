@@ -89,7 +89,7 @@ final class MissionScreen extends TabScreen {
 			g.text(font, no, x + w - 6 - font.width(no), y + 4, Draw.INK_SOFT, false);
 			for (Outfit o : Outfit.values()) {
 				if (o.best != types[i]) continue;
-				String rec = "おすすめ外装: " + o.jaName;
+				String rec = "お勧め傀儡: " + o.jaName;
 				int left = x + 15 + font.width(types[i].jaName);
 				float sc = Draw.fit(rec, x + w - 12 - font.width(no) - left, 1f);
 				Draw.text(g, rec, left, y + 5, sc, Draw.INK_SOFT, false);

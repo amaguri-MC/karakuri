@@ -42,28 +42,26 @@ final class WeaponHud implements HudElement {
 			crosshair(g, cx, cy, w, charging, mine && (a.reloadLeft() > 0 || w.mag > 0 && a.ammo() == 0));
 		}
 
-		Font font = mc.font;
-		// 左手に何か持っている時の枠(29px)も避ける
-		int right = g.guiWidth() / 2 - 91 - (mc.player.getOffhandItem().isEmpty() ? 3 : 32);
-		int width = Math.min(96, right - 2);
-		int x = right - width, y = g.guiHeight() - H - 2;
-		if (width < 62) {
-			// 狭い画面ではホットバーの上の左端へ
-			width = 76;
-			x = 2;
-			y = g.guiHeight() - 52 - H;
-		}
-		Draw.paper(g, x, y, width, H);
-		Draw.text(g, w.jaName, x + 5, y + 4, Draw.fit(w.jaName, width - 10, 1f), Draw.INK, false);
+		if (!PlayHud.on(mc)) return;
+		ammo(g, mc.font, w, mine, a, time);
+	}
 
+	/** 右下の大きな札: いま手にしている武器。 */
+	private void ammo(GuiGraphicsExtractor g, Font font, Weapon w, boolean mine, AmmoPayload a, long time) {
+		int width = PlayHud.side(g.guiWidth()), x = g.guiWidth() - width - 4, y = g.guiHeight() - H - 4;
+		Draw.paper(g, x, y, width, H);
+		g.fill(x, y, x + 3, y + H, Draw.RED);
+		Draw.text(g, w.jaName, x + 7, y + 4, Draw.fit(w.jaName, width - 12, 1f), Draw.INK, false);
 		if (w.mag <= 0) {
-			g.text(font, "近接", x + 5, y + 16, Draw.INK_SOFT, false);
+			int held = Math.min(100, WeaponClientInit.heldTicks(w) * 100 / 12);
+			bar(g, x + 7, y + 17, width - 12, held / 100f, held >= 100 ? Draw.RED : Draw.BRASS);
+			Draw.centered(g, held > 0 ? "ため" : "近接", x + 7 + (width - 12) / 2f, y + 16, width - 12, 1f, Draw.WHITE);
 			return;
 		}
 		int ammo = mine ? a.ammo() : w.mag;
 		String count = ammo + "/" + w.mag;
 		g.text(font, count, x + width - 5 - font.width(count), y + 16, ammo == 0 ? Draw.RED : Draw.INK, false);
-		int barW = width - 14 - font.width(count);
+		int barW = width - 16 - font.width(count);
 		if (barW < 8) return;
 
 		int reloadLeft = mine ? (int) Math.max(0, a.reloadLeft() - (time - seenAt)) : 0;
@@ -72,12 +70,12 @@ final class WeaponHud implements HudElement {
 			charge = Math.max(mine ? a.charge() : 0, Math.min(100, WeaponClientInit.heldTicks(w) * 100 / 20));
 		}
 		if (reloadLeft > 0) {
-			bar(g, x + 5, y + 17, barW, 1f - reloadLeft / (float) Math.max(1, w.reload), Draw.BRASS_DARK);
-			Draw.centered(g, "装填", x + 5 + barW / 2f, y + 16, barW, 1f, Draw.WHITE);
+			bar(g, x + 7, y + 17, barW, 1f - reloadLeft / (float) Math.max(1, w.reload), Draw.BRASS_DARK);
+			Draw.centered(g, "装填", x + 7 + barW / 2f, y + 16, barW, 1f, Draw.WHITE);
 		} else if (charge > 0) {
-			bar(g, x + 5, y + 17, barW, charge / 100f, charge >= 100 ? Draw.RED : Draw.BRASS);
+			bar(g, x + 7, y + 17, barW, charge / 100f, charge >= 100 ? Draw.RED : Draw.BRASS);
 		} else {
-			bar(g, x + 5, y + 17, barW, ammo / (float) w.mag, Draw.BRASS);
+			bar(g, x + 7, y + 17, barW, ammo / (float) w.mag, Draw.BRASS);
 		}
 	}
 

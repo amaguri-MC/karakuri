@@ -23,6 +23,8 @@ public final class UiInit {
 	private UiInit() {}
 
 	public static void init() {
+		PlayHud.hideVanilla();
+		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Karakuri.id("play_hud"), new PlayHud());
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Karakuri.id("mission_hud"), new MissionHud());
 		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Karakuri.id("weapon_hud"), new WeaponHud());
 		HudElementRegistry.attachElementAfter(VanillaHudElements.TITLE_AND_SUBTITLE, Karakuri.id("telop_hud"), new TelopHud());

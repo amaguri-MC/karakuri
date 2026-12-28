@@ -26,7 +26,7 @@ abstract class TabScreen extends Screen {
 	}
 
 	protected void addTabs(int y) {
-		String[] names = {"歯車盤", "仕事選び", "着替え", "武器"};
+		String[] names = {"歯車盤", "仕事選び", "傀儡", "武器"};
 		int x0 = width / 2 - 158;
 		for (int i = 0; i < names.length; i++) {
 			int to = i;

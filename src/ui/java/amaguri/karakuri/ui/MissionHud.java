@@ -2,79 +2,26 @@ package amaguri.karakuri.ui;
 
 import amaguri.karakuri.Alert;
 import amaguri.karakuri.MissionType;
-import amaguri.karakuri.Outfit;
-import amaguri.karakuri.Realms;
 import amaguri.karakuri.client.ClientState;
-import amaguri.karakuri.moveclient.MoveClientInit;
 import amaguri.karakuri.net.MissionSyncPayload;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.player.LocalPlayer;
 
 /** 仕事中だけ出すHUD。画面中央には何も置かない。 */
 final class MissionHud implements HudElement {
-	private static final long GLOW_MS = 700;
-
-	private LocalPlayer watched;
-	private float lastHealth, lastEnergy;
-	private long healedAt, chargedAt;
-	private int healed;
-
-	/** 増えた瞬間を覚える。からくり力は自然回復では光らせない。 */
-	private void watch(Minecraft mc) {
-		float health = mc.player.getHealth(), energy = ClientState.energy;
-		if (watched == mc.player) {
-			long now = System.currentTimeMillis();
-			if (health >= lastHealth + 2) {
-				healedAt = now;
-				healed = Math.round(health - lastHealth);
-			}
-			if (energy >= lastEnergy + 8) chargedAt = now;
-		} else {
-			healedAt = chargedAt = 0;
-		}
-		watched = mc.player;
-		lastHealth = health;
-		lastEnergy = energy;
-	}
-
-	/** 0〜1。光り終わったら0。 */
-	private static float glow(long since) {
-		return Math.max(0f, 1f - (System.currentTimeMillis() - since) / (float) GLOW_MS);
-	}
-
-	private void hearts(GuiGraphicsExtractor g, Font font) {
-		float k = glow(healedAt);
-		if (k <= 0) return;
-		int x = g.guiWidth() / 2 - 92, y = g.guiHeight() - 40;
-		g.fill(x, y, x + 83, y + 11, (int) (k * 110) << 24 | 0xFFF0A0);
-		g.outline(x - 1, y - 1, 85, 13, (int) (k * 255) << 24 | 0xFFE060);
-		Draw.outlined(g, "+" + healed, x + 86, y - 2 - (1f - k) * 6, 1f, 0xFFFFE060);
-	}
-
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker delta) {
 		Minecraft mc = Minecraft.getInstance();
 		MissionSyncPayload m = ClientState.mission;
 		if (mc.player == null) return;
-		// 稽古場では道具とからくり力だけを出す
-		boolean drill = Realms.training(mc.player.level());
-		if (!m.active() && !drill) {
-			watched = null;
-			return;
-		}
-		watch(mc);
-		if (mc.gui.hud.isHidden()) return;
-		if (m.active()) {
-			if (!mc.getDebugOverlay().showDebugScreen()) order(g, mc.font, m);
-			alert(g, mc.font, m);
-		}
-		tools(g, mc.font, Outfit.get(mc.player).skills);
-		hearts(g, mc.font);
-		if (m.active() && m.hasMarker()) marker(g, mc, m);
+		if (!m.active() || mc.gui.hud.isHidden()) return;
+		if (!mc.getDebugOverlay().showDebugScreen()) order(g, mc.font, m);
+		alert(g, mc.font, m);
+		if (m.seal() > 0) seal(g, mc.font, m);
+		if (m.hasMarker()) marker(g, mc, m);
 	}
 
 	private void order(GuiGraphicsExtractor g, Font font, MissionSyncPayload m) {
@@ -110,73 +57,36 @@ final class MissionHud implements HudElement {
 		}
 		float cx = g.guiWidth() / 2f;
 		Draw.outlined(g, label, cx - font.width(label) * scale / 2f, 6, scale, color);
-		if (m.seconds() >= 0) {
+		if (m.seconds() >= 0 && m.seal() != 2) {
 			String s = "残り " + m.seconds() + "秒";
 			Draw.outlined(g, s, cx - font.width(s) / 2f, 9 + 9 * scale, 1f, a == Alert.ALARM ? color : Draw.WHITE);
 		}
 	}
 
-	private void tools(GuiGraphicsExtractor g, Font font, Outfit.Skill[] skills) {
-		int sw = g.guiWidth(), sh = g.guiHeight();
-		int rowW = 66;
-		int hotbarRight = sw / 2 + 91;
-		// ホットバーの右に入らない時だけ、上へ逃がす
-		boolean beside = sw - hotbarRight >= rowW + 2;
-		int x = beside ? Math.min(hotbarRight + 6, sw - rowW - 2) : sw - rowW - 2;
-		int bottom = beside ? sh - 2 : sh - 52;
-		int top = bottom - skills.length * 11;
-		for (int i = 0; i < skills.length; i++) {
-			Outfit.Skill a = skills[i];
-			boolean usable = ClientState.energy >= a.cost();
-			int y = top + i * 11;
-			g.fill(x, y, x + rowW, y + 10, usable ? Draw.PAPER : 0xC0453A2C);
-			String key = i < MoveClientInit.ABILITY_KEYS.length
-				? MoveClientInit.ABILITY_KEYS[i].getTranslatedKeyMessage().getString() : "";
-			key = font.plainSubstrByWidth(key, 9);
-			g.fill(x, y, x + 11, y + 10, usable ? Draw.WOOD : Draw.WOOD_DARK);
-			g.text(font, key, x + 6 - font.width(key) / 2, y + 1, usable ? Draw.BRASS_LIGHT : 0xFF80705A, false);
-			Draw.text(g, a.jaName(), x + 12, y + 1, Draw.fit(a.jaName(), rowW - 12, 1f), usable ? Draw.INK : 0xFF9A8C74, false);
+	/** 封鎖区域の札。中にいる間は赤い縁、封鎖が進むと残り秒を大きく出す。 */
+	private static void seal(GuiGraphicsExtractor g, Font font, MissionSyncPayload m) {
+		boolean hot = m.seal() == 2;
+		int sw = g.guiWidth(), sh = g.guiHeight(), cx = sw / 2, y = 34;
+		boolean blink = System.currentTimeMillis() / 300 % 2 == 0;
+		int edge = hot ? blink ? 0xD0FF4A38 : 0x70FF4A38 : 0x60E0362A;
+		g.fill(0, 0, sw, 2, edge);
+		g.fill(0, sh - 2, sw, sh, edge);
+		g.fill(0, 0, 2, sh, edge);
+		g.fill(sw - 2, 0, sw, sh, edge);
+		String title = hot ? "封鎖まで " + Math.max(0, m.seconds()) + "秒" : "封鎖区域";
+		String note = hot ? "お宝を盗むか、警報盤で止めろ" : "ここで警報が鳴ると お宝の封鎖が始まる";
+		float scale = hot ? 1.6f : 1.2f;
+		int w = Math.max((int) (font.width(title) * scale), font.width(note)) + 16;
+		int h = (int) (9 * scale) + 17;
+		g.fill(cx - w / 2, y, cx + w / 2, y + h, 0xD02A1010);
+		// 上下の縞
+		for (int x = 0; x < w; x += 8) {
+			int to = Math.min(w, x + 4);
+			g.fill(cx - w / 2 + x, y, cx - w / 2 + to, y + 2, Draw.RED);
+			g.fill(cx - w / 2 + x, y + h - 2, cx - w / 2 + to, y + h, Draw.RED);
 		}
-		float k = glow(chargedAt);
-		if (k > 0) {
-			Draw.disc(g, x + rowW / 2, top - 18, 16 + (int) (4 * (1f - k)), (int) (k * 190) << 24 | 0xFFE060);
-		}
-		clock(g, font, x + rowW / 2, top - 18, ClientState.energy);
-	}
-
-	/** 懐中時計の形のからくり力。12時から右回りに満ちる。 */
-	private void clock(GuiGraphicsExtractor g, Font font, int cx, int cy, float energy) {
-		int r = 13;
-		double part = Math.max(0, Math.min(100, energy)) / 100.0;
-		g.fill(cx - 2, cy - r - 4, cx + 3, cy - r - 1, Draw.BRASS);
-		Draw.disc(g, cx, cy, r + 2, Draw.WOOD_DARK);
-		Draw.disc(g, cx, cy, r + 1, Draw.BRASS);
-		for (int dy = -r; dy <= r; dy++) {
-			int half = (int) Math.sqrt(r * r + r - dy * dy);
-			int start = -half;
-			boolean on = filled(start, dy, part);
-			for (int dx = -half + 1; dx <= half + 1; dx++) {
-				boolean next = dx <= half && filled(dx, dy, part);
-				if (dx > half || next != on) {
-					g.fill(cx + start, cy + dy, cx + dx, cy + dy + 1, on ? Draw.BRASS_LIGHT : Draw.PAPER_DARK);
-					start = dx;
-					on = next;
-				}
-			}
-		}
-		for (int i = 0; i < 4; i++) {
-			int tx = i == 1 ? r - 2 : i == 3 ? -r + 2 : 0;
-			int ty = i == 0 ? -r + 2 : i == 2 ? r - 2 : 0;
-			g.fill(cx + tx, cy + ty, cx + tx + 1, cy + ty + 1, Draw.INK);
-		}
-		String n = Integer.toString((int) energy);
-		g.text(font, n, cx - font.width(n) / 2, cy - 4, Draw.INK, false);
-	}
-
-	private static boolean filled(int dx, int dy, double part) {
-		double a = Math.atan2(dx, -dy) / (Math.PI * 2);
-		if (a < 0) a += 1;
-		return a < part;
+		Draw.text(g, title, cx - font.width(title) * scale / 2f, y + 5, scale, hot ? 0xFFFFC840 : 0xFFFF7A60, false);
+		g.text(font, note, cx - font.width(note) / 2, y + h - 11, Draw.WHITE, false);
 	}
 
 	/** 目標の方角を画面の端に出す（上=前、下=後ろ）。 */

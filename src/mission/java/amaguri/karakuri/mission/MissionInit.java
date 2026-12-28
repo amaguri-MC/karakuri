@@ -238,7 +238,7 @@ public final class MissionInit {
 	}
 
 	public static MissionSyncPayload idle() {
-		return new MissionSyncPayload(false, 0, 0, 0, 0, -1, "", false, 0f, 0f, 0f);
+		return new MissionSyncPayload(false, 0, 0, 0, 0, -1, "", false, 0f, 0f, 0f, 0);
 	}
 
 	private static MissionState.ReturnPoint overworldPoint(MinecraftServer server, GameType mode) {
