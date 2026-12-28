@@ -371,8 +371,8 @@ public final class Anims {
 			double face = Facing.lerp(Facing.lerp(t.faceOld, t.face, partial), head, lock);
 			double body = Facing.lerp(s.bodyRot, face, stage);
 			double[] look = Facing.look(head - body, pitch, lock);
-			s.bodyRot = (float) body;
-			yaw = Facing.lerp(head - body, look[0], stage);
+			s.bodyRot = (float) Facing.wrap(body);
+			yaw = Facing.blend(head - body, look[0], stage);
 			pitch += (look[1] - pitch) * stage;
 			s.yRot = (float) Facing.wrap(yaw);
 		}

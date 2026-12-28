@@ -52,6 +52,9 @@ public class Shots implements FabricClientGameTest {
 			c.setScreen(BoardScreen::new);
 			c.waitTicks(5);
 			c.takeScreenshot("ui_board");
+			// 屋敷4つと鋳造所1つを成功させた状態
+			s.runOnServer(m -> player(m).setAttached(amaguri.karakuri.Progress.TYPE, 0b11111));
+			c.waitTicks(5);
 			c.setScreen(MissionScreen::new);
 			c.waitTicks(5);
 			c.takeScreenshot("ui_missions");

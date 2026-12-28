@@ -17,6 +17,12 @@ final class Facing {
 		return a + wrap(b - a) * t;
 	}
 
+	/** 首の向き用。結果を必ず±180度に収める（差がちょうど180度の時に0度と360度へ割れて震えないように）。 */
+	static double blend(double a, double b, double t) {
+		double from = wrap(a);
+		return wrap(from + (b - from) * t);
+	}
+
 	static double yaw(double dx, double dz) {
 		return Math.toDegrees(Math.atan2(-dx, dz));
 	}

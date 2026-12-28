@@ -21,6 +21,8 @@ final class MissionScreen extends TabScreen {
 	/** 舞台。-1 はおまかせ。 */
 	private int stage = -1;
 	private int seen = -1;
+	/** 初めて開いた時だけ、いま挑む舞台を選んでおく。 */
+	private boolean picked;
 	private final Button[] stages = new Button[Stage.values().length + 1];
 
 	MissionScreen() {
@@ -37,6 +39,10 @@ final class MissionScreen extends TabScreen {
 		addTabs(head);
 		top = head + TABS + 13;
 		int y = top + n * (h + 3) + 1;
+		if (!picked) {
+			picked = true;
+			for (Stage s : Stage.values()) if (Progress.open(mask(), s)) stage = s.ordinal();
+		}
 		int sw = (w - (stages.length - 1) * 2) / stages.length;
 		for (int i = 0; i < stages.length; i++) {
 			int value = i - 1;
@@ -65,7 +71,7 @@ final class MissionScreen extends TabScreen {
 			Stage s = k == 0 ? null : Stage.values()[k - 1];
 			boolean open = s == null || Progress.open(seen, s);
 			stages[k].active = open && k != stage + 1;
-			if (s != null) stages[k].setMessage(Component.literal(open ? s.jaName : "？ 未開放"));
+			if (s != null) stages[k].setMessage(Component.literal(open ? (Progress.count(seen, s) == MissionType.values().length ? "済 " : "") + s.jaName : "？ 未開放"));
 		}
 	}
 
@@ -121,12 +127,19 @@ final class MissionScreen extends TabScreen {
 				float sc = Draw.fit(rec, x + w - 12 - font.width(no) - left, 1f);
 				Draw.text(g, rec, left, y + 5, sc, Draw.INK_SOFT, false);
 			}
-			if (stage >= 0 && Progress.cleared(seen, Stage.values()[stage], types[i])) {
-				// 成功の判子
-				g.outline(x + w - 33, y + 15, 26, 13, Draw.RED);
-				g.text(font, "成功", x + w - 29, y + 18, Draw.RED, false);
+			// 右下: 舞台ごとの判子。成功=朱の「済」、まだ=空の枠、未開放=薄い枠
+			Stage[] all = Stage.values();
+			for (int k = 0; k < all.length; k++) {
+				boolean done = Progress.cleared(seen, all[k], types[i]), open = Progress.open(seen, all[k]);
+				int bx = x + w - 8 - (all.length - k) * 25, by = y + h - 16;
+				int edge = done ? Draw.RED : open ? Draw.INK_SOFT : 0x506B573D;
+				if (done) g.fill(bx, by, bx + 23, by + 12, Draw.RED);
+				g.outline(bx, by, 23, 12, edge);
+				if (k == stage) g.outline(bx - 1, by - 1, 25, 14, Draw.BRASS);
+				String mark = (all[k] == Stage.MANSION ? "屋" : all[k] == Stage.FOUNDRY ? "鋳" : "停") + (done ? "済" : "");
+				g.text(font, mark, bx + (23 - font.width(mark)) / 2, by + 2, done ? Draw.WHITE : edge, false);
 			}
-			Draw.wrapped(g, types[i].goal, x + 11, y + 15, w - 50, (h - 14) / 10, Draw.INK);
+			Draw.wrapped(g, types[i].goal, x + 11, y + 15, w - 96, (h - 14) / 10, Draw.INK);
 		}
 		start.active = selected >= 0 && !busy;
 		super.extractRenderState(g, mx, my, partial);
