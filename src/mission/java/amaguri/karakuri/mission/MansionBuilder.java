@@ -21,7 +21,7 @@ final class MansionBuilder {
 	/** 設計図の y=0 の高さ。1階の床は 64。 */
 	static final int BASE_Y = 56;
 	static final int SPACING = 1024;
-	private static final long BUILD_NANOS = 15_000_000L;
+	private static final long BUILD_NANOS = 20_000_000L;
 	private static final long CLEAN_NANOS = 4_000_000L;
 	private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE;
 	private static final int CHUNKS = Grid.SIZE >> 4;
@@ -58,7 +58,7 @@ final class MansionBuilder {
 	boolean step(ServerLevel level) {
 		long start = System.nanoTime();
 		// 先の分まで読み込みを頼んでおき、用意できたチャンクから置く（読み込み待ちでサーバーを止めない）
-		for (int k = 0; k < 2 && asked < parts.size(); k++, asked++) {
+		for (int k = 0; k < 3 && asked < parts.size(); k++, asked++) {
 			Part a = parts.get(asked);
 			// setChunkForced は読み込み終わるまで待つので、頼むだけの方を使う（固定は置き終わりに登録する）
 			level.getChunkSource().updateChunkForced(new net.minecraft.world.level.ChunkPos((originX >> 4) + a.cx, a.cz), true);

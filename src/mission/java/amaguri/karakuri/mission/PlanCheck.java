@@ -19,7 +19,7 @@ final class PlanCheck {
 		Set<Integer> used = new HashSet<>();
 		for (MansionPlan.Room m : p.rooms) for (int y = m.layer; y < m.layer + m.kind.h; y++) for (int z = m.cz; z < m.cz + m.d(); z++) for (int x = m.cx; x < m.cx + m.w(); x++) {
 			if (x < 0 || z < 0 || x >= MansionPlan.N || z >= MansionPlan.N || y >= MansionPlan.L) return "はみ出し " + m.kind;
-			if (!used.add((y * 64 + z) * 64 + x)) return "部屋の重なり " + m.kind;
+			if (!used.add((y * MansionPlan.N + z) * MansionPlan.N + x)) return "部屋の重なり " + m.kind;
 		}
 		int links = 0;
 		for (MansionPlan.Room m : p.rooms) links += m.links.size();
@@ -66,10 +66,11 @@ final class PlanCheck {
 			}
 		}
 		if (p.gates.isEmpty()) return "錠前格子がない";
+		for (MansionPlan.Gate q : p.gates) if (q.blocks().size() != 30) return "格子の大きさ";
 		for (MansionPlan.Console c : p.consoles) if (!beside(g, open, c.pos())) return "台へ行けない " + c.kind();
 		if (!beside(g, closed, p.table)) return "作業台へ行けない";
 		// 壊せる箱：数と、床に置かれて手が届くこと
-		if (p.crates.size() < 60 || p.crates.size() > 90) return "箱の数 " + p.crates.size();
+		if (p.crates.size() < 90 || p.crates.size() > 120) return "箱の数 " + p.crates.size();
 		for (Spot s : p.crates) {
 			if (g.get(s.x(), s.y(), s.z()).form != Mat.Form.THIN || !g.get(s.x(), s.y() - 1, s.z()).standable()) return "箱が床の上でない";
 			if (!beside(g, closed, s)) return "箱へ行けない";
@@ -83,7 +84,7 @@ final class PlanCheck {
 			if (m == null || m.kind.vault() || m == p.entrance) return "出どころの場所";
 			where.add(m.index);
 		}
-		if (where.size() < 20) return "出どころが偏る " + where.size();
+		if (where.size() < 12) return "出どころが偏る " + where.size();
 		for (MansionPlan.Room m : p.rooms) if (!m.kind.vault() && !m.kind.in(p.stage)) return "よその舞台の部屋 " + m.kind;
 		return escape(p, closed);
 	}

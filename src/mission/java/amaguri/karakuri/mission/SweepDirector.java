@@ -38,7 +38,7 @@ public final class SweepDirector {
 	/** この間ほとんど動かず誰とも戦っていない人形は出し直す。 */
 	private static final int STUCK_TICKS = 60 * 20;
 	/** 怪盗に近づけないままこの間がたった人形も出し直す。 */
-	private static final int LOST_TICKS = 25 * 20;
+	private static final int LOST_TICKS = 30 * 20;
 
 	private static final class Unit {
 		final GuardEntity guard;
@@ -238,7 +238,7 @@ public final class SweepDirector {
 			return;
 		}
 		if (!reached && stage >= 0) {
-			for (ServerPlayer p : here) if (p.position().distanceToSqr(goals.get(stage)) < 14 * 14) reached = true;
+			for (ServerPlayer p : here) if (p.position().distanceToSqr(goals.get(stage)) < 18 * 18) reached = true;
 		}
 		if (stage < SweepPlan.STAGES - 1 && waiting.isEmpty() && units.size() <= SweepPlan.carry(players)) {
 			nextStageAt = age + SweepPlan.BREATHER;
@@ -319,7 +319,7 @@ public final class SweepDirector {
 		for (Vec3 post : posts) {
 			double d = Double.MAX_VALUE;
 			for (ServerPlayer p : here) d = Math.min(d, p.position().distanceTo(post));
-			if (d > far && d < 90 && usable(post)) {
+			if (d > far && d < 110 && usable(post)) {
 				far = d;
 				best = post;
 			}
@@ -425,6 +425,6 @@ public final class SweepDirector {
 
 	/** 近づけないまま時間がたったか。最後の数体は早めに。遠くへ置き去りにされた人形はすぐ。 */
 	static boolean lost(double dist, int ticks, boolean last) {
-		return dist > 14 && ticks >= (dist > 70 ? 5 * 20 : last ? 12 * 20 : LOST_TICKS);
+		return dist > 14 && ticks >= (dist > 85 ? 5 * 20 : last ? 12 * 20 : LOST_TICKS);
 	}
 }

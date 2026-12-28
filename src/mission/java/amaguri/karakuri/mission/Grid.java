@@ -4,9 +4,9 @@ import java.util.Arrays;
 
 /** 舞台全体のブロック（MC非依存）。1マス = 素材 + 向き。y は -1 から。 */
 public final class Grid {
-	public static final int SIZE = 224;
+	public static final int SIZE = 288;
 	public static final int MIN_Y = -1;
-	public static final int MAX_Y = 65;
+	public static final int MAX_Y = 73;
 	private static final int LAYERS = MAX_Y - MIN_Y + 1;
 	/** 向き 0=北(-z) 1=東(+x) 2=南(+z) 3=西(-x)。 */
 	static final int[] DX = {0, 1, 0, -1}, DZ = {-1, 0, 1, 0};
@@ -57,8 +57,8 @@ public final class Grid {
 		return n;
 	}
 
-	short[] raw() {
-		return cells;
+	void clear() {
+		Arrays.fill(cells, (short) 0);
 	}
 
 	int length() {
