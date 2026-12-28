@@ -29,6 +29,7 @@ public class Karakuri implements ModInitializer {
 		Net.register();
 		Loadout.init();
 		Outfit.init();
+		Progress.init();
 		Weapon.init();
 		GuardInit.init();
 		GearInit.init();

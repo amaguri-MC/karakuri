@@ -1,6 +1,11 @@
 package amaguri.karakuri.weapon;
 
 import amaguri.karakuri.Weapon;
+import amaguri.karakuri.guard.Act;
+import amaguri.karakuri.guard.GuardEntity;
+import amaguri.karakuri.guard.Guards;
+import java.util.List;
+import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -128,6 +133,40 @@ public class WeaponTests {
 		Vec3 m = MeleeRules.muzzle(Vec3.ZERO, 1.62, 0);
 		check(h, m.x < 0 && m.z > 0 && m.y > 1, "銃口は右前");
 		h.succeed();
+	}
+
+	@GameTest
+	public void takedown(GameTestHelper h) {
+		for (Weapon w : Weapon.values()) {
+			Takedown.Style s = Takedown.style(w);
+			check(h, (s != null) == (w.slot == Weapon.Slot.MELEE), "近接だけ " + w);
+			if (s == null) continue;
+			check(h, s.act().ticks >= 14 && s.act().ticks <= 18, "0.7〜0.9秒 " + w);
+			check(h, s.touch() > 0 && s.touch() < s.fell() && s.fell() < s.act().ticks, "触れてから止める " + w);
+			check(h, s.gap() < w.range, "間合いの内 " + w);
+			int p = Takedown.pack(w, true, 1234567);
+			check(h, Takedown.weapon(p) == w.ordinal() && Takedown.stay(p) && Takedown.guard(p) == 1234567, "合図の値 " + w);
+			check(h, !Takedown.stay(Takedown.pack(w, false, 1)), "寄る合図 " + w);
+		}
+		h.succeed();
+	}
+
+	/** 押さえられた人形は一人だけのもので、ほかから傷つかず、放っておいても戻る。 */
+	@GameTest(maxTicks = 80)
+	public void seized(GameTestHelper h) {
+		GuardEntity g = Guards.spawn(h.getLevel(), h.absoluteVec(new Vec3(1.5, 2, 1.5)), false, List.of());
+		g.setNoAi(true);
+		float before = g.getHealth();
+		check(h, g.seize(UUID.randomUUID(), Act.CUT, 90), "押さえる");
+		check(h, !g.seize(UUID.randomUUID(), Act.LOFT, 0), "二人目は押さえられない");
+		check(h, !g.hurtServer(h.getLevel(), h.getLevel().damageSources().generic(), 5) && g.getHealth() == before, "ほかの攻撃は通らない");
+		check(h, g.act() == Act.CUT, "動作");
+		h.runAfterDelay(Act.CUT.ticks + 16, () -> {
+			check(h, !g.seized() && g.act() == Act.NONE && g.isAlive(), "自分で放れる");
+			check(h, g.hurtServer(h.getLevel(), h.getLevel().damageSources().generic(), 5), "また傷つく");
+			g.discard();
+			h.succeed();
+		});
 	}
 
 	@GameTest

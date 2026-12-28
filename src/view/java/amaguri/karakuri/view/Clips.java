@@ -214,24 +214,49 @@ final class Clips {
 			0.7 HEAD 30 0 0
 			1 HEAD 0 0 0
 			"""));
-		// 糸吊り: 腕は構えに任せ、背から吊られて脚を垂らす
-		ALL.put("HANG", Clip.body(false, 36, 0, 0.7, """
-			0 ROOT 8 0 -3 0 -1 0
-			0.5 ROOT 5 0 3 0 0 0
-			1 ROOT 8 0 -3 0 -1 0
-			0 RKNEE 26 0 0
-			0.5 RKNEE 36 0 0
-			1 RKNEE 26 0 0
-			0 LKNEE 78 0 0
-			0.5 LKNEE 66 0 0
-			1 LKNEE 78 0 0
-			0 RLEG 10 0 5
-			0.5 RLEG 4 0 5
-			1 RLEG 10 0 5
-			0 LLEG -44 0 -6
-			0.5 LLEG -36 0 -6
-			1 LLEG -44 0 -6
-			"""));
+		// 糸吊り: 背の糸に吊られて前へ傾く。胴が先に揺れ、手足は一拍遅れて流れる。腕は撃つ武器なら構えに任せる
+		ALL.put("HANG", Clip.body(false, 40, 0, 0.8, """
+			0 ROOT 32 0 -4 0 -2.4 0
+			0.5 ROOT 38 0 4 0 2.2 0
+			1 ROOT 32 0 -4 0 -2.4 0
+			0 TORSO -5 0 2
+			0.12 TORSO -8 0 3 O
+			0.62 TORSO -1 0 -3
+			1 TORSO -5 0 2 I
+			0 RLEG 10 0 6
+			0.22 RLEG 20 0 8 O
+			0.72 RLEG 0 0 4
+			1 RLEG 10 0 6 I
+			0 LLEG -26 0 -7
+			0.26 LLEG -16 0 -5 O
+			0.76 LLEG -36 0 -9
+			1 LLEG -26 0 -7 I
+			0 RKNEE 30 0 0
+			0.34 RKNEE 18 0 0 O
+			0.84 RKNEE 42 0 0
+			1 RKNEE 30 0 0 I
+			0 LKNEE 62 0 0
+			0.38 LKNEE 48 0 0 O
+			0.88 LKNEE 74 0 0
+			1 LKNEE 62 0 0 I
+			0 RARM -22 0 44
+			0.2 RARM -12 0 54 O
+			0.7 RARM -34 0 34
+			1 RARM -22 0 44 I
+			0 LARM -26 0 -52
+			0.24 LARM -14 0 -62 O
+			0.74 LARM -38 0 -42
+			1 LARM -26 0 -52 I
+			0 RELBOW 6 0 0
+			0.32 RELBOW -8 0 0 O
+			0.82 RELBOW 20 0 0
+			1 RELBOW 6 0 0 I
+			0 LELBOW 12 0 0
+			0.36 LELBOW -4 0 0 O
+			0.86 LELBOW 26 0 0
+			1 LELBOW 12 0 0 I
+			0 WRIST 52 0 0
+			""").soft(7));
 		ALL.put("WALL_KICK", Clip.body(false, 0, 0, 0.7, """
 			0 RKNEE 104 0 0
 			0.3 RKNEE 4 0 0 O
@@ -1138,6 +1163,303 @@ final class Clips {
 			0.28 LLEG 34 0 -6 O
 			0.52 LLEG 0 0 -8 I
 			1 LLEG 0 0 -3
+			"""));
+
+		// ===== 不意打ち。人形の背中を取った時だけ。時刻は Takedown の「触れる」「止める」に合わせる =====
+		// 黒猫: 背のぜんまい穴へ杖を差し、鍵のように逆へ巻いて引き抜く
+		ALL.put("TAKEDOWN_8", Clip.body(false, 0, 0, 0.5, """
+			0 ROOT 0 0 0 0 1 0
+			0.16 ROOT 0 0 0 0 1.5 0 O
+			0.31 ROOT 4 0 0 0 4.4 0 I
+			0.62 ROOT 4 0 0 0 4 0
+			0.75 ROOT -4 0 0 0 1.5 0 I
+			1 ROOT 0 0 0
+			0 TORSO 8 20 0
+			0.16 TORSO 6 46 0 O
+			0.31 TORSO 16 -24 0 I
+			0.46 TORSO 17 -14 6
+			0.62 TORSO 18 -26 -8
+			0.75 TORSO -8 48 0 I
+			0.88 TORSO -4 40 0
+			1 TORSO 0 0 0
+			0 HEAD 6 0 0
+			0.31 HEAD 8 14 0
+			0.62 HEAD 14 16 8
+			0.75 HEAD 4 -30 0
+			1 HEAD 0 0 0
+			0 RARM -10 20 8
+			0.16 RARM 34 20 14 O
+			0.31 RARM -96 14 0 I
+			0.62 RARM -94 18 0
+			0.75 RARM -8 0 58 I
+			0.88 RARM -20 0 40
+			1 RARM -18 0 9
+			0 RELBOW 20 0 0
+			0.31 RELBOW -34 0 0 I
+			0.62 RELBOW -30 0 0
+			0.75 RELBOW 10 0 0
+			1 RELBOW 0 0 0
+			0 WRIST 30 0 0
+			0.16 WRIST 6 0 0
+			0.31 WRIST 82 0 0 I
+			0.44 WRIST 82 -120 0 O
+			0.48 WRIST 82 -120 0
+			0.62 WRIST 82 -300 0 O
+			0.75 WRIST 34 -360 0
+			1 WRIST 44 -360 0
+			0 LARM -30 0 -16
+			0.16 LARM -70 0 -14
+			0.31 LARM 30 0 -46 I
+			0.44 LARM -60 34 0
+			0.62 LARM -72 30 0
+			0.75 LARM -84 -20 -10 I
+			1 LARM 0 0 -5
+			0 LELBOW 0 0 0
+			0.62 LELBOW 24 0 0
+			1 LELBOW -10 0 0
+			0 RLEG 0 0 4
+			0.16 RLEG 18 0 4
+			0.31 RLEG -52 0 4 I
+			0.62 RLEG -50 0 4
+			0.75 RLEG -20 0 8 I
+			1 RLEG 0 0 3
+			0 LLEG 0 0 -4
+			0.31 LLEG 44 0 -7 I
+			0.62 LLEG 42 0 -7
+			0.75 LLEG 24 0 -9 I
+			1 LLEG 0 0 -3
+			0 RKNEE 10 0 0
+			0.31 RKNEE 58 0 0 I
+			0.62 RKNEE 54 0 0
+			0.75 RKNEE 14 0 0
+			1 RKNEE 7 0 0
+			0 LKNEE 10 0 0
+			0.31 LKNEE 20 0 0 I
+			0.62 LKNEE 22 0 0
+			0.75 LKNEE 40 0 0
+			1 LKNEE 7 0 0
+			"""));
+		// 裁ち切り: 伸び上がって頭の上の操り糸を断ち、背を向けて鋏を担ぐ
+		ALL.put("TAKEDOWN_9", Clip.body(false, 0, 0, 0.7, """
+			0 ROOT 0 0 0 0 1 0
+			0.2 ROOT 0 0 0 0 4 0 O
+			0.36 ROOT 4 0 0 0 -5 0 I
+			0.46 ROOT 2 0 0 0 -4 0
+			0.6 ROOT 0 0 0 0 1 0 I
+			0.78 ROOT 0 70 0 0 1 0
+			0.86 ROOT 0 74 0 0 0.6 0
+			1 ROOT 0 0 0
+			0 TORSO 14 0 0
+			0.2 TORSO 26 0 0 O
+			0.36 TORSO -12 0 0 I
+			0.46 TORSO -8 0 0
+			0.6 TORSO 14 0 0
+			0.78 TORSO -4 20 0
+			1 TORSO 0 0 0
+			0 HEAD 0 0 0
+			0.2 HEAD -34 0 0
+			0.46 HEAD -26 0 0
+			0.6 HEAD 10 0 0
+			0.78 HEAD 6 -58 0
+			0.9 HEAD 6 -58 0
+			1 HEAD 0 0 0
+			0 RARM -50 -10 0
+			0.2 RARM -34 -14 0 O
+			0.36 RARM -140 -8 0 I
+			0.46 RARM -132 -8 0
+			0.6 RARM -96 -10 0
+			0.78 RARM -80 -20 0 I
+			1 RARM -62 -10 0
+			0 RELBOW 0 0 0
+			0.2 RELBOW 40 0 0
+			0.36 RELBOW -30 0 0 I
+			0.6 RELBOW 10 0 0
+			0.78 RELBOW 46 0 0
+			1 RELBOW 20 0 0
+			0 WRIST 40 0 0
+			0.2 WRIST 20 0 0
+			0.36 WRIST 98 0 0 I
+			0.4 WRIST 98 70 0 I
+			0.46 WRIST 96 80 0
+			0.6 WRIST 90 40 0
+			0.78 WRIST -52 0 0 I
+			1 WRIST -30 0 0
+			0 RLEG 0 0 5
+			0.2 RLEG -40 0 6 O
+			0.36 RLEG 6 0 4 I
+			0.46 RLEG 10 0 4
+			0.6 RLEG -30 0 6
+			0.78 RLEG -6 0 9
+			1 RLEG 0 0 3
+			0 LLEG 0 0 -5
+			0.2 LLEG 38 0 -6 O
+			0.36 LLEG 26 0 -4 I
+			0.46 LLEG 20 0 -4
+			0.6 LLEG 28 0 -6
+			0.78 LLEG 6 0 -9
+			1 LLEG 0 0 -3
+			0 RKNEE 10 0 0
+			0.2 RKNEE 74 0 0 O
+			0.36 RKNEE 6 0 0 I
+			0.6 RKNEE 46 0 0
+			0.78 RKNEE 8 0 0
+			1 RKNEE 7 0 0
+			0 LKNEE 10 0 0
+			0.2 LKNEE 64 0 0 O
+			0.36 LKNEE 50 0 0 I
+			0.6 LKNEE 40 0 0
+			0.78 LKNEE 8 0 0
+			1 LKNEE 7 0 0
+			"""));
+		// 振り子: 鎖を胴へ回し、身を翻して引く。人形は独楽になる
+		ALL.put("TAKEDOWN_10", Clip.body(false, 0, 0, 1, """
+			0 ROOT 0 0 0 0 1 0
+			0.28 ROOT 4 0 0 0 2.4 0 O
+			0.5 ROOT -10 0 0 0 4 0 O
+			0.61 ROOT 2 -120 0 0 2 0 I
+			0.83 ROOT 4 -350 0 0 2 0 O
+			1 ROOT 0 -360 0
+			0 TORSO 0 44 0
+			0.28 TORSO 14 -42 0 O
+			0.4 TORSO 10 0 0
+			0.5 TORSO -12 6 0 O
+			0.61 TORSO 14 40 0 I
+			0.83 TORSO 8 -10 0
+			1 TORSO 0 0 0
+			0 HEAD 0 0 0
+			0.5 HEAD 10 0 0
+			0.61 HEAD 6 30 0
+			0.83 HEAD 4 0 0
+			1 HEAD 0 0 0
+			0 RARM -140 60 0
+			0.28 RARM -86 -44 0 O
+			0.4 RARM -84 -6 0
+			0.5 RARM -52 -16 0 O
+			0.61 RARM -40 0 74 I
+			0.83 RARM -22 0 88
+			1 RARM -34 0 10
+			0 RELBOW 0 0 0
+			0.4 RELBOW -34 0 0
+			0.5 RELBOW 50 0 0
+			0.61 RELBOW -34 0 0 I
+			1 RELBOW 0 0 0
+			0 WRIST 40 0 0
+			0.28 WRIST 90 0 0 O
+			0.5 WRIST 66 0 0
+			0.61 WRIST 92 0 0
+			0.83 WRIST 92 0 0
+			1 WRIST 112 0 0
+			0 LARM -20 0 -50
+			0.28 LARM -50 0 -40
+			0.4 LARM -84 -14 0 O
+			0.5 LARM -56 16 0 O
+			0.61 LARM 20 0 -60 I
+			0.83 LARM -10 0 -70
+			1 LARM 0 0 -5
+			0 LELBOW 0 0 0
+			0.4 LELBOW -30 0 0
+			0.5 LELBOW 50 0 0
+			0.61 LELBOW -20 0 0
+			1 LELBOW -10 0 0
+			0 RLEG 6 0 6
+			0.28 RLEG -34 0 6 O
+			0.5 RLEG -48 0 7
+			0.61 RLEG 10 0 14
+			0.83 RLEG -20 0 12
+			1 RLEG 0 0 3
+			0 LLEG -6 0 -6
+			0.28 LLEG 32 0 -6 O
+			0.5 LLEG 34 0 -8
+			0.61 LLEG -24 0 -12
+			0.83 LLEG 24 0 -12
+			1 LLEG 0 0 -3
+			0 RKNEE 10 0 0
+			0.5 RKNEE 16 0 0
+			0.61 RKNEE 30 0 0
+			0.83 RKNEE 40 0 0
+			1 RKNEE 7 0 0
+			0 LKNEE 10 0 0
+			0.5 LKNEE 66 0 0
+			0.61 LKNEE 40 0 0
+			0.83 LKNEE 24 0 0
+			1 LKNEE 7 0 0
+			"""));
+		// 風切り: 腰へ低く当て、下からあおいで浮かせ、振り下ろして風を止める
+		ALL.put("TAKEDOWN_11", Clip.body(false, 0, 0, 1.2, """
+			0 ROOT 0 0 0 0 1 0
+			0.25 ROOT 6 0 0 0 4.6 0 I
+			0.44 ROOT -4 0 0 0 -4 0 O
+			0.66 ROOT -2 0 0 0 -2 0
+			0.81 ROOT 4 0 0 0 4 0 I
+			1 ROOT 0 0 0
+			0 TORSO 10 24 0
+			0.12 TORSO 12 36 0
+			0.25 TORSO 30 -26 0 I
+			0.44 TORSO -16 30 0 O
+			0.66 TORSO -14 34 0
+			0.81 TORSO 26 -30 0 I
+			0.9 TORSO 24 -30 0
+			1 TORSO 0 0 0
+			0 HEAD 0 0 0
+			0.25 HEAD -14 14 0
+			0.44 HEAD -30 -14 0
+			0.66 HEAD -28 -18 0
+			0.81 HEAD 0 16 0
+			1 HEAD 0 0 0
+			0 RARM -20 30 0
+			0.12 RARM -14 46 14
+			0.25 RARM -58 8 0 I
+			0.44 RARM -168 0 12 O
+			0.66 RARM -176 0 20
+			0.81 RARM -66 -26 0 I
+			0.9 RARM -62 -28 0
+			1 RARM -52 -14 4
+			0 RELBOW 30 0 0
+			0.25 RELBOW -34 0 0 I
+			0.44 RELBOW -34 0 0
+			1 RELBOW 0 0 0
+			0 WRIST 40 0 0
+			0.12 WRIST -10 0 0
+			0.25 WRIST 60 0 0 I
+			0.44 WRIST 30 0 0 O
+			0.66 WRIST 10 0 40
+			0.81 WRIST 52 0 0 I
+			0.9 WRIST 52 0 0
+			1 WRIST -6 0 0
+			0 LARM -40 0 -20
+			0.25 LARM 40 0 -30 I
+			0.44 LARM -30 0 -84 O
+			0.66 LARM -40 0 -92
+			0.81 LARM 46 0 -44 I
+			0.9 LARM 44 0 -44
+			1 LARM 0 0 -5
+			0 LELBOW 0 0 0
+			0.44 LELBOW -34 0 0
+			1 LELBOW -10 0 0
+			0 RLEG -10 0 5
+			0.25 RLEG -58 0 5 I
+			0.44 RLEG -8 0 3 O
+			0.66 RLEG -4 0 3
+			0.81 RLEG -48 0 6 I
+			1 RLEG 0 0 3
+			0 LLEG 10 0 -5
+			0.25 LLEG 48 0 -7 I
+			0.44 LLEG 24 0 -4 O
+			0.66 LLEG 30 0 -4
+			0.81 LLEG 44 0 -7 I
+			1 LLEG 0 0 -3
+			0 RKNEE 20 0 0
+			0.25 RKNEE 78 0 0 I
+			0.44 RKNEE 4 0 0 O
+			0.66 RKNEE 4 0 0
+			0.81 RKNEE 62 0 0 I
+			1 RKNEE 7 0 0
+			0 LKNEE 20 0 0
+			0.25 LKNEE 34 0 0 I
+			0.44 LKNEE 58 0 0 O
+			0.66 LKNEE 66 0 0
+			0.81 LKNEE 26 0 0 I
+			1 LKNEE 7 0 0
 			"""));
 	}
 }

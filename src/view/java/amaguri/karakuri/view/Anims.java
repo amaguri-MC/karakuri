@@ -3,14 +3,17 @@ package amaguri.karakuri.view;
 import amaguri.karakuri.Anim;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.fx.HitStop;
+import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.net.AnimPayload;
 import amaguri.karakuri.outfitclient.Puppets;
+import amaguri.karakuri.weapon.Takedown;
 import amaguri.karakuri.weapon.WeaponInit;
 import amaguri.karakuri.weaponclient.WeaponClientInit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.Minecraft;
@@ -25,7 +28,11 @@ public final class Anims {
 	private static final RenderStateDataKey<PoseData> KEY = RenderStateDataKey.create(() -> "karakuri pose");
 
 	private static final int SPRINT = 0, CROUCH = 1, AIR = 2, CLIMB = 3, AIM = 4, CHARGE = 5, FWD = 6, SIDE = 7, STAGE = 8, VY = 9,
-		CLIMBED = 10, VALUES = 11;
+		CLIMBED = 10, LOCK = 11, VALUES = 12;
+	/** 狙いの向きへ体をそろえる動作。 */
+	private static final Set<String> AIMED = Set.of("FIRE", "THROW", "SWING_A", "SWING_B", "SWING_C", "HEAVY", "SPIN", "SKILL", "HACK", "HANG");
+	/** 進む向きへすぐ体を向ける移動技。 */
+	private static final Set<String> MOVES = Set.of("SLIDE", "BIG_JUMP", "DOUBLE_JUMP", "WALL_KICK", "ROLL", "GLIDE");
 
 	private static final class Track {
 		final AbstractClientPlayer player;
@@ -35,6 +42,14 @@ public final class Anims {
 		int airTicks;
 		/** 撃った後も構えたままでいる残り tick。 */
 		int aimHold;
+		/** 狙いが終わった後も体を狙いの向きに保つ残り tick。 */
+		int lockHold;
+		/** 自由な体の向き（度、世界）。 */
+		double face, faceOld;
+		/** 不意打ちの相手と、最後に見えた向き。 */
+		int prey = -1;
+		/** 不意打ちの後、押したままの指をためとして扱わない。 */
+		boolean noCharge;
 		Weapon weapon;
 
 		Track(AbstractClientPlayer player) {
@@ -42,6 +57,7 @@ public final class Anims {
 			now[FWD] = 1;
 			boolean stage = ViewCam.stage(player.level());
 			now[STAGE] = stage ? 1 : 0;
+			face = faceOld = player.yBodyRot;
 			old = now.clone();
 		}
 
@@ -125,6 +141,8 @@ public final class Anims {
 			}
 		}
 		play(p, anim, Math.max(1, Math.min(6000, payload.ticks())), payload.param());
+		if (anim == Anim.TAKEDOWN && p instanceof LocalPlayer own) Finisher.start(own, payload);
+		else if (anim == Anim.NONE && payload.param() == 1 && p == mc.player) Finisher.stop();
 	}
 
 	private static void play(AbstractClientPlayer p, Anim anim, int length, int param) {
@@ -133,20 +151,27 @@ public final class Anims {
 		if (anim == Anim.NONE) {
 			// 本人の移動技は手元で終わりを決めているので、錠前いじりと倒れだけ止める
 			for (Motion.Layer l : t.layers) {
-				boolean held = l.name.equals("HACK") || l.name.equals("DOWN");
+				// 不意打ちは、それ自身の打ち切り（param=1）でだけ止める
+				if (l.name.equals("TAKEDOWN") && param != 1) continue;
+				boolean held = l.name.equals("HACK") || l.name.equals("DOWN") || l.name.equals("TAKEDOWN");
 				if (time < l.cut && l.clip.body && (held || p != Minecraft.getInstance().player)) l.cut = time;
 			}
 			return;
 		}
+		if (anim == Anim.TAKEDOWN) {
+			t.prey = Takedown.guard(param);
+			t.noCharge = true;
+			param = Takedown.weapon(param);
+		}
 		Clip clip = Clips.of(anim.name(), param);
 		if (clip == null) return;
-		boolean all = anim == Anim.HACK || anim == Anim.DOWN;
+		boolean all = anim == Anim.HACK || anim == Anim.DOWN || anim == Anim.TAKEDOWN;
 		for (Motion.Layer l : t.layers) if (time < l.cut && (all || l.clip.body == clip.body)) l.cut = time;
 		if (t.layers.size() >= 6) t.layers.remove(0);
 		Motion.Layer layer = new Motion.Layer(clip, param, length, time);
 		layer.name = anim.name();
 		t.layers.add(layer);
-		if (anim == Anim.FIRE) t.aimHold = 30;
+		if (anim == Anim.FIRE) t.aimHold = 14;
 		else if (!clip.body) t.aimHold = 0;
 	}
 
@@ -199,9 +224,12 @@ public final class Anims {
 		if (t.aimHold > 0) t.aimHold--;
 		boolean reload = t.playing("RELOAD", time) || t.playing("HACK", time);
 		boolean ranged = w != null && w.slot != Weapon.Slot.MELEE;
-		boolean aim = ranged && !reload && (t.aimHold > 0 || own && ViewCam.aiming());
+		boolean taking = t.playing("TAKEDOWN", time);
+		// 糸吊りは構えている間だけなので、周りの人も構えていると分かる
+		boolean aim = ranged && !reload && !taking && (t.aimHold > 0 || own && ViewCam.aiming() || !own && t.playing("HANG", time));
 		double charge = 0;
-		if (own && w != null && !ranged && t.layers.isEmpty()) charge = Math.max(0, Math.min(1, (WeaponClientInit.heldTicks(w) - 3) / 9.0));
+		if (own && w != null && WeaponClientInit.heldTicks(w) == 0) t.noCharge = false;
+		if (own && w != null && !ranged && !t.noCharge && t.layers.isEmpty()) charge = Math.max(0, Math.min(1, (WeaponClientInit.heldTicks(w) - 3) / 9.0));
 
 		double[] v = t.now.clone();
 		t.old = t.now;
@@ -215,14 +243,56 @@ public final class Anims {
 		v[STAGE] = toward(v[STAGE], ViewCam.stage(p.level()) && !vanilla(p) ? 1 : 0, 0.25);
 		v[VY] += (dy - v[VY]) * 0.5;
 		v[CLIMBED] += climb ? Math.abs(dy) : 0;
+		boolean locked = facing(t, p, time, dx, dz, aim && t.aimHold <= 0 || own && ViewCam.aiming() || charge > 0, climb, taking);
+		v[LOCK] = toward(v[LOCK], locked ? 1 : 0, 0.5);
 		double fwd = 1, side = 0;
-		if (speed > 0.02) {
-			double[] f = CameraMath.forward(p.yBodyRot, 0), r = CameraMath.right(p.yBodyRot);
+		// 自由な間は体が進む方を向くので、足はいつも前へ運ぶ
+		if (speed > 0.02 && (locked || !ViewCam.free())) {
+			double body = ViewCam.free() ? p.getYHeadRot() : p.yBodyRot;
+			double[] f = CameraMath.forward(body, 0), r = CameraMath.right(body);
 			fwd = (dx * f[0] + dz * f[2]) / speed;
 			side = (dx * r[0] + dz * r[2]) / speed;
 		}
 		v[FWD] += (fwd - v[FWD]) * 0.35;
 		v[SIDE] += (side - v[SIDE]) * 0.35;
+	}
+
+	/** 体の向きを1tick進める。狙いの向きへ固定する間は true。 */
+	private static boolean facing(Track t, AbstractClientPlayer p, double time, double dx, double dz, boolean aim, boolean climb, boolean taking) {
+		t.faceOld = t.face;
+		if (vanilla(p) || !ViewCam.free() || !ViewCam.stage(p.level())) {
+			t.face = p.yBodyRot;
+			t.lockHold = 0;
+			return false;
+		}
+		if (taking) {
+			t.lockHold = 0;
+			if (p.level().getEntity(t.prey) instanceof GuardEntity g && g.isAlive() && g.distanceToSqr(p) > 0.04) {
+				t.face = Facing.turn(t.face, Facing.yaw(g.getX() - p.getX(), g.getZ() - p.getZ()), true);
+			}
+			return false;
+		}
+		// 傘で守っている間も、守る向き（視点）へ
+		boolean act = aim || climb || t.weapon == Weapon.TOORIAME && p.isCrouching(), move = false;
+		for (Motion.Layer l : t.layers) {
+			if (time >= l.cut || l.elapsed(time) > l.ticks) continue;
+			act |= AIMED.contains(l.name);
+			move |= MOVES.contains(l.name);
+		}
+		if (act) t.lockHold = climb ? 2 : Facing.HOLD;
+		else if (move) t.lockHold = t.aimHold = 0;
+		else if (t.lockHold > 0) t.lockHold--;
+		// 撃った後の構えを解き終わるまでは、体も狙いから外さない
+		if (t.aimHold > 0) t.lockHold = Math.max(t.lockHold, 6);
+		double head = p.getYHeadRot(), speed = Math.sqrt(dx * dx + dz * dz);
+		if (t.lockHold > 0) {
+			// 固定を解いた時は、最後に狙っていた向きから動き出す
+			t.face = t.now[LOCK] >= 1 ? Facing.wrap(head) : Facing.turn(t.face, head, true);
+			return true;
+		}
+		// 吹き飛ばされた時と瞬間移動では回らない
+		if (speed > 0.03 && speed < 3 && (move || p.hurtTime <= 0)) t.face = Facing.turn(t.face, Facing.yaw(dx, dz), move);
+		return false;
 	}
 
 	private static double toward(double now, double to, double step) {
@@ -258,12 +328,27 @@ public final class Anims {
 		in.climbPhase = t.at(CLIMBED, partial);
 		in.vy = t.at(VY, partial);
 		in.age = s.ageInTicks;
-		in.pitch = s.xRot;
+		double yaw = Math.IEEEremainder(s.yRot, 360), pitch = s.xRot;
+		// 手帳と着替えの見本は、正面を向いた姿で作る（向きは画面が決める）
+		boolean sample = partial == 1f && mc.gui.screen() != null;
+		if (sample) {
+			yaw = pitch = 0;
+		} else if (ViewCam.free() && t.at(STAGE, partial) > 0) {
+			double stage = t.at(STAGE, partial), head = s.bodyRot + s.yRot, lock = t.at(LOCK, partial);
+			double face = Facing.lerp(Facing.lerp(t.faceOld, t.face, partial), head, lock);
+			double body = Facing.lerp(s.bodyRot, face, stage);
+			double[] look = Facing.look(head - body, pitch, lock);
+			s.bodyRot = (float) body;
+			yaw = Facing.lerp(head - body, look[0], stage);
+			pitch += (look[1] - pitch) * stage;
+			s.yRot = (float) Facing.wrap(yaw);
+		}
+		in.pitch = pitch;
 		in.aim = Q.smooth(t.at(AIM, partial));
 		in.charge = t.at(CHARGE, partial);
 		boolean left = s.mainArm == HumanoidArm.LEFT;
 		// 左利きは最後に裏返すので、向きも先に裏返しておく
-		in.yaw = Math.IEEEremainder(s.yRot, 360) * (left ? -1 : 1);
+		in.yaw = yaw * (left ? -1 : 1);
 		if (left) in.side = -in.side;
 		in.weapon = t.weapon == null ? -1 : t.weapon.ordinal();
 		Motion.Frame f = Motion.compose(in, t.layers, time);

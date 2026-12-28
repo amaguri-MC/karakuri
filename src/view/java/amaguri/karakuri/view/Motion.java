@@ -28,19 +28,19 @@ final class Motion {
 		}
 
 		double in() {
-			return ticks >= 12 ? BLEND : Math.max(1, ticks / 3);
+			return ticks >= 12 ? clip.blend : Math.max(1, ticks / 3);
 		}
 
 		double weight(double now) {
 			double e = elapsed(now);
 			double w = Q.smooth(e / in());
-			if (e > ticks) w *= 1 - Q.smooth((e - ticks) / BLEND);
-			if (now > cut) w *= 1 - Q.smooth((now - cut) / BLEND);
+			if (e > ticks) w *= 1 - Q.smooth((e - ticks) / clip.blend);
+			if (now > cut) w *= 1 - Q.smooth((now - cut) / clip.blend);
 			return w;
 		}
 
 		boolean done(double now) {
-			return elapsed(now) >= ticks + BLEND || now >= cut + BLEND;
+			return elapsed(now) >= ticks + clip.blend || now >= cut + clip.blend;
 		}
 
 		private double time(double now) {
@@ -92,6 +92,12 @@ final class Motion {
 			}
 		}
 		Stance.arms(r, in, keepR, keepL, moving);
+		// 両手の武器は、体の動きが左手を決めていなければ添える
+		for (Layer l : layers) {
+			if (l.clip.body && in.weapon == Stance.TACHIKIRI && l.clip.has(Rig.RARM) && !l.clip.has(Rig.LARM)) {
+				r.holdWithLeft(Stance.leftGrip(in.weapon), l.weight(now) * arms, in.puppet);
+			}
+		}
 
 		double legs = (1 - moving) * (1 - in.air) * (1 - in.climb) * (1 - Math.min(1, in.speed * 1.4));
 		for (Layer l : layers) {

@@ -4,6 +4,7 @@ import amaguri.karakuri.Alert;
 import amaguri.karakuri.KEvents;
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.MissionType;
+import amaguri.karakuri.Progress;
 import amaguri.karakuri.Stage;
 import amaguri.karakuri.hideout.HideoutInit;
 import amaguri.karakuri.loot.LootInit;
@@ -79,7 +80,7 @@ public final class MissionInit {
 
 		ServerPlayNetworking.registerGlobalReceiver(StartMissionPayload.TYPE, (payload, context) -> {
 			int i = payload.mission();
-			if (i >= 0 && i < MissionType.values().length) start(context.player(), MissionType.byIndex(i), Stage.byIndex(payload.stage()));
+			if (i >= 0 && i < MissionType.values().length) chosen(context.player(), MissionType.byIndex(i), Stage.byIndex(payload.stage()));
 		});
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(Commands.literal("karakuri")
@@ -90,6 +91,12 @@ public final class MissionInit {
 				start(ctx.getSource().getPlayerOrException(), MissionType.byIndex(IntegerArgumentType.getInteger(ctx, "mission")), Stage.byIndex(IntegerArgumentType.getInteger(ctx, "stage")));
 				return 1;
 			}))))
+			.then(Commands.literal("unlock").executes(ctx -> {
+				// 撮影・確認用: 全部の舞台を開ける
+				ctx.getSource().getPlayerOrException().setAttached(Progress.TYPE, Progress.ALL);
+				ctx.getSource().sendSuccess(() -> Component.literal("すべての舞台を開けた"), false);
+				return 1;
+			}))
 			.then(Commands.literal("stop").executes(ctx -> {
 				if (job == null) {
 					ctx.getSource().sendFailure(Component.literal("仕事中ではない"));
@@ -141,6 +148,22 @@ public final class MissionInit {
 			else if (device && job != null) job.use(p, pos);
 		}
 		return InteractionResult.SUCCESS;
+	}
+
+	/** 画面から選んだ時。閉じている舞台は断り、おまかせは開いている舞台から選ぶ（仲間は始めた人の舞台へ一緒に行ける）。 */
+	private static void chosen(ServerPlayer starter, MissionType type, Stage want) {
+		int mask = Progress.mask(starter);
+		if (want != null && !Progress.open(mask, want)) {
+			starter.sendSystemMessage(Component.literal(want.jaName + "はまだ開いていない。前の舞台の仕事をすべて成功させよう"));
+			return;
+		}
+		if (want == null) {
+			List<Stage> open = new ArrayList<>();
+			for (Stage s : Stage.values()) if (Progress.open(mask, s)) open.add(s);
+			if (open.size() > 1) open.removeIf(s -> s.ordinal() == lastStage);
+			want = open.get(new java.util.Random().nextInt(open.size()));
+		}
+		start(starter, type, want);
 	}
 
 	/** want が null ならおまかせ。 */

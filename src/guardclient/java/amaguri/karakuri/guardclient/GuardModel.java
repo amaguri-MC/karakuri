@@ -82,6 +82,7 @@ public class GuardModel extends EntityModel<GuardRenderState> {
 	@Override
 	public void setupAnim(GuardRenderState state) {
 		super.setupAnim(state);
+		root.resetPose();
 		sash.visible = state.leader;
 		banner.visible = state.leader;
 		float age = state.ageInTicks;
@@ -152,6 +153,7 @@ public class GuardModel extends EntityModel<GuardRenderState> {
 			part.y -= bob;
 		}
 		key.zRot = age * (state.mood == 2 ? 0.5f : 0.12f);
+		Taken.apply(root, state);
 	}
 
 	/** 腰を軸に前（-Z）へ a だけ傾ける。 */

@@ -83,6 +83,7 @@ public final class WeaponInit {
 			if (entity instanceof ItemEntity item && of(item.getItem()) != null) DROPPED.add(entity);
 		});
 		ServerTickEvents.END_SERVER_TICK.register(WeaponInit::tick);
+		Takedown.init();
 
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer p) clear(p.getUUID());
@@ -97,6 +98,7 @@ public final class WeaponInit {
 			SESSIONS.clear();
 			DROPPED.clear();
 			Combat.clearBells();
+			Takedown.clearAll();
 		});
 	}
 
@@ -148,6 +150,7 @@ public final class WeaponInit {
 	private static void clear(UUID id) {
 		SESSIONS.remove(id);
 		Combat.removeBells(id);
+		Takedown.clear(id);
 	}
 
 	private static boolean allowed(ServerPlayer p) {
@@ -199,6 +202,7 @@ public final class WeaponInit {
 	}
 
 	private static void attack(ServerPlayer p, WeaponState state, Weapon w, int charge, int interval) {
+		if (Takedown.busy(p)) return;
 		if (w.slot != Weapon.Slot.MELEE) {
 			Anim.play(p, w == Weapon.MAWARI || w == Weapon.YOBISUZU ? Anim.THROW : Anim.FIRE, Math.min(10, interval), w.ordinal());
 			onAction.accept(p, w == Weapon.MAWARI || w == Weapon.YOBISUZU ? Anim.THROW : Anim.FIRE);
@@ -207,6 +211,7 @@ public final class WeaponInit {
 		}
 		MeleeRules.Move move = MeleeRules.pick(false, MoveInit.isSliding(p),
 			MeleeRules.falling(p.onGround(), p.getKnownMovement().y, p.isInWater()));
+		if (move == MeleeRules.Move.COMBO && takedown(p, state, w)) return;
 		int stage = move == MeleeRules.Move.COMBO ? state.combo(now, interval) : 1;
 		Anim anim = switch (move) {
 			case AIR -> Anim.SPIN;
@@ -218,11 +223,20 @@ public final class WeaponInit {
 		Combat.swing(p, w, move, stage);
 	}
 
+	/** 気づいていない人形の背後なら、振る代わりに不意打ちを始める。 */
+	private static boolean takedown(ServerPlayer p, WeaponState state, Weapon w) {
+		if (!Takedown.begin(p, w, now)) return false;
+		// 押したままの指で、終わった後にため攻撃が出ないようにする
+		state.cancel();
+		onAction.accept(p, Anim.TAKEDOWN);
+		return true;
+	}
+
 	/** 離したため攻撃を出す。 */
 	private static void heavy(ServerPlayer p, WeaponState state, Weapon w) {
 		if (w.slot != Weapon.Slot.MELEE) return;
 		int interval = MeleeRules.heavyInterval(interval(p, w));
-		if (!state.consumeHeavy(now, interval)) return;
+		if (!state.consumeHeavy(now, interval) || Takedown.busy(p) || takedown(p, state, w)) return;
 		Anim.play(p, Anim.HEAVY, Math.max(10, Math.min(20, interval)), w.ordinal());
 		onAction.accept(p, Anim.HEAVY);
 		Combat.swing(p, w, MeleeRules.Move.HEAVY, 1);
@@ -249,6 +263,7 @@ public final class WeaponInit {
 			sync(p, s);
 		}
 		Combat.tickBells(server, now);
+		Takedown.tick(now);
 	}
 
 	/** 仕事と飛行船では選んだ3つを1本ずつ、それ以外では0本にそろえる。 */

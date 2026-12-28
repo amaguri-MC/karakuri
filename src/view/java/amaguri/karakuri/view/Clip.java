@@ -19,6 +19,8 @@ final class Clip {
 	final boolean add;
 	/** 布のなびき。 */
 	final double wind;
+	/** 入りと戻りを混ぜる tick 数。 */
+	double blend = Motion.BLEND;
 	private final Map<Integer, List<double[]>> tracks = new HashMap<>();
 
 	private Clip(boolean body, boolean spins, boolean add, int loop, int cap, double wind) {
@@ -61,10 +63,16 @@ final class Clip {
 
 	/** 部位を1つ外した写し。 */
 	Clip without(int joint) {
-		Clip c = new Clip(body, spins, add, loop, cap, wind);
+		Clip c = new Clip(body, spins, add, loop, cap, wind).soft(blend);
 		c.tracks.putAll(tracks);
 		c.tracks.remove(joint);
 		return c;
+	}
+
+	/** 入りと戻りをゆっくりにする。 */
+	Clip soft(double ticks) {
+		blend = ticks;
+		return this;
 	}
 
 	boolean has(int joint) {

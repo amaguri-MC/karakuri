@@ -34,6 +34,8 @@ public final class AimRay {
 		Vec3 eye = p.getEyePosition();
 		double skip = CameraMath.skip(new double[] {cam.x, cam.y, cam.z}, new double[] {eye.x, eye.y, eye.z}, f);
 		Vec3 from = cam.add(dir.scale(skip));
+		// 低く回り込んで見上げている時は、線の始まりが天井の向こうになることがある
+		if (block(p, eye, from).distanceToSqr(from) > 1.0e-4) return block(p, eye, eye.add(dir.scale(RANGE)));
 		Vec3 to = cam.add(dir.scale(RANGE));
 		Vec3 end = block(p, from, to);
 		EntityHitResult hit = ProjectileUtil.getEntityHitResult(p, from, end, new AABB(from, end).inflate(1),

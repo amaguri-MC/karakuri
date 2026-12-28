@@ -79,6 +79,39 @@ final class WeaponSounds {
 		}
 	}
 
+	/** 不意打ちが触れた時。人形に聞こえる音とは別で、怪盗の耳元だけの小さな音。 */
+	static void grab(ServerLevel level, Vec3 at, Weapon w) {
+		switch (w) {
+			case TACHIKIRI -> {
+				play(level, at, SoundEvents.SHEEP_SHEAR, 0.45f, 0.75f);
+				play(level, at, SoundEvents.TRIPWIRE_DETACH, 0.5f, 1.7f);
+			}
+			case FURIKO -> {
+				play(level, at, SoundEvents.CHAIN_PLACE, 0.45f, 1.3f);
+				play(level, at, SoundEvents.TRIPWIRE_CLICK_ON, 0.35f, 1.5f);
+			}
+			case KAZEKIRI -> {
+				play(level, at, SoundEvents.PHANTOM_FLAP, 0.4f, 1.5f);
+				play(level, at, SoundEvents.WOOD_HIT, 0.35f, 1.4f);
+			}
+			default -> {
+				play(level, at, SoundEvents.TRIPWIRE_CLICK_ON, 0.5f, 0.8f);
+				play(level, at, SoundEvents.GRINDSTONE_USE, 0.25f, 1.9f);
+			}
+		}
+	}
+
+	/** 不意打ちの止め。 */
+	static void fell(ServerLevel level, Vec3 at, Weapon w) {
+		play(level, at, SoundEvents.WOOD_FALL, 0.45f, 0.7f);
+		switch (w) {
+			case TACHIKIRI -> play(level, at, SoundEvents.SHEARS_SNIP, 0.5f, 0.6f);
+			case FURIKO -> play(level, at, SoundEvents.CHAIN_BREAK, 0.4f, 1.3f);
+			case KAZEKIRI -> play(level, at, SoundEvents.BREEZE_JUMP, 0.35f, 0.8f);
+			default -> play(level, at, SoundEvents.TRIPWIRE_CLICK_OFF, 0.6f, 0.6f);
+		}
+	}
+
 	/** ため・空中の一撃が出た時の重い音。 */
 	static void impact(ServerLevel level, Vec3 at) {
 		play(level, at, SoundEvents.MACE_SMASH_GROUND, 0.8f, 0.9f);

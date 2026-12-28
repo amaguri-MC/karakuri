@@ -36,7 +36,7 @@ public enum RoomKind {
 	DOLL_STORE("人形の控え蔵", Wing.ENGINE, Use.SMALL, 3, 4, 2, "1 2 3", "N0 N2 S0 S2 E2 W2"),
 	COURTYARD("月見の中庭", Wing.GREEN, Use.SKY, 5, 5, 3, "1", "N2 S2 E2 W2"),
 	ROOFTOP("空中庭園", Wing.GREEN, Use.SKY, 6, 5, 3, "3 4", "N2 N3 S2 S3 E2 W2"),
-	BOSS_HALL("親方の間", Wing.ENGINE, Use.LAIR, 6, 6, 3, "1 3", "N2 N3"),
+	BOSS_HALL("親方の間", Wing.ENGINE, Use.LAIR, 8, 8, 4, "1 3", "N3 N4"),
 
 	// ===== 火床の鋳造所 =====
 	F_GATE("荷さばき場", Wing.FORGE, Use.GATE, 4, 4, 2, "1", "E0 E2 W0 W2 S0 S3 E3:1 W3:1 S2:1"),
@@ -59,7 +59,7 @@ public enum RoomKind {
 	F_LOCKER("職人の詰所", Wing.FORGE, Use.SMALL, 3, 3, 2, "0 1 2 3 4", "N0 N2 S0 S2 E0 W2"),
 	F_BELLOWS("大ふいごの部屋", Wing.FORGE, Use.SMALL, 4, 3, 2, "0 1 2 3", "N0 N3 S2 E0 W0"),
 	F_WORK("型彫りの作業場", Wing.FORGE, Use.BENCH, 3, 3, 2, "0 1 2 3", "N0 N2 E0 S0 S2 W2"),
-	F_BOSS("大火床の間", Wing.FORGE, Use.LAIR, 6, 6, 3, "0 1 2", "N2 N3"),
+	F_BOSS("大火床の間", Wing.FORGE, Use.LAIR, 8, 8, 4, "0 1 2", "N3 N4"),
 
 	// ===== 雲上の停車場 =====
 	S_GATE("切符の広間", Wing.RAIL, Use.GATE, 4, 4, 2, "2 3", "E0 E2 W0 W2 S0 S3 E3:1 W3:1 S2:1"),
@@ -84,7 +84,7 @@ public enum RoomKind {
 	S_MASTER("駅長室", Wing.RAIL, Use.SMALL, 3, 3, 2, "2 3 4 5", "N0 N2 E0 E2 W0 W2"),
 	S_CLOCK("時刻合わせの間", Wing.RAIL, Use.SMALL, 3, 4, 2, "3 4 5", "N0 N2 S0 S2 E2 W2"),
 	S_WORK("車両整備の小部屋", Wing.RAIL, Use.BENCH, 3, 3, 2, "2 3 4", "N0 N2 E0 S0 S2 W2"),
-	S_BOSS("扇形の機関庫", Wing.RAIL, Use.LAIR, 6, 6, 3, "2 3 4", "N2 N3"),
+	S_BOSS("扇形の機関庫", Wing.RAIL, Use.LAIR, 8, 8, 4, "2 3 4", "N3 N4"),
 
 	// ===== 宝物庫（どの舞台にも出る。内装は舞台ごと） =====
 	VAULT_BEAM("光糸の宝物庫", Wing.VAULT, Use.VAULT, 3, 4, 2, "0 0 2 3", "N0 N2"),

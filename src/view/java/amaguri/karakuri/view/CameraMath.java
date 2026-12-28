@@ -68,13 +68,20 @@ final class CameraMath {
 		return new double[] {-Math.cos(y), 0, -Math.sin(y)};
 	}
 
+	/** 見上げた時にカメラが下がる角度の限度。床すれすれから見上げ、床に押されて寄り過ぎない。 */
+	static final double LOW = 23;
+
+	/** 見ている上下の角度から、本人のまわりを回る角度。見上げる側だけ、LOW へなめらかに近づく。 */
+	static double orbit(double pitch) {
+		return pitch >= 0 ? pitch : -LOW * (1 - Math.exp(pitch / LOW));
+	}
+
 	/**
-	 * 目 eye から肩越しの位置を決める。{x, y, z, 肩へ出られた割合, 後ろへ下がれた割合}。
-	 * まず肩の横へ、次に後ろへ動かすので、途中に壁があっても向こう側へは出ない。
+	 * 目 eye から out だけずらし、向きの後ろへ back 下がった位置を決める。{x, y, z, ずらせた割合, 後ろへ下がれた割合}。
+	 * まず横へ、次に後ろへ動かすので、途中に壁があっても向こう側へは出ない。
 	 */
-	static double[] place(double[] eye, double yaw, double pitch, double side, double up, double back, Iterable<double[]> boxes) {
-		double[] r = right(yaw), f = forward(yaw, pitch);
-		double[] out = {r[0] * side, up, r[2] * side};
+	static double[] place(double[] eye, double yaw, double pitch, double[] out, double back, Iterable<double[]> boxes) {
+		double[] f = forward(yaw, pitch);
 		double s = sweep(eye, out, RADIUS, boxes);
 		double[] at = {eye[0] + out[0] * s, eye[1] + out[1] * s, eye[2] + out[2] * s};
 		double[] behind = {-f[0] * back, -f[1] * back, -f[2] * back};

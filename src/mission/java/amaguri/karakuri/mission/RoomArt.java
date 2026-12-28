@@ -338,4 +338,55 @@ abstract class RoomArt {
 		b.f(x0, y, z0, x1, y, z1, rampFloor);
 		b.f(x0, y + 1, z0, x1, y + 3, z1, AIR);
 	}
+
+	// ===== 親方の間の共通部品（64×64×32。まん中は (32,30) の広い円） =====
+
+	/** 床の輪。r0〜r1 の間だけを塗る。 */
+	void hoop(double cx, double cz, double r0, double r1, int y, Mat m) {
+		for (int z = (int) (cz - r1) - 1; z <= cz + r1 + 1; z++) for (int x = (int) (cx - r1) - 1; x <= cx + r1 + 1; x++) {
+			double q = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
+			if (q >= r0 && q < r1) b.s(x, y, z, m);
+		}
+	}
+
+	/** 東西に同じ物を1つずつ。 */
+	void two(int x0, int y0, int z0, int x1, int y1, int z1, Mat m) {
+		b.f(x0, y0, z0, x1, y1, z1, m);
+		b.f(X - x1, y0, z0, X - x0, y1, z1, m);
+	}
+
+	/** 太い柱（n×n）と、途中の棚。棚は1マス張り出して乗れる。 */
+	void bigPillar(int x, int z, int n, int top, int shelf, Mat body, Mat band, Mat step) {
+		int e = n - 1;
+		b.f(x, 1, z, x + e, top, z + e, body);
+		for (int y : new int[] {1, 2, shelf - 1, top}) b.ring(x, z, x + e, z + e, y, band);
+		b.ring(x - 1, z - 1, x + n, z + n, shelf, step);
+		for (int[] c : new int[][] {{0, 0}, {e, 0}, {0, e}, {e, e}}) b.s(x + c[0], shelf + 1, z + c[1], band);
+	}
+
+	/** 広場・中二階・上の足場を照らす見えない明かり。 */
+	void footlights() {
+		for (int x = 2; x < X; x += 4) for (int z = 2; z < Z; z += 4) {
+			boolean edge = x < 9 || x > X - 9 || z > 52, wide = x % 8 == 2 && z % 8 == 2;
+			for (int y : edge ? new int[] {2, 8, 16} : wide ? new int[] {2, 11, 20} : new int[] {2}) if (b.get(x, y, z) == AIR) b.s(x, y, z, LIGHT);
+		}
+	}
+
+	/** 壁の絵を、外の窓が切り抜かないようにする（窓は桟と同じ素材がある所を避ける）。 */
+	void noWindows(int side, int from, int to) {
+		Mat sill = Theme.of(stage).sill;
+		for (int c = 0; c < ((side & 1) == 0 ? b.W : b.D) / 8; c++) for (int l = from; l <= to; l++) {
+			boolean has = false;
+			for (int i = 2; i <= 5; i++) for (int y = 3; y <= 5; y++) has |= at(side, c * 8 + i, l * 8 + y) == sill;
+			if (!has) onWall(side, c * 8 + 2 + r.nextInt(4), l * 8 + 3 + r.nextInt(3), sill);
+		}
+	}
+
+	private Mat at(int side, int u, int y) {
+		return side == 0 ? b.get(u, y, 0) : side == 1 ? b.get(X, y, u) : side == 2 ? b.get(u, y, Z) : b.get(0, y, u);
+	}
+
+	void onWall(int side, int u, int y, Mat m) {
+		b.s(side == 1 ? X : side == 3 ? 0 : u, y, side == 0 ? 0 : side == 2 ? Z : u, m);
+	}
 }

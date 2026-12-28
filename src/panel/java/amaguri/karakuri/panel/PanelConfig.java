@@ -18,6 +18,8 @@ public final class PanelConfig {
 	public static boolean strings = true;
 	/** ダメージ数字を出すか。 */
 	public static boolean damageNumbers = true;
+	/** カメラを背中固定にするか（view が読む）。false なら自由に回り込む。 */
+	public static boolean cameraFixed = false;
 
 	private static JsonObject json = new JsonObject();
 
@@ -35,6 +37,7 @@ public final class PanelConfig {
 			strings = flag("strings", true);
 			amaguri.karakuri.outfitclient.Puppets.threads = strings;
 			damageNumbers = flag("damageNumbers", true);
+			cameraFixed = flag("cameraFixed", false);
 		} catch (IOException | RuntimeException e) {
 			Karakuri.LOGGER.warn("設定を読めません", e);
 		}
@@ -48,6 +51,7 @@ public final class PanelConfig {
 		json.addProperty("swapSneakSprint", swapSneakSprint);
 		json.addProperty("strings", strings);
 		json.addProperty("damageNumbers", damageNumbers);
+		json.addProperty("cameraFixed", cameraFixed);
 		try {
 			Files.writeString(file(), json.toString());
 		} catch (IOException e) {

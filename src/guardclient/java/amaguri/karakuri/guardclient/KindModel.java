@@ -53,7 +53,7 @@ public class KindModel extends EntityModel<GuardRenderState> {
 	@Override
 	public void setupAnim(GuardRenderState s) {
 		super.setupAnim(s);
-		root.yRot = 0;
+		root.resetPose();
 		tilt(0, 0, 0);
 		ModelPart head = part("head");
 		head.yRot = (float) Math.toRadians(s.yRot);
@@ -78,6 +78,7 @@ public class KindModel extends EntityModel<GuardRenderState> {
 			root.z += GROUND * 0.35f * h;
 			head.xRot -= 0.4f * h;
 		}
+		Taken.apply(root, s);
 	}
 
 	/** 目を回す: 首がぐらぐらして体が前後に揺れる。 */

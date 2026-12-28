@@ -144,6 +144,11 @@ public class GuardEntity extends PathfinderMob {
 	/** クライアント: いまの動作が始まった tickCount。 */
 	private int actStart;
 
+	/** 不意打ちをかけている怪盗。この間は動かず、ほかの攻撃も受けない。サーバーだけ。 */
+	private UUID holder;
+	private int holdLeft;
+	private float holdYaw;
+
 	public GuardEntity(EntityType<? extends GuardEntity> type, Level level) {
 		super(type, level);
 	}
@@ -372,6 +377,67 @@ public class GuardEntity extends PathfinderMob {
 		}
 	}
 
+	// ---- 不意打ち ----
+
+	/** 背後から p に不意打ちされる状態か。親方と班長は倒し切れないので対象外。 */
+	public boolean unaware(ServerPlayer p) {
+		return isAlive() && holder == null && !isBoss() && !isLeader() && !isNoGravity() && (onGround() || isNoAi()) && mood() != SPOTTED
+			&& KEvents.alerts.alertAt((ServerLevel) level(), position()) != Alert.ALARM
+			&& GuardLogic.isBehind(yBodyRot, p.getX() - getX(), p.getZ() - getZ());
+	}
+
+	/** by に押さえられた。yaw へ向き直りながら act の動きをする。すでに誰かが押さえていれば false。 */
+	public boolean seize(UUID by, Act act, float yaw) {
+		if (holder != null || !isAlive()) return false;
+		getNavigation().stop();
+		entityData.set(DATA_WINDUP, 0);
+		windupTarget = null;
+		stopAct();
+		holder = by;
+		holdLeft = act.ticks + 10;
+		holdYaw = yaw;
+		entityData.set(DATA_FACE, yBodyRot);
+		entityData.set(DATA_ACT, act.ordinal());
+		setDeltaMovement(Vec3.ZERO);
+		return true;
+	}
+
+	public boolean seized() {
+		return holder != null;
+	}
+
+	/** 途中でやめた。気配だけは残る。 */
+	public void release() {
+		if (holder == null) return;
+		holder = null;
+		stopAct();
+		if (isAlive()) hear(position());
+	}
+
+	/** 不意打ちの止め。警報が鳴り出していても必ず通る。倒れたら true（練習人形は残ることがある）。 */
+	public boolean fell(ServerLevel level, ServerPlayer p) {
+		if (!isAlive()) return false;
+		holder = null;
+		OutfitInit.reveal(p);
+		invulnerableTime = 0;
+		super.hurtServer(level, level.damageSources().playerAttack(p), OutfitInit.guardDamage(this, 10000f));
+		if (isAlive()) stopAct();
+		return !isAlive();
+	}
+
+	/** 押さえられている間の1tick。AI の無い練習人形でも進む。怪盗側が消えても自分で放れる。 */
+	private void held() {
+		setDeltaMovement(0, Math.min(0, getDeltaMovement().y), 0);
+		face(holdYaw, 24);
+		if (--holdLeft <= 0) release();
+	}
+
+	@Override
+	public void tick() {
+		if (holder != null && !level().isClientSide()) held();
+		super.tick();
+	}
+
 	// ---- AI ----
 
 	static boolean eligible(ServerPlayer p) {
@@ -390,6 +456,10 @@ public class GuardEntity extends PathfinderMob {
 		if (attackCooldown > 0) attackCooldown--;
 		if (drowsyTicks > 0) drowsyTicks--;
 		if (retreatTicks > 0) retreatTicks--;
+		if (holder != null) {
+			getNavigation().stop();
+			return;
+		}
 		if (OutfitInit.bound(this)) {
 			getNavigation().stop();
 			entityData.set(DATA_WINDUP, 0);
@@ -865,6 +935,7 @@ public class GuardEntity extends PathfinderMob {
 	}
 
 	private void stopAct() {
+		if (holder != null) return;
 		if (isNoGravity()) setNoGravity(false);
 		entityData.set(DATA_CEILING, false);
 		if (act() != Act.NONE) entityData.set(DATA_ACT, 0);
@@ -1191,6 +1262,7 @@ public class GuardEntity extends PathfinderMob {
 
 	@Override
 	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+		if (holder != null && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return false;
 		ServerPlayer attacker = source.getEntity() instanceof ServerPlayer p ? p : null;
 		boolean melee = attacker != null && source.getDirectEntity() == attacker && amount > 0;
 		boolean behind = melee && GuardLogic.isBehind(yBodyRot, attacker.getX() - getX(), attacker.getZ() - getZ());
@@ -1259,6 +1331,7 @@ public class GuardEntity extends PathfinderMob {
 		super.die(source);
 		if (!downReported && isDeadOrDying() && level() instanceof ServerLevel level) {
 			downReported = true;
+			holder = null;
 			stopAct();
 			if (kind() == GuardKind.DRUMMER) Squads.of(level).dirty();
 			if (Realms.mission(level) || Realms.training(level)) LootInit.dropFromGuard(level, position(), kind());

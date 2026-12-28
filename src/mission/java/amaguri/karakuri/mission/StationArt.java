@@ -1538,73 +1538,159 @@ final class StationArt extends RoomArt {
 		focus(12, 1, 15);
 	}
 
-	/** 扇形の機関庫。奥に3台の機関車の顔が並び、まん中は柱のない広い円。 */
+	/** 扇形の機関庫。広い転車台から線路が扇に開き、両わきの庫に罐の鼻先。奥は大機関車と大時計と腕木信号。 */
 	private void lair() {
-		hall(BLACKTILE, SMOOTH, BRICK);
-		lane(1, 1, X - 1, 7, 0, SMOOTH);
-		b.disc(24, 21, 14.6, 0, BRASS);
-		b.disc(24, 21, 13.6, 0, BALLAST);
-		b.disc(24, 21, 9, 0, PAINT);
-		b.disc(24, 21, 8.2, 0, BALLAST);
-		b.disc(24, 21, 2.6, 0, BRASS);
-		for (int i = 0; i < 12; i++) for (double q = 9; q < 13.5; q += 0.5) b.s((int) Math.floor(24 + Math.cos(Math.PI * i / 6) * q), 0, (int) Math.floor(21 + Math.sin(Math.PI * i / 6) * q), IRON);
-		// 庫と機関車の顔。罐の上を歩ける
-		int n = 0;
-		for (int x : new int[] {7, 20, 34}) {
-			for (int z = 33; z < Z - 9; z++) for (int v : new int[] {1, 5}) b.s(x + v, 0, z, IRON);
-			b.f(x, 1, Z - 9, x + 6, 1, Z - 1, BLACK);
-			for (int z = Z - 9; z < Z; z++) for (int dx = 0; dx < 7; dx++) for (int y = 2; y <= 8; y++) {
-				double q = Math.hypot(dx - 3, y - 5);
-				if (q < 3.3) b.s(x + dx, y, z, z == Z - 9 ? q < 1.5 ? BRASS : SOOT : z % 4 == 1 ? BRASS : n == 1 ? CRIMSON : OLIVE);
+		hall(BLACKTILE, SMOOTH, ENAMEL);
+		lane(24, 1, 39, 11, 0, SMOOTH);
+		hoop(32, 30, 18.2, 19.4, 0, BRASS);
+		hoop(32, 30, 0, 18.2, 0, BALLAST);
+		// 扇に開く線路
+		double[][] to = {{32, 53}, {20, 53}, {44, 53}, {8, 23}, {8, 39}, {56, 23}, {56, 39}};
+		for (double[] t : to) {
+			double dx = t[0] - 32, dz = t[1] - 30, len = Math.hypot(dx, dz);
+			dx /= len;
+			dz /= len;
+			for (double q = 9; q < len; q += 0.35) for (double v = -2.4; v <= 2.4; v += 0.4) {
+				boolean bar = Math.abs(Math.abs(v) - 1.6) < 0.3, sleeper = q % 3 < 0.9;
+				if (bar || sleeper) {
+					int x = (int) Math.floor(32 + dx * q - dz * v), z = (int) Math.floor(30 + dz * q + dx * v);
+					if (bar || b.get(x, 0, z) != IRON) b.s(x, 0, z, bar ? IRON : DARKWOOD);
+				}
 			}
-			for (int dx = 0; dx < 7; dx += 2) b.s(x + dx, 2, Z - 10, CRIMSON);
-			b.s(x + 3, 5, Z - 10, PEARL);
-			b.f(x + 2, 9, Z - 7, x + 4, 11, Z - 6, SOOT);
-			b.f(x + 2, 12, Z - 7, x + 4, 12, Z - 6, BRASS);
-			// 罐の肩に渡し板。足場から歩いて乗れる
-			for (int dx : new int[] {0, 1, 5, 6}) b.f(x + dx, 8, Z - 6, x + dx, 8, Z - 1, GRATE);
-			b.f(x, 11, Z, x + 6, 20, Z, n == 1 ? RUBY : SKY);
-			for (int dx = 0; dx < 7; dx += 3) b.f(x + dx, 11, Z, x + dx, 20, Z, PAINT);
-			n++;
 		}
-		// 両わきの高い通路（8）と、庫の間の足場
+		hoop(32, 30, 18.6, 19.4, 0, BRASS);
+		hoop(32, 30, 9, 10, 0, BRASS);
+		hoop(32, 30, 0, 9, 0, PAINT);
+		hoop(32, 30, 7.4, 8.2, 0, GILT);
+		b.f(28, 0, 22, 35, 0, 37, SMOOTH);
+		for (int z = 22; z <= 37; z += 3) b.f(28, 0, z, 35, 0, z, DARKWOOD);
+		for (int x : new int[] {29, 34}) b.f(x, 0, 21, x, 0, 38, IRON);
+		b.disc(32, 30, 2.3, 0, BRASS);
+		// 両わきの乗り場（高さ6）と、庫から顔を出す罐
+		for (int x0 : new int[] {1, X - 6}) {
+			loft(x0, 12, x0 + 5, Z - 1, 6, GRATE);
+			stairs(x0 + 1, 6, 2, 4, 1, 6);
+		}
+		for (int z = 12; z <= 52; z += 8) for (int x : new int[] {6, X - 6}) {
+			column(x, z, 1, 5);
+			lampPost(x, z, 7, 2, PAINT);
+		}
+		for (int s = 0; s < 2; s++) for (int z : new int[] {23, 39}) nose(s, z, z == 23 == (s == 0) ? CRIMSON : OLIVE);
+		// 奥の跨ぎ橋（高さ6）と段
+		two(7, 6, 55, 18, 6, Z - 1, GRATE);
+		two(7, 6, 55, 18, 6, 55, PAINT);
+		two(18, 6, 55, 18, 6, Z - 1, PAINT);
+		for (int x : new int[] {11, 18}) for (int m : new int[] {x, X - x}) column(m, 55, 1, 5);
+		stairs(24, 57, 3, 4, 1, 6);
+		stairs(X - 24, 57, 1, 4, 1, 6);
+		engine();
+		// 信号塔の柱4本。三色の灯り。棚(11)から渡り桁(15)へ
+		for (int x : new int[] {11, X - 14}) for (int z : new int[] {17, 40}) {
+			bigPillar(x, z, 4, T - 1, 11, ENAMEL, PAINT, GRATE);
+			for (int[] c : new int[][] {{0, 0}, {3, 0}, {0, 3}, {3, 3}}) b.f(x + c[0], 1, z + c[1], x + c[0], T - 1, z + c[1], PAINT);
+			for (int k = 0; k < 3; k++) {
+				Mat lens = new Mat[] {JADE, AMBER, RUBY}[k];
+				int y = 4 + k * 2;
+				b.f(x + 1, y, z + 1, x + 2, y, z + 2, PEARL);
+				b.f(x + 1, y, z, x + 2, y, z, lens);
+				b.f(x + 1, y, z + 3, x + 2, y, z + 3, lens);
+				b.f(x, y, z + 1, x, y, z + 2, lens);
+				b.f(x + 3, y, z + 1, x + 3, y, z + 2, lens);
+			}
+			b.ring(x, z, x + 3, z + 3, 20, PEARL);
+		}
+		for (int x : new int[] {12, X - 13}) {
+			truss(x, 1, x + 1, 16, 15);
+			truss(x, 21, x + 1, 39, 15);
+			truss(x, 44, x + 1, 56, 15);
+		}
+		truss(14, 8, X - 14, 9, 15);
+		// 吊り荷台と荷の山
+		for (int x : new int[] {8, X - 12}) for (int z : new int[] {28, 47}) {
+			loft(x, z, x + 4, z + 4, 9, SPRUCE);
+			for (int i : new int[] {x, x + 4}) for (int k : new int[] {z, z + 4}) for (int y = 10; y < T; y++) if (b.get(i, y, k) == AIR) b.s(i, y, k, CHAIN);
+		}
+		pile(8, 28, 11, 31, 1, 3, 0, 0);
+		pile(X - 11, 28, X - 8, 31, 1, 3, 1, 0);
+		// 扇の屋根
+		b.f(4, T, 6, X - 4, T, 56, GLASS);
+		for (int k = -8; k <= 8; k++) for (double q = 0; q < 70; q += 0.4) {
+			int x = (int) Math.floor(32 + Math.sin(k * 0.17) * q), z = (int) Math.floor(58 - Math.cos(k * 0.17) * q);
+			if (x > 0 && z > 0 && x < X) b.f(x, T - 1, z, x, T, z, PAINT);
+		}
+		for (double q = 14; q < 60; q += 14) for (double a = -1.5; a <= 1.5; a += 0.01) {
+			int x = (int) Math.floor(32 + Math.sin(a) * q), z = (int) Math.floor(58 - Math.cos(a) * q);
+			if (x > 0 && z > 0 && x < X) b.s(x, T - 1, z, (x + z) % 5 == 0 ? PEARL : BRASS);
+		}
+		// 北の壁：発車標と歯車
+		board(20, 10, 43, 15, 0);
+		gear(32, 22, 1.5, 2, 9, 12);
+		gear(24, 21, 1.4, 2, 6, -18);
+		gear(40, 21, 1.4, 2, 6, -18);
+		for (int[] l : new int[][] {{8, 6}, {22, 12}, {22, 49}}) for (int x : new int[] {l[0], X - l[0]}) pendant(x, l[1], 14);
+		for (int side : new int[] {1, 3}) wallClock(side, 32, 16, 4);
+		footlights();
+		focus(32, 1, 30);
+	}
+
+	/** 乗り場の下から顔を出す小さな罐。 */
+	private void nose(int s, int z, Mat paint) {
+		for (int i = 1; i <= 9; i++) {
+			int x = s == 0 ? i : X - i;
+			for (int dz = -2; dz <= 2; dz++) for (int y = 1; y <= 5; y++) {
+				double q = Math.hypot(dz, y - 3);
+				if (q < 2.5) b.s(x, y, z + dz, i == 9 ? q < 1.2 ? BRASS : SOOT : i % 4 == 0 ? BRASS : paint);
+			}
+			if (i == 9) b.s(x, 3, z, PEARL);
+		}
+		for (int dz : new int[] {-2, 2}) b.s(s == 0 ? 9 : X - 9, 1, z + dz, CRIMSON);
+	}
+
+	/** 奥の大機関車（親方の座）、その上の大時計、両わきの腕木信号。 */
+	private void engine() {
+		b.f(23, 1, 57, 40, 1, Z - 1, PAINT);
+		for (int x = 24; x <= 39; x++) for (int y = 2; y <= 15; y++) {
+			double q = Math.hypot(x + 0.5 - 32, y - 8);
+			if (q > 7) continue;
+			for (int z = 55; z < Z; z++) b.s(x, y, z, z == 55 ? q < 2 ? PEARL : q < 3 ? BRASS : q > 6 ? BRASS : SOOT : z == 58 || z == 61 ? BRASS : CRIMSON);
+			if (q >= 3 && q <= 6) {
+				double a = Math.toDegrees(Math.atan2(y - 8, x + 0.5 - 32)) + 360;
+				if (Math.abs(a % 45 - 22.5) < 5 && q > 4.6) b.s(x, y, 55, IRON);
+			}
+		}
+		// 緩衝器と排障器
+		b.f(23, 2, 54, 40, 3, 56, CRIMSON);
+		b.f(23, 2, 54, 40, 2, 54, BRASS);
+		for (int x : new int[] {25, 37}) {
+			b.f(x, 2, 53, x + 1, 3, 53, IRON);
+			b.f(x, 11, 54, x + 1, 12, 54, FROG);
+		}
+		for (int i = 0; i < 3; i++) for (int x = 27 + i; x <= 36 - i; x++) b.f(x, 1, 53 - i, x, i == 0 ? 2 : 1, 53 - i, i == 2 || x % 2 == 0 ? IRON : BRASS);
+		// 煙突
+		b.f(30, 15, 57, 33, 16, 60, SOOT);
+		b.ring(29, 56, 34, 61, 17, BRASS);
+		b.f(30, 17, 57, 33, 17, 60, SOOT);
+		// 大時計
+		for (int x = 23; x <= 40; x++) for (int y = 15; y < T; y++) {
+			double dx = x + 0.5 - 32, dy = y + 0.5 - 23, q = Math.hypot(dx, dy);
+			if (q > 7.6) continue;
+			double a = Math.abs(Math.toDegrees(Math.atan2(dy, dx)) % 30);
+			b.s(x, y, Z, q > 6.7 ? BRASS : q > 5.2 && (a < 5 || a > 25) || Math.abs(dx) < 1 && dy > 0 && q < 5 || Math.abs(dx - dy) < 1.2 && dx < 0 && q < 4 ? BLACK : PEARL);
+		}
+		// 腕木信号
 		for (int s = 0; s < 2; s++) {
-			int x0 = s == 0 ? 1 : X - 4;
-			stairs(x0, 9, 2, 4, 1, 8);
-			loft(x0, 17, x0 + 3, Z - 1, 8, GRATE);
-			for (int z : new int[] {17, 27, 37}) {
-				int cx = s == 0 ? 4 : X - 4;
-				column(cx, z, 1, 7);
-				if (z != 37) lampPost(cx, z, 9, 2, PAINT);
+			int x = s == 0 ? 20 : X - 21, out = s == 0 ? -1 : 1, root = s == 0 ? x : x + 1;
+			b.f(x, 1, 61, x + 1, 27, 62, PAINT);
+			b.f(x, 28, 61, x + 1, 28, 62, BRASS);
+			for (int k = 0; k < 2; k++) {
+				int y = 14 + k * 9;
+				for (int i = 1; i <= 9; i++) {
+					int up = k == 0 ? 0 : i / 2;
+					if (y + up + 1 < T) b.f(root + out * i, y + up, 61, root + out * i, y + up + 1, 61, i == 7 ? WHITE : i > 8 ? BRASS : CRIMSON);
+				}
+				b.f(x, y, 60, x + 1, y + 1, 60, k == 0 ? RUBY : JADE);
+				b.f(x, y, 61, x + 1, y + 1, 61, PEARL);
 			}
-			b.f(s == 0 ? 5 : X - 6, 8, Z - 6, s == 0 ? 6 : X - 5, 8, Z - 1, GRATE);
 		}
-		for (int[] e : new int[][] {{14, 19}, {27, 33}}) {
-			b.f(e[0], 8, Z - 6, e[1], 8, Z - 1, GRATE);
-			b.f(e[0], 8, Z - 6, e[1], 8, Z - 6, PAINT);
-			b.f(e[0] + 2, 1, Z - 6, e[0] + 3, 7, Z - 6, PAINT);
-			b.f(e[0] + 2, 4, Z - 6, e[0] + 3, 4, Z - 6, PEARL);
-		}
-		// 円の外の柱と、上を回る梁
-		for (int[] p : new int[][] {{8, 10}, {39, 10}, {8, 32}, {39, 32}}) {
-			b.f(p[0], 1, p[1], p[0] + 1, T - 1, p[1] + 1, PAINT);
-			b.f(p[0], 1, p[1], p[0] + 1, 1, p[1] + 1, BRASS);
-			for (int y : new int[] {6, 16}) b.f(p[0], y, p[1], p[0] + 1, y, p[1] + 1, PEARL);
-		}
-		truss(10, 10, 38, 11, 13);
-		truss(10, 32, 38, 33, 13);
-		truss(8, 12, 9, 31, 13);
-		truss(39, 12, 40, 31, 13);
-		// 北の壁ぎわ：石炭と部品
-		b.f(10, 0, 8, 15, 0, 9, SOOT);
-		pile(42, 9, 43, 14, 1, 3, 0, 0);
-		pile(5, 9, 6, 14, 1, 3, 1, 0);
-		ribs(8);
-		skylight();
-		gear(24, 17, 1.6, 2, 11, 12);
-		gear(13, 17, 1.5, 2, 8, -18);
-		gear(35, 17, 1.5, 2, 8, 18);
-		for (int[] l : new int[][] {{16, 15}, {31, 15}, {16, 27}, {31, 27}, {24, 5}, {8, 5}, {39, 5}, {24, 35}}) pendant(l[0], l[1], 13);
-		focus(24, 1, 21);
 	}
 }

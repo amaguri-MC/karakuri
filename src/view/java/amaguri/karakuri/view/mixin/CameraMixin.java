@@ -25,9 +25,16 @@ abstract class CameraMixin {
 	@Shadow
 	protected abstract void setPosition(Vec3 position);
 
+	@Shadow
+	protected abstract void setRotation(float yRot, float xRot);
+
 	@Inject(method = "alignWithEntity", at = @At("RETURN"))
 	private void karakuri$shoulder(float partial, CallbackInfo ci) {
-		if (ViewCam.active()) setPosition(ViewCam.place(partial, Mth.lerp(partial, eyeHeightOld, eyeHeight), yRot, xRot));
+		if (!ViewCam.active()) return;
+		Vec3 at = ViewCam.place(partial, Mth.lerp(partial, eyeHeightOld, eyeHeight), yRot, xRot);
+		// 不意打ちの間だけ、視点とは別の向きから見る
+		if (ViewCam.turned()) setRotation(ViewCam.yaw(), ViewCam.pitch());
+		setPosition(at);
 	}
 
 	@Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)

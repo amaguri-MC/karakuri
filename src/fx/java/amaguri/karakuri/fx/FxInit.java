@@ -55,6 +55,15 @@ public final class FxInit {
 			Effects.sparks(at, 4, 0.2, 0xA0A0A0);
 			return;
 		}
+		if ((p.kind() & 16) != 0) {
+			// 不意打ちの止め: 長めに止めて、深く揺らす
+			HitStop.stop(p.target(), 130, true);
+			Effects.flash(at, 0.7f, 0xFFE0A0, 140);
+			Effects.sparks(at, 22, 0.34, 0xFFD070);
+			Effects.chips(at, 10, 0x9A6B3C);
+			Shake.add(1.7f);
+			return;
+		}
 		HitStop.stop(p.target(), base == 2 ? 80 : crit ? 60 : 40, base == 2 || crit);
 		Effects.flash(at, crit || base == 2 ? 0.45f : 0.22f, crit ? 0xFFC830 : 0xFFF0C0, 90);
 		Effects.sparks(at, crit || base == 2 ? 14 : 6, 0.3, crit ? 0xFFC830 : 0xFFE8B0);

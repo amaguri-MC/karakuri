@@ -2,6 +2,7 @@ package amaguri.karakuri.view;
 
 import amaguri.karakuri.Realms;
 import amaguri.karakuri.Weapon;
+import amaguri.karakuri.panel.PanelConfig;
 import amaguri.karakuri.weaponclient.WeaponClientInit;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,8 +33,14 @@ public final class ViewCam {
 	private static double fallSpeed;
 	private static Vec3 position = Vec3.ZERO;
 	private static double yaw, pitch;
+	/** 不意打ちの見せ方。finish=効いている割合、finishBase=怪盗から人形への向き、finishSide=回り込む側（0 ならまだ決めていない）。 */
+	private static double finish, finishBase, finishGap;
+	private static int finishSide;
 	/** 目とカメラの間。 */
 	private static double near = 4;
+
+	/** 不意打ちで横へ回り込む角度。 */
+	private static final double FINISH_TURN = 56;
 
 	private ViewCam() {}
 
@@ -72,6 +79,33 @@ public final class ViewCam {
 	/** 揺れを含まないカメラの向き。 */
 	static double[] forward() {
 		return CameraMath.forward(yaw, pitch);
+	}
+
+	/** 体の向きと切り離したカメラか（手帳の設定）。 */
+	static boolean free() {
+		return !PanelConfig.cameraFixed;
+	}
+
+	/** 撮影テスト用。視点と狙いを変えずに、カメラだけを横へ回す角度。遊ぶ時は常に0。 */
+	public static double peek;
+
+	static void beginFinish(double base, double gap) {
+		finishBase = base;
+		finishGap = gap;
+		finishSide = 0;
+	}
+
+	/** 向きを視点から変えているか。 */
+	public static boolean turned() {
+		return finish > 0.001 || peek != 0;
+	}
+
+	public static float yaw() {
+		return (float) yaw;
+	}
+
+	public static float pitch() {
+		return (float) pitch;
 	}
 
 	static double near() {
@@ -132,6 +166,7 @@ public final class ViewCam {
 			smoothY = feet.y;
 			out = back = 1;
 			dist = 3.6;
+			finish = 0;
 		}
 		side = CameraMath.ease(side, shoulder, 9, dt);
 		aim = CameraMath.ease(aim, aiming ? 1 : 0, 13, dt);
@@ -149,28 +184,57 @@ public final class ViewCam {
 		}
 		dip = Math.max(-0.1, Math.min(0.5, dip));
 
-		double goal = mix(mix(3.6 + 1.0 * wide, 2.5, aim), 1.5 - 0.3 * aim, tight);
+		boolean free = free();
+		finish = CameraMath.ease(finish, Finisher.busy() ? 1 : 0, Finisher.busy() ? 11 : 6, dt);
+		if (finish < 0.001 && !Finisher.busy()) finish = 0;
+		// 構えていない時は、傀儡を画面の中ほどに置いて少し引く
+		double goal = mix(mix((free ? 4.1 : 3.6) + 1.0 * wide, 2.5, aim), 1.5 - 0.3 * aim, tight);
 		if (p.isPassenger()) goal += 1;
-		double sideways = side * mix(mix(0.85, 1.0, aim), 0.34, tight);
-		double up = mix(mix(0.4 - 0.3 * (look.sliding() ? wide : 0), 0.16, aim), -0.25, tight) + smoothY - feet.y - dip;
+		goal = mix(goal, Math.min(goal, 3.1), finish);
+		double sideways = side * mix(mix(free ? 0.42 : 0.85, 1.0, aim), 0.34, tight) * (1 - finish);
+		double up = mix(mix((free ? 0.46 : 0.4) - 0.3 * (look.sliding() ? wide : 0), 0.16, aim), -0.25, tight) * (1 - finish)
+			- 0.35 * finish + smoothY - feet.y - dip;
 		dist = CameraMath.ease(dist, goal, 12, dt);
 
 		double[] eye = {feet.x, feet.y + eyeHeight, feet.z};
-		List<double[]> walls = walls(p, eye, dist + 1.6, yRot, xRot);
+		if (Finisher.busy() && finishSide == 0) finishSide = roomier(p, eye, yRot);
+		yaw = yRot + peek;
+		pitch = xRot;
+		if (finish > 0) {
+			yaw = Facing.lerp(yRot, finishBase + finishSide * FINISH_TURN, finish);
+			pitch = mix(xRot, 9, finish);
+		}
+		// 位置だけは低く回り込ませる。画面の向きは視点のまま
+		double orbit = free ? mix(CameraMath.orbit(pitch), pitch, Math.max(aim, tight)) : pitch;
+		List<double[]> walls = walls(p, eye, dist + 1.6, yaw, orbit);
+		double[] r = CameraMath.right(yaw), front = CameraMath.forward(finishBase, 0);
+		double ahead = finish * finishGap * 0.5;
+		double[] shift = {r[0] * sideways + front[0] * ahead, up, r[2] * sideways + front[2] * ahead};
 		// 詰まる時はすぐ、戻る時はゆっくり
-		double[] free = CameraMath.place(eye, yRot, xRot, sideways, up, dist, walls);
-		out = CameraMath.pull(out, free[3], 8, dt);
-		double[] r = CameraMath.right(yRot);
-		double[] at = {eye[0] + r[0] * sideways * out, eye[1] + up * out, eye[2] + r[2] * sideways * out};
-		double[] f = CameraMath.forward(yRot, xRot);
+		out = CameraMath.pull(out, CameraMath.place(eye, yaw, orbit, shift, dist, walls)[3], 8, dt);
+		double[] at = {eye[0] + shift[0] * out, eye[1] + shift[1] * out, eye[2] + shift[2] * out};
+		double[] f = CameraMath.forward(yaw, orbit);
 		double[] behind = {-f[0] * dist, -f[1] * dist, -f[2] * dist};
 		back = CameraMath.pull(back, CameraMath.sweep(at, behind, CameraMath.RADIUS, walls), 5, dt);
 		position = new Vec3(at[0] + behind[0] * back, at[1] + behind[1] * back, at[2] + behind[2] * back);
 		near = Math.sqrt(position.distanceToSqr(eye[0], eye[1], eye[2]));
-		yaw = yRot;
-		pitch = xRot;
 		placed = true;
 		return position;
+	}
+
+	/** 不意打ちを見る側。広い方、同じなら今のカメラに近い方。 */
+	private static int roomier(LocalPlayer p, double[] eye, double yRot) {
+		int near = Clip.wrap(yRot - finishBase) >= 0 ? 1 : -1, best = near;
+		double most = -1;
+		for (int s : new int[] {near, -near}) {
+			double y = finishBase + s * FINISH_TURN;
+			double b = CameraMath.place(eye, y, 9, new double[] {0, -0.35, 0}, 3.1, walls(p, eye, 4.7, y, 9))[4];
+			if (b > most + 0.15) {
+				most = b;
+				best = s;
+			}
+		}
+		return best;
 	}
 
 	private static List<double[]> walls(LocalPlayer p, double[] eye, double reach, double yaw, double pitch) {
@@ -192,6 +256,6 @@ public final class ViewCam {
 
 	/** 視野。滑り・大ジャンプで広く、構えで狭く、遠雷は遠眼鏡なみに。 */
 	public static float fov(float base) {
-		return (float) ((base + 8 * wide * (1 - aim)) * mix(1, 0.8, aim) * mix(1, 0.4, zoom));
+		return (float) ((base + 8 * wide * (1 - aim)) * mix(1, 0.8, aim) * mix(1, 0.4, zoom) * mix(1, 0.88, finish));
 	}
 }

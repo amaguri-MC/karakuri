@@ -1439,52 +1439,149 @@ final class ManorArt extends RoomArt {
 		focus(12, 1, 16);
 	}
 
-	/** 丸い闘技場。外周の高い段と太い柱が、足踏みや突進の逃げ場になる。 */
+	/** 帳場の大座敷。畳の広い円を縁側の中二階が囲み、奥の壁いっぱいに大算盤。柱の棚・吊り盆・梁が上の道。 */
 	private void bossHall() {
-		shell(BLACKTILE, DEEPBRICK, CRIMSON, BRASS, DARKWOOD);
-		bays(DEEPBRICK, BRASS, CRIMSON);
-		b.checker(1, 1, X - 1, Z - 1, 0, 4, BLACKTILE, DEEPTILE);
-		b.disc(24, 23, 14.5, 0, BRASS);
-		b.disc(24, 23, 13.5, 0, CRIMSON);
-		b.disc(24, 23, 9, 0, BRASS);
-		b.disc(24, 23, 8.2, 0, BLACKTILE);
-		b.disc(24, 23, 3, 0, BRASS);
-		// 柱の輪（中央の筋は空ける）。頂は輪の梁で結ぶ
-		for (int i = 0; i < 8; i++) {
-			double a = Math.PI * (i + 0.5) / 4;
-			int x = (int) Math.round(23 + Math.cos(a) * 16), z = (int) Math.round(22 + Math.sin(a) * 16);
-			pillar(x, z, T - 1, PILLAR, BRASS);
-			b.f(x, 6, z, x + 1, 6, z + 1, BULB);
-			b.f(x - 1, 13, z - 1, x + 2, 13, z + 2, BRASS);
+		shell(PALE, ROSEWOOD, PLASTER, PILLAR, DARKWOOD);
+		bays(PILLAR, BRASS, ROSEWOOD);
+		// 畳。八つ割りの縁に、向きの違う二枚ずつ
+		for (int x = 1; x < X; x++) for (int z = 1; z < Z; z++) {
+			int u = x % 8, v = z % 8;
+			boolean turn = (x / 8 + z / 8) % 2 == 0;
+			b.s(x, 0, z, u == 0 || v == 0 ? DARKWOOD : (turn ? u : v) < 4 ? PALE : GILT);
 		}
-		// 東西の高い段（高さ4と8）
+		hoop(32, 30, 18.2, 19.2, 0, BRASS);
+		hoop(32, 30, 16.8, 18.2, 0, CRIMSON);
+		hoop(32, 30, 16.2, 16.8, 0, BRASS);
+		// まん中の紋：算盤の珠
+		b.disc(32, 30, 7.2, 0, BRASS);
+		b.disc(32, 30, 6.4, 0, BLACKTILE);
+		b.f(31, 0, 24, 32, 0, 35, GILT);
+		for (int dx = -5; dx < 5; dx++) for (int dz = -3; dz < 3; dz++) if (Math.abs(dx + 0.5) + Math.abs(dz + 0.5) * 1.5 < 5.2) b.s(32 + dx, 0, 30 + dz, Math.abs(dz + 0.5) < 1 ? BRASS : CRIMSON);
+		// 入口から広場への赤い道
+		b.f(29, 0, 1, 34, 0, 11, CRIMSON);
+		for (int x : new int[] {28, 35}) b.f(x, 0, 1, x, 0, 11, BRASS);
+		screens();
+		// 縁側の中二階（高さ6）
+		two(1, 6, 12, 6, 6, Z - 1, PARQUET);
+		two(6, 5, 12, 6, 5, 53, TOP_DARK);
+		for (int z = 12; z <= 53; z++) {
+			int k = (z - 12) % 8;
+			if (k == 0) {
+				two(6, 1, z, 6, 6, z, PILLAR);
+				two(6, 4, z, 6, 4, z, BULB);
+				two(6, 7, z, 6, 7, z, PILLAR);
+				two(6, 8, z, 6, 8, z, LANTERN);
+			} else if (k == 1 || k == 7) two(6, 7, z, 6, 7, z, FENCE);
+		}
+		for (int x : new int[] {2, X - 5}) b.flight(x, 6, 2, 4, 1, 6, ST_DARK, ROSEWOOD);
+		// 奥の回廊と、座へ下りる段
+		two(7, 6, 54, 14, 6, Z - 1, PARQUET);
+		two(7, 5, 54, 14, 5, 54, TOP_DARK);
+		two(14, 1, 54, 14, 5, 54, PILLAR);
+		b.flight(20, 56, 3, 4, 1, 6, ST_DARK, ROSEWOOD);
+		b.flight(X - 20, 56, 1, 4, 1, 6, ST_DARK, ROSEWOOD);
+		// 親方の座：帳場格子と座布団、大福帳の山
+		island(22, 53, 41, Z - 1, 2, DARKWOOD, PARQUET, 0, 26, 37, ST_DARK);
+		b.ring(22, 53, 41, Z - 1, 2, BRASS);
+		b.f(28, 3, 58, 35, 3, 61, CRIMSON);
+		for (int[] c : new int[][] {{28, 58}, {35, 58}, {28, 61}, {35, 61}}) b.s(c[0], 3, c[1], BRASS);
 		for (int s = 0; s < 2; s++) {
-			int x0 = s == 0 ? 1 : X - 5, step = s == 0 ? 6 : X - 6, back = s == 0 ? 1 : X - 2;
-			b.f(x0, 1, 10, x0 + 4, 4, 36, DEEPBRICK);
-			b.f(x0, 4, 10, x0 + 4, 4, 36, BLACKTILE);
-			b.f(step, 3, 10, step, 4, 36, TOP_STONE);
-			b.f(step, 3, 10, step, 3, 36, AIR);
-			b.flight(x0, 6, 2, 5, 1, 4, ST_DEEP, DEEPBRICK);
-			b.flight(x0, 40, 0, 5, 1, 4, ST_DEEP, DEEPBRICK);
-			b.f(back, 5, 18, back + 1, 8, 28, DEEPBRICK);
-			b.f(back, 8, 18, back + 1, 8, 28, BRASS);
-			for (int z : new int[] {12, 34}) b.s(s == 0 ? 1 : X - 1, 5, z, LANTERN);
+			int x = s == 0 ? 24 : 39;
+			b.f(x, 3, 56, x, 5, 61, FENCE);
+			for (int z : new int[] {56, 61}) b.f(x, 3, z, x, 6, z, PILLAR);
+			b.f(x, 6, 56, x, 6, 61, PILLAR);
+			int w = s == 0 ? 25 : 37;
+			for (int i = 0; i < 3; i++) b.f(w, 3 + i, 60 + i / 2, w + 1, 3 + i, 62, i % 2 == 0 ? WHITE : NAVY);
+			andon(s == 0 ? 22 : 40, 53, 3);
 		}
-		// 奥の玉座と、背負った大歯車
-		island(15, 42, 32, Z - 1, 2, DARKWOOD, CRIMSON, 0, 18, 29, ST_DARK);
-		b.f(20, 3, Z - 3, 27, 11, Z - 1, CRIMSON);
-		b.f(19, 3, Z - 3, 19, 13, Z - 1, BRASS);
-		b.f(28, 3, Z - 3, 28, 13, Z - 1, BRASS);
-		b.f(22, 3, Z - 4, 25, 3, Z - 4, ST_DARK, 2);
-		b.f(20, 12, Z - 3, 27, 12, Z - 1, BRASS);
-		gear(24, 14, Z - 3.6, 2, 15, 14);
-		gear(12, 13, Z - 0.8, 2, 10, -21);
-		gear(36, 13, Z - 0.8, 2, 10, -21);
-		ribs(BEAM);
-		b.chandelier(24, 14, 23, 8, T);
-		for (int x : new int[] {11, 35}) b.f(x, 17, 1, x + 1, 17, Z - 1, BEAM, 0);
-		for (int[] l : new int[][] {{12, 6}, {35, 6}, {12, 40}, {35, 40}}) lamp(l[0], l[1], 10);
-		focus(24, 1, 23);
+		abacus();
+		// 大黒柱4本。棚(14)から梁(17)へ
+		for (int x : new int[] {14, X - 17}) for (int z : new int[] {13, 43}) {
+			bigPillar(x, z, 4, T - 1, 14, PILLAR, BRASS, PARQUET);
+			b.f(x, 7, z + 1, x + 3, 8, z + 2, BULB);
+			b.f(x + 1, 7, z, x + 2, 8, z + 3, BULB);
+			b.ring(x - 1, z - 1, x + 4, z + 4, 13, TOP_DARK);
+		}
+		two(15, 17, 1, 16, 17, 60, BEAM);
+		// 欄間の橋は入口側だけ（奥の大算盤を隠さない）
+		b.f(15, 17, 14, X - 15, 17, 15, BEAM, 1);
+		for (int x = 19; x <= X - 19; x++) b.f(x, x % 4 == 0 ? 18 : 19, 14, x, 19, 14, x % 4 == 0 ? PILLAR : FENCE);
+		b.f(19, 20, 14, X - 19, 20, 15, DARKWOOD);
+		// 吊り盆。ふたつには茶碗
+		for (int x : new int[] {10, X - 10}) for (int z : new int[] {23, 36}) {
+			dish(x, z, 10, 3, ROSEWOOD, BRASS);
+			if (x < 32 != z < 30) continue;
+			hoop(x + 0.5, z + 0.5, 0, 2.2, 11, TEAL);
+			hoop(x + 0.5, z + 0.5, 0, 1.2, 11, MOSS);
+		}
+		for (int x : new int[] {22, X - 22}) dish(x, 6, 12, 3, ROSEWOOD, BRASS);
+		// 格天井
+		for (int x = 1; x < X; x++) for (int z = 1; z < Z; z++) b.s(x, T, z, x % 8 == 0 || z % 8 == 0 ? BEAM : (x % 8 == 4 && z % 8 == 4) ? FROG : (x / 8 + z / 8) % 2 == 0 ? CRIMSON : GILT);
+		coffer(BEAM, 8);
+		b.chandelier(32, 28, 30, 8, T);
+		b.chandelier(32, 28, 30, 4, T);
+		for (int[] l : new int[][] {{10, 6}, {10, 50}, {24, 50}}) for (int x : new int[] {l[0], X - l[0]}) lamp(x, l[1], 13);
+		gear(12, 24, Z - 0.9, 2, 9, 16);
+		gear(X - 11, 24, Z - 0.9, 2, 9, -16);
+		footlights();
+		focus(32, 1, 30);
+	}
+
+	/** 置き行灯。 */
+	private void andon(int x, int z, int y) {
+		b.f(x, y, z, x + 1, y + 3, z + 1, FROG);
+		b.f(x, y, z, x + 1, y, z + 1, PILLAR);
+		b.f(x, y + 4, z, x + 1, y + 4, z + 1, PILLAR);
+	}
+
+	/** 東西の壁：下は灯りの透ける障子、上は金地に月と山と波の大襖。北は扉の上に暖簾。 */
+	private void screens() {
+		for (int side = 1; side <= 3; side += 2) {
+			double p = r.nextDouble() * 6;
+			int moon = side == 1 ? 20 : 41;
+			for (int u = 1; u < Z; u++) {
+				if (u >= 12) for (int y = 1; y <= 5; y++) onWall(side, u, y, y == 1 || u % 8 == 4 ? PILLAR : u % 4 == 0 || y == 3 ? GILT : u % 8 == 2 && y == 4 ? FROG : WHITE);
+				double far = 14.5 + 3.2 * Math.sin(u / 6.5 + p) + 1.6 * Math.sin(u / 2.7 + p * 2), near = 11 + 1.8 * Math.sin(u / 4.2 + p * 3), sea = 9.4 + 0.9 * Math.sin(u / 1.6);
+				for (int y = 8; y <= 24; y++) {
+					double q = Math.hypot(u - moon, y - 19.5), cloud = Math.sin(u / 5.0 + p) * 1.2 + 22;
+					Mat m = y < sea ? NAVY : y < sea + 1 ? WHITE : y < near ? COPPER_GREEN : y < far ? TEAL : q < 3.6 ? side == 1 ? PEARL : CRIMSON : Math.abs(y - cloud) < 0.8 ? BRASS : GILT;
+					if (u % 16 == 0 || u % 16 == 15 || y == 8 || y == 24) m = DARKWOOD;
+					onWall(side, u, y, m);
+				}
+				if (u % 16 == 1 || u % 16 == 14) b.f(side == 1 ? X : 0, 13, u, side == 1 ? X : 0, 14, u, BRASS);
+			}
+			noWindows(side, 0, 2);
+		}
+		// 暖簾：濃紺に三つの珠
+		b.f(20, 9, 0, 43, 16, 0, NAVY);
+		b.f(18, 17, 0, 45, 17, 0, BRASS);
+		for (int x = 25; x < 43; x += 6) b.f(x, 9, 0, x, 12, 0, PILLAR);
+		for (int k = -1; k <= 1; k++) for (int dx = -3; dx < 3; dx++) for (int dy = -2; dy < 2; dy++) if (Math.abs(dx + 0.5) + Math.abs(dy + 0.5) * 1.5 < 3.4) b.s(32 + k * 8 + dx, 14 + dy, 0, k == 0 ? BRASS : WHITE);
+		noWindows(0, 1, 1);
+	}
+
+	/** 奥の壁の大算盤。珠の並びは毎回違う。 */
+	private void abacus() {
+		b.f(15, 8, Z, 48, 29, Z, PLASTER);
+		two(13, 7, Z - 2, 14, 30, Z - 1, ROSEWOOD);
+		for (int y : new int[] {7, 23, 30}) b.f(13, y, Z - 2, 50, y, Z - 1, y == 23 ? BRASS : ROSEWOOD);
+		two(13, 7, Z - 2, 14, 8, Z - 2, BRASS);
+		two(13, 29, Z - 2, 14, 30, Z - 2, BRASS);
+		for (int i = 0; i < 7; i++) {
+			int x = 15 + i * 5;
+			for (int y = 8; y <= 29; y++) if (y != 23) b.f(x + 1, y, Z - 1, x + 2, y, Z - 1, GILT);
+			int up = r.nextInt(5);
+			for (int k = 0; k < 4; k++) bead(x, 8 + k * 3 + (k >= 4 - up ? 3 : 0), i % 3 == 0);
+			bead(x, r.nextBoolean() ? 24 : 27, i % 3 == 0);
+			if (i < 6) for (int y = 10; y < 29; y += 6) b.s(x + 4, y, Z, FROG);
+		}
+		noWindows(2, 0, 3);
+	}
+
+	/** 算盤の珠（菱形・幅4・高さ3）。 */
+	private void bead(int x, int y, boolean gold) {
+		b.f(x, y + 1, Z - 2, x + 3, y + 1, Z - 1, gold ? BRASS : CRIMSON);
+		for (int k = 0; k <= 2; k += 2) b.f(x + 1, y + k, Z - 2, x + 2, y + k, Z - 1, gold ? COPPER : ROSEWOOD);
 	}
 
 	// ===== 地下 =====

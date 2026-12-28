@@ -95,6 +95,10 @@ public class GuardRenderer extends MobRenderer<GuardEntity, GuardRenderState, En
 		// 当たった瞬間は姿勢を止める
 		HitStop.freeze(entity.getId(), state);
 		Component mark = mark(state.mood, state.gauge);
+		if (Taken.is(state.act)) {
+			state.nameTag = null;
+			return;
+		}
 		if (entity.isBoss() && state.distanceToCameraSq < 48 * 48) {
 			Component name = Component.literal("親方");
 			mark = mark == null ? name : Component.literal("親方 ").append(mark);

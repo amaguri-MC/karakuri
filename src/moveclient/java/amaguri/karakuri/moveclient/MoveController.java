@@ -116,7 +116,8 @@ final class MoveController {
 		if (rollWait > 0) rollWait--;
 
 		if (p.getAbilities().flying || p.isPassenger() || p.isInWater() || p.isInLava()
-			|| p.isFallFlying() || p.isSpectator() || p.onClimbable()) {
+			|| p.isFallFlying() || p.isSpectator() || p.onClimbable()
+			|| amaguri.karakuri.view.Finisher.busy()) {
 			reset();
 			return;
 		}

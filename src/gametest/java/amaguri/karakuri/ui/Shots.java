@@ -211,8 +211,67 @@ public class Shots implements FabricClientGameTest {
 			c.takeScreenshot("hang");
 			double yb = c.computeOnClient(mc -> mc.player.getY());
 			amaguri.karakuri.Karakuri.LOGGER.info("SHOTS hang dy={}", yb - ya[0]);
+			// 狙いは変えずに、カメラだけ横へ回して見る
+			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 90);
+			c.waitTicks(3);
+			c.takeScreenshot("hang_side");
+			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 0);
 			c.getInput().releaseKey(o -> o.keyUse);
 			c.waitTicks(30);
+			// 自由なカメラ: 立ち止まって回り込む・手前へ走る
+			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 30.5, java.util.Set.of(), 0f, 6f, true));
+			c.waitTicks(20);
+			c.getInput().holdKey(o -> o.keyUp);
+			c.waitTicks(10);
+			c.getInput().releaseKey(o -> o.keyUp);
+			c.waitTicks(10);
+			c.runOnClient(mc -> {
+				mc.player.setYRot(160f);
+				mc.player.setXRot(4f);
+			});
+			c.waitTicks(10);
+			c.takeScreenshot("cam_face");
+			c.runOnClient(mc -> mc.player.setXRot(-25f));
+			c.waitTicks(10);
+			c.takeScreenshot("cam_face_low");
+			c.runOnClient(mc -> {
+				mc.player.setYRot(0f);
+				mc.player.setXRot(6f);
+			});
+			c.getInput().holdKey(o -> o.keyDown);
+			c.waitTicks(12);
+			c.takeScreenshot("cam_toward");
+			c.getInput().releaseKey(o -> o.keyDown);
+			c.waitTicks(10);
+			// 不意打ち。気づいていない人形の背中へ、近接4種
+			for (int mw = 8; mw < 12; mw++) {
+				int melee = mw;
+				s.runOnServer(m -> {
+					ServerPlayer p = player(m);
+					p.setAttached(amaguri.karakuri.Weapon.TYPE, java.util.List.of(0, 4, melee));
+					amaguri.karakuri.weapon.WeaponInit.equip(p);
+					p.teleportTo(p.level(), 0.5, p.getY(), 31.0, java.util.Set.of(), 0f, 6f, true);
+					GuardEntity prey = Guards.spawn(p.level(), new Vec3(0.5, p.getY(), 33.8), false, List.of());
+					prey.setNoAi(true);
+					prey.addTag("shots_prey");
+				});
+				c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(2));
+				c.waitTicks(20);
+				c.getInput().holdKeyFor(o -> o.keyAttack, 2);
+				c.waitTicks(6);
+				c.takeScreenshot("takedown_" + melee + "_a");
+				c.waitTicks(3);
+				c.takeScreenshot("takedown_" + melee + "_b");
+				c.waitTicks(30);
+				int left = s.computeOnServer(m -> {
+					var prey = player(m).level().getEntitiesOfClass(GuardEntity.class, player(m).getBoundingBox().inflate(20),
+						e -> e.entityTags().contains("shots_prey"));
+					prey.forEach(net.minecraft.world.entity.Entity::discard);
+					return prey.size();
+				});
+				amaguri.karakuri.Karakuri.LOGGER.info("SHOTS takedown {} left={}", melee, left);
+				if (left != 0) throw new IllegalStateException("不意打ちで倒れない " + melee);
+			}
 			// 練習人形を実際に撃つ・斬る
 			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 38.0, java.util.Set.of(), 0f, 4f, true));
 			for (int slot = 0; slot < 3; slot++) {

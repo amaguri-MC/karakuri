@@ -2,6 +2,7 @@ package amaguri.karakuri.ui;
 
 import amaguri.karakuri.MissionType;
 import amaguri.karakuri.Outfit;
+import amaguri.karakuri.Progress;
 import amaguri.karakuri.Stage;
 import amaguri.karakuri.client.ClientState;
 import amaguri.karakuri.net.StartMissionPayload;
@@ -19,6 +20,7 @@ final class MissionScreen extends TabScreen {
 	private Button start;
 	/** 舞台。-1 はおまかせ。 */
 	private int stage = -1;
+	private int seen = -1;
 	private final Button[] stages = new Button[Stage.values().length + 1];
 
 	MissionScreen() {
@@ -41,13 +43,30 @@ final class MissionScreen extends TabScreen {
 			String name = value < 0 ? "おまかせ" : Stage.values()[value].jaName;
 			stages[i] = addRenderableWidget(Button.builder(Component.literal(name), b -> {
 				stage = value;
-				for (int k = 0; k < stages.length; k++) stages[k].active = k != stage + 1;
+				refresh();
 			}).bounds(x + i * (sw + 2), y, sw, 16).build());
-			stages[i].active = value != stage;
 		}
+		refresh();
 		y += 18;
 		start = addRenderableWidget(Button.builder(Component.literal("この仕事を始める"), b -> begin())
 			.bounds(width / 2 - 70, y, 140, 20).build());
+	}
+
+	private static int mask() {
+		var p = net.minecraft.client.Minecraft.getInstance().player;
+		return p == null ? 0 : Progress.mask(p);
+	}
+
+	/** 開いている舞台だけ押せる。 */
+	private void refresh() {
+		seen = mask();
+		if (stage >= 0 && !Progress.open(seen, Stage.values()[stage])) stage = -1;
+		for (int k = 0; k < stages.length; k++) {
+			Stage s = k == 0 ? null : Stage.values()[k - 1];
+			boolean open = s == null || Progress.open(seen, s);
+			stages[k].active = open && k != stage + 1;
+			if (s != null) stages[k].setMessage(Component.literal(open ? s.jaName + " " + Progress.count(seen, s) + "/" + MissionType.values().length : "？ 未開放"));
+		}
 	}
 
 	private void begin() {
@@ -74,7 +93,14 @@ final class MissionScreen extends TabScreen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float partial) {
 		boolean busy = ClientState.mission.active();
+		if (seen != mask()) refresh();
 		String head = busy ? "仕事の最中だ" : "今夜の指令書";
+		for (Stage s : Stage.values()) {
+			if (busy || Progress.open(seen, s)) continue;
+			Stage before = Stage.values()[s.ordinal() - 1];
+			head = before.jaName + "の仕事をすべて成功させると、次の舞台が開く（" + Progress.count(seen, before) + "/" + MissionType.values().length + "）";
+			break;
+		}
 		Draw.outlined(g, head, width / 2f - font.width(head) / 2f, top - 13, 1f, Draw.BRASS_LIGHT);
 		MissionType[] types = MissionType.values();
 		for (int i = 0; i < types.length; i++) {
@@ -94,7 +120,12 @@ final class MissionScreen extends TabScreen {
 				float sc = Draw.fit(rec, x + w - 12 - font.width(no) - left, 1f);
 				Draw.text(g, rec, left, y + 5, sc, Draw.INK_SOFT, false);
 			}
-			Draw.wrapped(g, types[i].goal, x + 11, y + 15, w - 17, (h - 14) / 10, Draw.INK);
+			if (stage >= 0 && Progress.cleared(seen, Stage.values()[stage], types[i])) {
+				// 成功の判子
+				g.outline(x + w - 33, y + 15, 26, 13, Draw.RED);
+				g.text(font, "成功", x + w - 29, y + 18, Draw.RED, false);
+			}
+			Draw.wrapped(g, types[i].goal, x + 11, y + 15, w - 50, (h - 14) / 10, Draw.INK);
 		}
 		start.active = selected >= 0 && !busy;
 		super.extractRenderState(g, mx, my, partial);

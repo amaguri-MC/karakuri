@@ -1378,6 +1378,8 @@ final class Job {
 					List.of(stopped + (sweep == null ? 0 : sweep.done()) + "体", spottedTotal + "回", downsTotal + "回", Integer.toString(oil)), blunder));
 				telop(p, success ? "仕事成功！" : "仕事失敗…", success ? 1 : 2);
 				if (success) {
+					Stage opened = amaguri.karakuri.Progress.clear(p, stage, type);
+					if (opened != null) telop(p, "新しい舞台が開いた ― " + opened.jaName, 1);
 					KEvents.drops.addOil(p, oil);
 					KEvents.drops.addPower(p, 1);
 					Member own = members.get(p.getUUID());

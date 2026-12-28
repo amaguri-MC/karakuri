@@ -49,8 +49,8 @@ final class Combat {
 	/** block は壁で止まった時のブロック。 */
 	private record Hit(Vec3 end, GuardEntity guard, BlockPos block) {}
 
-	/** HitPayload の kind に足す印。 */
-	private static final int CRIT = 4, HEAD = 8;
+	/** HitPayload の kind に足す印。FINISH は不意打ちの止め。 */
+	private static final int CRIT = 4, HEAD = 8, FINISH = 16;
 
 	private record Bell(UUID owner, ResourceKey<Level> level, Vec3 pos, long until) {}
 
@@ -60,11 +60,11 @@ final class Combat {
 
 	// ===== 共通 =====
 
-	private static List<GuardEntity> guards(ServerLevel level, AABB box) {
-		return level.getEntitiesOfClass(GuardEntity.class, box, g -> g.isAlive());
+	static List<GuardEntity> guards(ServerLevel level, AABB box) {
+		return level.getEntitiesOfClass(GuardEntity.class, box, g -> g.isAlive() && !g.seized());
 	}
 
-	private static Vec3 center(GuardEntity g) {
+	static Vec3 center(GuardEntity g) {
 		return g.position().add(0, g.getBbHeight() / 2, 0);
 	}
 
@@ -96,7 +96,7 @@ final class Combat {
 	}
 
 	/** 本人と周りの画面へ演出を送る。 */
-	private static void show(ServerPlayer p, Weapon w, int kind, int arg, Vec3 from, Vec3 to) {
+	static void show(ServerPlayer p, Weapon w, int kind, int arg, Vec3 from, Vec3 to) {
 		ShotPayload payload = new ShotPayload(p.getId(), w.ordinal(), kind, arg, from, to);
 		if (p.connection != null && ServerPlayNetworking.canSend(p, ShotPayload.TYPE)) ServerPlayNetworking.send(p, payload);
 		for (ServerPlayer o : PlayerLookup.tracking(p)) {
@@ -125,14 +125,21 @@ final class Combat {
 		ServerPlayNetworking.send(p, new HitPayload(g.getId(), Math.max(0, dealt), kind, at.x, at.y, at.z));
 	}
 
+	/** 不意打ちの止めの手応え。 */
+	static void finished(ServerPlayer p, GuardEntity g, float before, boolean down) {
+		if (p.connection == null || !ServerPlayNetworking.canSend(p, HitPayload.TYPE)) return;
+		Vec3 at = center(g);
+		ServerPlayNetworking.send(p, new HitPayload(g.getId(), before, (down ? 2 : 1) | FINISH, at.x, at.y, at.z));
+	}
+
 	/** 当たった手応え。本人にだけ鳴らす。 */
-	private static void ping(ServerPlayer p, float pitch) {
+	static void ping(ServerPlayer p, float pitch) {
 		if (p.connection == null) return;
 		p.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.ARROW_HIT_PLAYER),
 			SoundSource.PLAYERS, p.getX(), p.getY(), p.getZ(), 0.4f, pitch, p.getRandom().nextLong()));
 	}
 
-	private static void noise(ServerPlayer p, Vec3 at, double base) {
+	static void noise(ServerPlayer p, Vec3 at, double base) {
 		double r = base * Loadout.stat(p, Stat.NOISE);
 		if (r <= 0) return;
 		for (GuardEntity g : guards(p.level(), new AABB(at, at).inflate(r))) {

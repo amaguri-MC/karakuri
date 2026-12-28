@@ -41,6 +41,7 @@ final class ShotFx {
 				double d = mc.player.position().distanceTo(s.to());
 				if (d < 12) Shake.add((float) (2.4 * (1 - d / 12)));
 			}
+			case ShotPayload.TAKEDOWN -> takedown(s, w, color);
 			default -> swing(s, w, own, color);
 		}
 	}
@@ -71,6 +72,61 @@ final class ShotFx {
 			Effects.chips(at, w == Weapon.TOORIAME ? 1 : 4, 0x8A7460);
 		} else if (s.arg() == 2) {
 			Effects.sparks(s.to(), w == Weapon.TOORIAME ? 3 : 10, 0.28, color);
+		}
+	}
+
+	/** 不意打ち。from は人形の胸、to は怪盗から人形への向き。arg は 0=触れた 1=止め。 */
+	private static void takedown(ShotPayload s, Weapon w, int color) {
+		Vec3 at = s.from(), front = s.to().multiply(1, 0, 1);
+		front = front.lengthSqr() < 1.0e-4 ? new Vec3(0, 0, 1) : front.normalize();
+		Vec3 right = new Vec3(-front.z, 0, front.x), back = at.subtract(front.scale(0.35));
+		boolean end = s.arg() == 1;
+		switch (w) {
+			case TACHIKIRI -> {
+				// 頭の上の糸が切れて、切れ端が落ちる
+				Vec3 top = at.add(0, 1.15, 0);
+				if (end) break;
+				Effects.flash(top, 0.4f, 0xFFFFFF, 90);
+				for (int i = -1; i <= 1; i++) {
+					Vec3 cut = top.add(right.scale(i * 0.35));
+					Effects.streak(cut.add(0, 0.9, 0), cut.add(right.scale(i * 0.25)).add(0, 1.9, 0), 0.012f, 0xFFE6B4, 260);
+					Effects.streak(cut, cut.add(right.scale(i * 0.2)).add(0, -0.9, 0), 0.012f, 0xFFE6B4, 420);
+				}
+				Effects.streak(top.subtract(right.scale(0.9)), top.add(right.scale(0.9)), 0.035f, color, 130);
+			}
+			case FURIKO -> {
+				// 鎖の輪が締まる・ほどける
+				ring(at, end ? 1.5 : 0.55, end ? 0.03f : 0.05f, color, end ? 260 : 380);
+				if (!end) ring(at.add(0, 0.25, 0), 0.5, 0.04f, color, 420);
+			}
+			case KAZEKIRI -> {
+				Vec3 floor = at.add(0, -0.75, 0);
+				if (end) ring(floor, 1.6, 0.05f, color, 300);
+				else for (int i = 0; i < 8; i++) {
+					double a = Math.PI * 2 * i / 8;
+					Vec3 foot = floor.add(right.scale(Math.cos(a) * 0.55)).add(front.scale(Math.sin(a) * 0.55));
+					Effects.streak(foot, foot.add(0, 1.7 + 0.3 * (i % 3), 0), 0.02f, color, 300 + 40 * (i % 3));
+				}
+			}
+			default -> {
+				// 背の穴から火花。抜けた時はぜんまいの帯が四方へ跳ねる
+				Effects.flash(back, end ? 0.3f : 0.22f, color, 110);
+				if (end) for (int i = 0; i < 7; i++) {
+					double a = Math.PI * 2 * i / 7 + 0.3;
+					Vec3 go = right.scale(Math.cos(a)).add(0, Math.sin(a), 0).subtract(front.scale(0.6));
+					Effects.streak(back, back.add(go.scale(0.7 + 0.15 * (i % 3))), 0.022f, 0xFFC860, 240);
+				}
+			}
+		}
+		if (!end) Effects.sparks(w == Weapon.TACHIKIRI ? at.add(0, 1.15, 0) : back, 7, 0.16, color);
+	}
+
+	/** 水平の輪。 */
+	private static void ring(Vec3 at, double radius, float width, int color, int life) {
+		int n = 10;
+		for (int i = 0; i < n; i++) {
+			double a = Math.PI * 2 * i / n, b = Math.PI * 2 * (i + 1) / n;
+			Effects.streak(at.add(Math.cos(a) * radius, 0, Math.sin(a) * radius), at.add(Math.cos(b) * radius, 0, Math.sin(b) * radius), width, color, life);
 		}
 	}
 

@@ -20,7 +20,12 @@ public enum Act {
 	READY(14),
 	POUNCE(24),
 	/** 大技の後のすき。 */
-	RECOVER(16);
+	RECOVER(16),
+	/** 不意打ちを受けた（近接の武器ごと。長さは怪盗の動きと同じ）。ぜんまいを抜かれる・糸を断たれる・独楽にされる・浮かされる。 */
+	UNWIND(16),
+	CUT(18),
+	WHIRL(18),
+	LOFT(16);
 
 	public final int ticks;
 

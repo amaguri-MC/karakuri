@@ -244,6 +244,11 @@ final class Pages {
 		if (PanelConfig.swapSneakSprint) {
 			text("Ctrlでしゃがみ中にBを押すと、バニラの読み上げ機能が切り替わることがある。", Pen.SOFT, 4);
 		}
+		toggle("カメラ", PanelConfig.cameraFixed ? "背中固定" : "自由", () -> {
+			PanelConfig.cameraFixed = !PanelConfig.cameraFixed;
+			PanelConfig.save();
+		});
+		text("自由: 傀儡のまわりをカメラが回り、立ち止まると顔が見える。", Pen.SOFT, 4);
 		toggle("操り糸の表示", PanelConfig.strings ? "オン" : "オフ", () -> {
 			PanelConfig.strings = !PanelConfig.strings;
 			amaguri.karakuri.outfitclient.Puppets.threads = PanelConfig.strings;

@@ -1291,69 +1291,130 @@ final class FoundryArt extends RoomArt {
 		focus(18, 1, 11);
 	}
 
-	/** 親方の座。大きな火床を背に、まん中は何もない広い円の土俵。両わきは2段の見物台。 */
+	/** 大火床の間。鉄の広い円の奥に、天井まで届く火床の大口。両わきの高い石積みには、壁から落ちる真鍮の樋。 */
 	private void lair() {
-		works(BLACKTILE, SOOT);
-		b.checker(1, 1, X - 1, Z - 1, 0, 6, BLACKTILE, CINDER);
-		lane(17, 1, 30, 14);
-		b.disc(24, 24, 15.4, 0, RUST);
-		b.disc(24, 24, 14.3, 0, SOOT);
-		b.disc(24, 24, 7, 0, BRASS);
-		b.disc(24, 24, 6, 0, SOOT);
-		b.disc(24, 24, 2.6, 0, BRASS);
-		for (int k = 0; k < 12; k++) {
-			double a = Math.PI * k / 6;
-			for (double q = 8.5; q < 12.5; q += 0.5) b.s((int) Math.floor(24 + Math.cos(a) * q), 0, (int) Math.floor(24 + Math.sin(a) * q), k % 3 == 0 ? BRASS : IRON);
+		works(BLACKTILE, MUD);
+		b.checker(1, 1, X - 1, Z - 1, 0, 4, TUFF, CINDER);
+		// 広場：歯の付いた輪と、まん中に槌の紋
+		hoop(32, 30, 18.2, 19.4, 0, BRASS);
+		hoop(32, 30, 0, 18.2, 0, TUFF);
+		hoop(32, 30, 16.4, 17.2, 0, RUST);
+		for (int k = 0; k < 24; k++) {
+			double a = Math.PI * k / 12;
+			for (double q = k % 2 == 0 ? 10.5 : 13; q < 16; q += 0.4) b.s((int) Math.floor(32 + Math.cos(a) * q), 0, (int) Math.floor(30 + Math.sin(a) * q), k % 6 == 0 ? BRASS : k % 2 == 0 ? IRON : RUST);
 		}
-		// 四隅の真鍮だまり
-		for (int x : new int[] {10, 32}) {
-			b.f(x - 1, 0, 1, x + 6, 0, 7, TUFF);
-			molten(x, 2, x + 5, 6);
+		hoop(32, 30, 8.4, 9.4, 0, BRASS);
+		hoop(32, 30, 0, 8.4, 0, SOOT);
+		b.f(27, 0, 24, 36, 0, 28, IRON);
+		b.f(26, 0, 25, 37, 0, 27, IRON);
+		b.f(31, 0, 29, 32, 0, 36, COPPER);
+		b.f(31, 0, 24, 32, 0, 28, BRASS);
+		lane(24, 1, 39, 11);
+		// 両わきの石積み（高さ6）。前の面は端から端まで平ら
+		two(1, 1, 10, 8, 6, 52, MUD);
+		two(8, 1, 10, 8, 1, 52, SOOT);
+		two(8, 5, 10, 8, 5, 52, RUST);
+		two(1, 6, 10, 8, 6, 52, DEEPTILE);
+		two(8, 6, 10, 8, 6, 52, RUST);
+		for (int z = 13; z < 50; z += 6) {
+			two(7, 3, z, 7, 4, z + 2, SHROOM);
+			two(8, 3, z, 8, 4, z + 2, AMBER);
+			two(8, 6, z + 1, 8, 6, z + 1, BULB);
 		}
-		// 奥の壁：三つの口を持つ火床と、天井へ抜ける煙道
-		b.f(9, 1, Z - 6, 38, 1, Z - 1, SOOT);
-		b.f(9, 1, Z - 6, 38, 1, Z - 6, ST_SOOT, 2);
-		b.f(10, 1, Z - 5, 37, 2, Z - 1, SOOT);
-		b.f(10, 2, Z - 5, 37, 2, Z - 5, ST_SOOT, 2);
-		for (int x : new int[] {11, 21, 31}) {
-			int w = 6, h = x == 21 ? 13 : 8;
-			b.f(x - 1, 1, Z - 3, x + w, h + 3, Z - 1, MUD);
-			b.f(x, 3, Z - 3, x + w - 1, h, Z - 1, SHROOM);
-			b.f(x, 3, Z - 3, x + w - 1, h, Z - 3, IRONBARS);
-			b.f(x - 1, h + 1, Z - 3, x + w, h + 1, Z - 3, BRASS);
-			b.f(x - 1, h + 3, Z - 3, x + w, h + 3, Z - 1, RUST);
-			b.f(x + 1, h + 4, Z - 2, x + w - 2, T - 1, Z - 1, GIRDER);
+		for (int x : new int[] {3, X - 7}) {
+			b.flight(x, 4, 2, 5, 1, 6, ST_SOOT, SOOT);
+			b.flight(x, 58, 0, 5, 1, 6, ST_SOOT, SOOT);
 		}
-		// 両わきの見物台：高さ4の段と、高さ9の張り出し
-		for (int s = 0; s < 2; s++) {
-			int x0 = s == 0 ? 1 : X - 6, x1 = s == 0 ? 6 : X - 1, in = s == 0 ? 7 : X - 7;
-			block(x0, 14, x1, 34, 4, SOOT, DEEPTILE);
-			b.flight(x0 + 1, 10, 2, 4, 1, 4, ST_SOOT, SOOT);
-			b.flight(x0 + 1, 38, 0, 4, 1, 4, ST_SOOT, SOOT);
-			int g0 = s == 0 ? 1 : X - 3, g1 = s == 0 ? 3 : X - 1;
-			deck(g0, 6, g1, 41, 10);
-			for (int z = 17; z <= 31; z += 7) {
-				b.f(in, 1, z, in, 3, z, BRASS);
-				b.s(in, 4, z, SHROOM);
+		// 壁の口から樋へ落ちる真鍮
+		two(1, 6, 12, 2, 6, 50, MOLTEN);
+		two(1, 6, 11, 3, 6, 11, RUST);
+		two(1, 6, 51, 3, 6, 51, RUST);
+		two(3, 6, 12, 3, 6, 50, RUST);
+		two(3, 7, 12, 3, 7, 50, SL_SOOT);
+		for (int z : new int[] {19, 27, 35, 43}) {
+			two(0, 7, z - 1, 0, 24, z + 2, RUST);
+			two(0, 7, z, 0, 23, z + 1, MOLTEN);
+			two(0, 25, z - 1, 1, 26, z + 2, GIRDER);
+		}
+		furnace();
+		// 太い鋳鉄の柱（角を落とす）。棚(12)から走行梁(18)へ
+		for (int x : new int[] {12, X - 16}) for (int z : new int[] {11, 44}) {
+			bigPillar(x, z, 5, T - 1, 12, GIRDER, RUST, GRATE);
+			for (int[] c : new int[][] {{0, 0}, {4, 0}, {0, 4}, {4, 4}}) for (int y = 1; y < T; y++) if (y < 11 || y > 13) b.s(x + c[0], y, z + c[1], AIR);
+			for (int y : new int[] {7, 20}) {
+				b.f(x, y, z + 1, x + 4, y + 1, z + 3, BULB);
+				b.f(x + 1, y, z, x + 3, y + 1, z + 4, BULB);
 			}
-			for (int z = 16; z <= 32; z += 8) b.f(s == 0 ? 3 : X - 3, 5, z, s == 0 ? 3 : X - 3, 9, z, GIRDER);
 		}
-		// 太い鎖の柱は土俵の外
-		for (int x : new int[] {9, 37}) for (int z : new int[] {11, 36}) ironPier(x, z);
-		// 頭上：円を横切る走行梁と、傾いた取鍋、大歯車
-		b.f(1, 15, 23, X - 1, 15, 24, GIRDER);
-		b.f(9, 15, 1, 10, 15, Z - 4, GIRDER);
-		b.f(37, 15, 1, 38, 15, Z - 4, GIRDER);
-		truss(13);
-		gear(24, 19, Z - 4.6, 2, 12, 12);
-		gear(14, 16, Z - 4.6, 2, 8, -18);
-		gear(34, 16, Z - 4.6, 2, 8, -18);
-		ladle(24, 14, 8, T - 1);
-		for (int d : new int[] {1, 3}) {
-			hearth(d, 3, 5, 6);
-			hearth(d, 40, 5, 6);
+		two(13, 18, 1, 15, 18, 55, GIRDER);
+		for (int x : new int[] {13, 15}) two(x, 18, 1, x, 18, 55, RUST);
+		b.f(16, 18, 12, X - 16, 18, 13, GIRDER, 1);
+		// 鎖で吊った鉄板と、地金の踏み段
+		for (int x : new int[] {9, X - 13}) {
+			for (int z : new int[] {20, 35}) {
+				deck(x, z, x + 4, z + 4, 10);
+				for (int i : new int[] {x, x + 4}) for (int k : new int[] {z, z + 4}) for (int y = 11; y < T; y++) if (b.get(i, y, k) == AIR) b.s(i, y, k, CHAIN);
+			}
+			ingots(x == 9 ? 9 : X - 12, 28, 4, 4, 3);
 		}
-		for (int[] l : new int[][] {{14, 14}, {33, 14}, {14, 33}, {33, 33}}) hangLamp(l[0], 12, l[1]);
-		focus(24, 1, 24);
+		ladle(21, 17, 6, T - 1);
+		ladle(X - 21, 17, 6, T - 1);
+		truss(16);
+		hoop(32, 30, 9, 10.4, T, BULB);
+		hoop(32, 30, 10.4, 11.4, T, BRASS);
+		// 扉の上の歯車
+		b.f(22, 9, 0, 41, 10, 0, BRASS);
+		gear(32, 17, 1.6, 2, 13, 10);
+		gear(23, 14, 1.4, 2, 7, -18);
+		gear(41, 14, 1.4, 2, 7, -18);
+		for (int[] l : new int[][] {{10, 7}, {22, 47}, {10, 56}}) for (int x : new int[] {l[0], X - l[0]}) hangLamp(x, 13, l[1]);
+		footlights();
+		focus(32, 1, 30);
+	}
+
+	/** 奥の大火床：石の大口、燃える奥、金床の座、煙道、両わきの大ふいご。 */
+	private void furnace() {
+		block(18, 53, X - 18, Z - 1, 2, SOOT, DEEPTILE);
+		b.flight(26, 51, 2, 12, 1, 2, ST_SOOT, SOOT);
+		for (int x = 1; x < X; x++) for (int y = 3; y < T; y++) {
+			double dx = x + 0.5 - 32, q = Math.hypot(dx, y - 4);
+			boolean arch = q < 15 && (y >= 4 || Math.abs(dx) < 15);
+			if (q < 11 || y < 4 && Math.abs(dx) < 11) {
+				// 炎：芯は白く、外へ赤い舌
+				double f = Math.hypot(dx * 1.1, y - 3) + 1.6 * Math.sin(x * 1.3) + Math.sin(x * 0.6 + y);
+				b.f(x, y, Z - 1, x, y, Z, f < 4.5 ? FROG : f < 8 ? SHROOM : f < 10 ? MOLTEN : AMBER);
+				if (f >= 10) b.s(x, y, Z, SHROOM);
+			} else if (arch) {
+				int wedge = (int) Math.floor(Math.atan2(y - 3.5, dx) / Math.PI * 17);
+				Mat m = q < 12 ? BRASS : q > 14 ? RUST : wedge % 2 == 0 ? BRICK : SOOT;
+				b.f(x, y, 57, x, y, Z - 1, m);
+			} else if (y > 10 && Math.abs(dx) < Math.max(7, 17 - (y - 10) * 0.6)) {
+				b.f(x, y, 59, x, y, Z - 1, y % 6 == 0 ? RUST : Math.abs(Math.abs(dx) - Math.max(7, 17 - (y - 10) * 0.6)) < 1.1 ? GIRDER : (x / 2 + y) % 4 == 0 ? BRICK : MUD);
+			}
+		}
+		// 煙道の前：交差した大槌
+		for (int i = 0; i < 11; i++) for (int s = 0; s < 2; s++) {
+			int x = s == 0 ? 26 + i : 36 - i;
+			b.f(x, 18 + i * 2 / 3, 58, x + 1, 18 + i * 2 / 3, 58, COPPER);
+		}
+		for (int s = 0; s < 2; s++) {
+			int x = s == 0 ? 35 : 24;
+			b.f(x, 22, 57, x + 4, 26, 58, IRON);
+			b.f(x + 1, 22, 57, x + 3, 26, 57, SMOOTH);
+		}
+		// 金床の座
+		b.f(28, 3, 58, 35, 3, 60, GIRDER);
+		b.f(30, 4, 58, 33, 4, 60, GIRDER);
+		b.f(27, 5, 57, 36, 6, 60, IRON);
+		b.f(37, 6, 58, 38, 6, 59, IRON);
+		b.f(27, 6, 57, 36, 6, 57, SMOOTH);
+		// 大ふいご
+		for (int s = 0; s < 2; s++) for (int i = 0; i < 12; i++) {
+			int x = s == 0 ? 3 + i : X - 3 - i;
+			double h = 5.5 - i * 0.36;
+			for (int y = (int) Math.round(15 - h); y <= Math.round(15 + h); y++) b.f(x, y, Z - 3, x, y, Z - 1, i == 0 || Math.abs(y - 15) >= h - 0.8 ? DARKWOOD : i % 2 == 0 ? CRIMSON : BARREL);
+			if (i > 9) b.f(x, 14, Z - 4, x, 16, Z - 1, BRASS);
+		}
+		noWindows(2, 0, 3);
 	}
 }
