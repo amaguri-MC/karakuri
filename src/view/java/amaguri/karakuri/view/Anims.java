@@ -182,7 +182,7 @@ public final class Anims {
 		for (Motion.Layer l : t.layers) {
 			if (time >= l.cut || l.elapsed(time) < 3) continue;
 			boolean end = switch (l.name) {
-				case "BIG_JUMP", "DOUBLE_JUMP", "WALL_KICK", "GLIDE" -> ground || climb || p.isInWater();
+				case "BIG_JUMP", "DOUBLE_JUMP", "WALL_KICK", "GLIDE", "HANG" -> ground || climb || p.isInWater();
 				case "SLIDE" -> t.airTicks > 2 || speed < 0.05;
 				default -> false;
 			};

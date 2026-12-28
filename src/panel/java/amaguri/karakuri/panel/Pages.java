@@ -263,6 +263,8 @@ final class Pages {
 		move("二段ジャンプ", "空中で[" + jump + "]。着地まで1回。");
 		move("壁蹴り", "壁に触れて空中で[" + jump + "]。着地まで3回。");
 		move("滑空", "空中で[" + jump + "]を押し続ける。" + Guide.num(3 * stat.applyAsDouble(Stat.GLIDE_TIME)) + "秒。");
+		move("受け身", "[" + sprint + "]を短く押すか[" + PanelInit.keyName(MoveClientInit.ROLL_KEY) + "]。約5m転がり、出だしの0.3秒ほどは敵の攻撃が当たらない。");
+		move("糸吊り", "空中で[" + PanelInit.keyName(o.keyUse) + "]。操り糸に吊られ、約3秒ゆっくり落ちながら狙える。");
 		text("移動技の直後は落下の傷を受けにくい。足音は歩き6m・走り12m・しゃがみ1m・滑り8m（歯車で"
 			+ Guide.num(stat.applyAsDouble(Stat.NOISE) * 100) + "%）。", Pen.SOFT, 0);
 		gap(5);
@@ -281,6 +283,7 @@ final class Pages {
 		for (int i = 0; i < MoveClientInit.ABILITY_KEYS.length; i++) {
 			key("道具" + (i + 1), PanelInit.keyName(MoveClientInit.ABILITY_KEYS[i]));
 		}
+		key("受け身", PanelInit.keyName(MoveClientInit.ROLL_KEY));
 		key("手帳", PanelInit.keyName(o.keyInventory));
 		key("歯車盤", PanelInit.keyName(MoveClientInit.BOARD_KEY));
 		named("肩の切り替え", "key.karakuri.shoulder");

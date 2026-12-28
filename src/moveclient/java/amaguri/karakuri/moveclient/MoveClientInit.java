@@ -18,6 +18,8 @@ import net.minecraft.client.Minecraft;
 public final class MoveClientInit {
 	/** 歯車盤のキー（画面を開くのは ui 担当）。 */
 	public static KeyMapping BOARD_KEY;
+	/** 受け身のキー（ダッシュキーを短く押しても出る）。 */
+	public static KeyMapping ROLL_KEY;
 	/** 道具のキー（外装の道具1〜4）。 */
 	public static KeyMapping[] ABILITY_KEYS;
 
@@ -34,6 +36,7 @@ public final class MoveClientInit {
 			ABILITY_KEYS[i] = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.karakuri.skill" + (i + 1), InputConstants.Type.KEYSYM, codes[i], category));
 		}
+		ROLL_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.karakuri.roll", InputConstants.Type.KEYSYM, InputConstants.KEY_LALT, category));
 		BOARD_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.karakuri.board", InputConstants.Type.KEYSYM, InputConstants.KEY_G, category));
 		ClientTickEvents.START_CLIENT_TICK.register(MoveClientInit::tick);
 	}

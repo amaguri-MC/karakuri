@@ -16,6 +16,17 @@ public final class MoveMath {
 	public static final int GLIDE_HOLD_TICKS = 5;
 	public static final int GLIDE_TICKS = 60;
 	public static final double GLIDE_FALL = 0.08;
+	/** 受け身: 約5ブロックを0.5秒で転がる。出だしは攻撃が当たらない。 */
+	public static final int ROLL_TICKS = 10;
+	public static final double ROLL_SPEED = 0.5;
+	public static final int ROLL_DODGE_TICKS = 7;
+	public static final int ROLL_COOLDOWN = 18;
+	/** ダッシュキーをこの長さ以内で離したら受け身。 */
+	public static final int ROLL_TAP_TICKS = 4;
+	/** 糸吊り: 空中で構えると、ゆっくり落ちる。 */
+	public static final int HANG_TICKS = 60;
+	public static final double HANG_FALL = 0.035;
+	public static final double HANG_DRAG = 0.9;
 	/** 体の動きの長さ（tick）。 */
 	public static final int DOUBLE_JUMP_ANIM = 14;
 	public static final int WALL_KICK_ANIM = 10;

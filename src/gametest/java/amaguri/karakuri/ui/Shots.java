@@ -188,6 +188,31 @@ public class Shots implements FabricClientGameTest {
 				c.getInput().releaseKey(o -> o.keySprint);
 				c.waitTicks(20);
 			}
+			// 受け身と糸吊り
+			c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(0));
+			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 9.5, java.util.Set.of(), 0f, 6f, true));
+			c.waitTicks(20);
+			c.getInput().holdKey(o -> o.keyUp);
+			c.waitTicks(5);
+			c.getInput().holdKeyFor(o -> o.keySprint, 2);
+			c.waitTicks(3);
+			c.takeScreenshot("roll_a");
+			c.waitTicks(3);
+			c.takeScreenshot("roll_b");
+			c.getInput().releaseKey(o -> o.keyUp);
+			c.waitTicks(25);
+			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 36.5, java.util.Set.of(), 0f, 6f, true));
+			c.waitTicks(20);
+			c.getInput().holdKeyFor(o -> o.keyJump, 2);
+			c.waitTicks(5);
+			c.getInput().holdKey(o -> o.keyUse);
+			double[] ya = {c.computeOnClient(mc -> mc.player.getY())};
+			c.waitTicks(16);
+			c.takeScreenshot("hang");
+			double yb = c.computeOnClient(mc -> mc.player.getY());
+			amaguri.karakuri.Karakuri.LOGGER.info("SHOTS hang dy={}", yb - ya[0]);
+			c.getInput().releaseKey(o -> o.keyUse);
+			c.waitTicks(30);
 			// 練習人形を実際に撃つ・斬る
 			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 38.0, java.util.Set.of(), 0f, 4f, true));
 			for (int slot = 0; slot < 3; slot++) {

@@ -31,7 +31,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 /** 移動技の受付・落下無効・歯車の属性反映。 */
 final class MoveServer {
 	/** 技ごとの最短間隔（tick）。順番は MovePayload の番号。 */
-	private static final int[] COOLDOWN = {10, 10, 5, 2, 2, 0};
+	private static final int[] COOLDOWN = {10, 10, 5, 2, 2, 0, MoveMath.ROLL_COOLDOWN - 2, 2, 0};
 
 	static final class State {
 		final long[] nextMove = new long[COOLDOWN.length];
@@ -43,6 +43,9 @@ final class MoveServer {
 		int doubles;
 		int kicks;
 		int glided;
+		long dodgeUntil;
+		boolean hanging;
+		int hung;
 		/** 最後に接地していた tick。 */
 		long groundAt = -1000;
 		float energy = 100f;
@@ -68,9 +71,12 @@ final class MoveServer {
 		ServerPlayNetworking.registerGlobalReceiver(MovePayload.TYPE, (p, c) -> handle(c.player(), p.move()));
 		ServerTickEvents.END_SERVER_TICK.register(MoveServer::tick);
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-			if (!(entity instanceof ServerPlayer player) || !source.is(DamageTypeTags.IS_FALL)) return true;
+			if (!(entity instanceof ServerPlayer player)) return true;
 			State s = STATES.get(player.getUUID());
-			return s == null || !(now <= s.safeUntil || s.gliding && now <= s.glideUntil);
+			// 受け身の出だしは、相手のいる攻撃が当たらない
+			if (s != null && now < s.dodgeUntil && source.getEntity() != null) return false;
+			if (!source.is(DamageTypeTags.IS_FALL)) return true;
+			return s == null || !(now <= s.safeUntil || s.hanging || s.gliding && now <= s.glideUntil);
 		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) clear(player.getUUID());
@@ -97,13 +103,19 @@ final class MoveServer {
 		State s = state(player);
 		if (now < s.nextMove[move]) return;
 		if (player.onGround()) s.groundAt = now;
-		if (move <= 1 && now - s.groundAt > 6) return;
+		if ((move <= 1 || move == 6) && now - s.groundAt > 6) return;
+		if (move >= 6 && !amaguri.karakuri.Realms.ours(player.level())) return;
+		if (move == 7 && s.hung >= MoveMath.HANG_TICKS + 10) return;
 		if (move == 2 && s.doubles >= 1 || move == 3 && s.kicks >= MoveMath.MAX_WALL_KICKS) return;
 		int glideMax = MoveMath.glideTicks(Loadout.stat(player, Stat.GLIDE_TIME)) + 10;
 		if (move == 4 && s.glided >= glideMax) return;
 		s.nextMove[move] = now + COOLDOWN[move];
 		if (move == 2) s.doubles++;
 		if (move == 3) s.kicks++;
+		if (move == 8) {
+			unhang(player, s);
+			return;
+		}
 		if (move == 5) {
 			if (s.gliding) {
 				s.gliding = false;
@@ -130,6 +142,16 @@ final class MoveServer {
 				effect(player, 8, SoundEvents.PHANTOM_FLAP, 0.4f, 1.6f);
 				Anim.play(player, Anim.DOUBLE_JUMP, MoveMath.DOUBLE_JUMP_ANIM, 0);
 			}
+			case 6 -> {
+				s.dodgeUntil = now + MoveMath.ROLL_DODGE_TICKS;
+				effect(player, 8, SoundEvents.WOOL_STEP, 0.8f, 0.9f);
+				Anim.play(player, Anim.ROLL, MoveMath.ROLL_TICKS, 0);
+			}
+			case 7 -> {
+				s.hanging = true;
+				player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.CROSSBOW_LOADING_MIDDLE, SoundSource.PLAYERS, 0.5f, 1.5f);
+				Anim.play(player, Anim.HANG, MoveMath.HANG_TICKS + 10 - s.hung, 0);
+			}
 			case 3 -> {
 				effect(player, 8, SoundEvents.WOOL_STEP, 0.8f, 1.4f);
 				Anim.play(player, Anim.WALL_KICK, MoveMath.WALL_KICK_ANIM, 0);
@@ -141,6 +163,13 @@ final class MoveServer {
 				Anim.play(player, Anim.GLIDE, (int) (s.glideUntil - now), 0);
 			}
 		}
+	}
+
+	private static void unhang(ServerPlayer player, State s) {
+		if (!s.hanging) return;
+		s.hanging = false;
+		s.safeUntil = now + 30;
+		Anim.play(player, Anim.NONE, 0, 0);
 	}
 
 	private static void effect(ServerPlayer player, int count, SoundEvent sound, float volume, float pitch) {
@@ -158,6 +187,12 @@ final class MoveServer {
 				s.doubles = 0;
 				s.kicks = 0;
 				s.glided = 0;
+				unhang(player, s);
+				s.hung = 0;
+			}
+			if (s.hanging) {
+				if (++s.hung > MoveMath.HANG_TICKS + 10) unhang(player, s);
+				else player.resetFallDistance();
 			}
 			if (s.gliding) {
 				s.glided++;

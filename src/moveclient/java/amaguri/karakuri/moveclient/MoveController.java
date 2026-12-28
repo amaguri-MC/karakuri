@@ -27,11 +27,20 @@ final class MoveController {
 	private static int airHold = -1;
 	private static int glideUsed;
 	private static boolean gliding;
+	private static int sprintHeld;
+	private static int rollLeft;
+	private static int rollWait;
+	private static Vec3 rollDir = Vec3.ZERO;
+	private static boolean hanging;
+	private static int hangUsed;
+	private static int airTicks;
 
 	private MoveController() {}
 
 	static void cancel() {
 		stopGlide();
+		stopHang();
+		rollLeft = 0;
 		slideLeft = 0;
 		bigJump = false;
 		airHold = -1;
@@ -42,6 +51,13 @@ final class MoveController {
 		doubleUsed = false;
 		wallKicks = 0;
 		glideUsed = 0;
+		hangUsed = 0;
+	}
+
+	private static void stopHang() {
+		if (!hanging) return;
+		hanging = false;
+		send(8);
 	}
 
 	private static void send(int move) {
@@ -56,6 +72,9 @@ final class MoveController {
 			case 2 -> Anims.local(Anim.DOUBLE_JUMP, MoveMath.DOUBLE_JUMP_ANIM, 0);
 			case 3 -> Anims.local(Anim.WALL_KICK, MoveMath.WALL_KICK_ANIM, 0);
 			case 4 -> Anims.local(Anim.GLIDE, MoveMath.glideTicks(Loadout.stat(p, Stat.GLIDE_TIME)), 0);
+			case 6 -> Anims.local(Anim.ROLL, MoveMath.ROLL_TICKS, 0);
+			case 7 -> Anims.local(Anim.HANG, MoveMath.HANG_TICKS - hangUsed, 0);
+			case 8 -> Anims.localStop(Anim.HANG);
 			default -> Anims.localStop(Anim.GLIDE);
 		}
 	}
@@ -71,6 +90,8 @@ final class MoveController {
 		if (p != last) {
 			last = p;
 			gliding = false;
+			hanging = false;
+			sprintHeld = 0;
 			reset();
 		}
 		if (p == null || mc.level == null || mc.isPaused()) return;
@@ -82,6 +103,17 @@ final class MoveController {
 		boolean shiftPressed = mc.options.toggleCrouch().get() ? shift != prevShift : shift && !prevShift;
 		prevJump = jump;
 		prevShift = shift;
+		// 受け身: 専用キーか、ダッシュキーを短く押して離した時（切り替え方式では専用キーだけ）
+		boolean roll = false;
+		while (MoveClientInit.ROLL_KEY.consumeClick()) roll = true;
+		if (!mc.options.toggleSprint().get()) {
+			if (mc.options.keySprint.isDown()) sprintHeld++;
+			else {
+				roll |= sprintHeld > 0 && sprintHeld <= MoveMath.ROLL_TAP_TICKS;
+				sprintHeld = 0;
+			}
+		}
+		if (rollWait > 0) rollWait--;
 
 		if (p.getAbilities().flying || p.isPassenger() || p.isInWater() || p.isInLava()
 			|| p.isFallFlying() || p.isSpectator() || p.onClimbable()) {
@@ -101,6 +133,18 @@ final class MoveController {
 			glideUsed = 0;
 			airHold = -1;
 			bigJump = false;
+			stopHang();
+			hangUsed = 0;
+		}
+		airTicks = ground ? 0 : airTicks + 1;
+
+		if (roll && ground && rollWait == 0 && amaguri.karakuri.Realms.ours(mc.level)
+			&& !p.hasEffect(net.minecraft.world.effect.MobEffects.SLOWNESS)) {
+			rollDir = inputDirection(p);
+			rollLeft = MoveMath.ROLL_TICKS;
+			rollWait = MoveMath.ROLL_COOLDOWN;
+			slideLeft = 0;
+			send(6);
 		}
 
 		if (ground && shiftPressed && p.isSprinting() && slideLeft == 0
@@ -140,6 +184,17 @@ final class MoveController {
 			}
 		}
 
+		if (rollLeft > 0) {
+			if (slideLeft > 0 || !ground) {
+				rollLeft = 0;
+			} else {
+				rollLeft--;
+				Vec3 input = inputAcceleration(p, shift);
+				p.setDeltaMovement(rollDir.x * MoveMath.ROLL_SPEED - input.x, p.getDeltaMovement().y,
+					rollDir.z * MoveMath.ROLL_SPEED - input.z);
+			}
+		}
+
 		if (slideLeft > 0) {
 			if (!ground || p.horizontalCollision) {
 				slideLeft = 0;
@@ -151,12 +206,40 @@ final class MoveController {
 			}
 		}
 
-		tickGlide(p, ground, jump);
+		tickHang(mc, p, ground);
+		if (!hanging) tickGlide(p, ground, jump);
 
 		if (bigJump && !ground) {
 			if (p.horizontalCollision) bigJump = false;
 			else p.setDeltaMovement(bigVelocity.x, p.getDeltaMovement().y, bigVelocity.z);
 		}
+	}
+
+	/** 糸吊り: 空中で武器を構えている間、操り糸に吊られてゆっくり落ちる。 */
+	private static void tickHang(Minecraft mc, LocalPlayer p, boolean ground) {
+		boolean want = !ground && airTicks > 2 && mc.options.keyUse.isDown() && hangUsed < MoveMath.HANG_TICKS
+			&& amaguri.karakuri.Realms.ours(mc.level) && amaguri.karakuri.weapon.WeaponInit.of(p.getMainHandItem()) != null;
+		if (!want) {
+			stopHang();
+			return;
+		}
+		if (!hanging) {
+			hanging = true;
+			stopGlide();
+			bigJump = false;
+			send(7);
+		}
+		hangUsed++;
+		Vec3 v = p.getDeltaMovement();
+		p.setDeltaMovement(v.x * MoveMath.HANG_DRAG, v.y > 0 ? v.y * 0.75 : Math.max(v.y, -MoveMath.HANG_FALL), v.z * MoveMath.HANG_DRAG);
+	}
+
+	/** 入力している向き（入力が無ければ視線の向き）。 */
+	private static Vec3 inputDirection(LocalPlayer p) {
+		Vec3 a = inputAcceleration(p, false);
+		if (a.lengthSqr() > 1.0e-8) return a.normalize();
+		double yaw = Math.toRadians(p.getYRot());
+		return new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
 	}
 
 	private static void tickGlide(LocalPlayer p, boolean ground, boolean jump) {

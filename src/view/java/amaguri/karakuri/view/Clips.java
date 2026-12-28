@@ -167,6 +167,71 @@ final class Clips {
 			0.7 HEAD 30 0 0
 			1 HEAD 0 0 0
 			"""));
+		ALL.put("ROLL", Clip.body(true, 0, 0, 0.8, """
+			0 RKNEE 20 0 0
+			0.25 RKNEE 112 0 0 O
+			0.7 RKNEE 106 0 0
+			1 RKNEE 24 0 0
+			0 LKNEE 20 0 0
+			0.25 LKNEE 112 0 0 O
+			0.7 LKNEE 106 0 0
+			1 LKNEE 18 0 0
+			0 RELBOW 0 0 0
+			0.25 RELBOW 34 0 0 O
+			0.7 RELBOW 34 0 0
+			1 RELBOW -24 0 0
+			0 LELBOW 0 0 0
+			0.25 LELBOW 34 0 0 O
+			0.7 LELBOW 34 0 0
+			1 LELBOW -24 0 0
+			0 ROOT 0 0 0
+			0.12 ROOT 30 0 0 0 7 0 O
+			0.45 ROOT 170 0 0 0 8 0 L
+			0.82 ROOT 330 0 0 0 6 0 L
+			1 ROOT 360 0 0 0 0 0 O
+			0 TORSO 6 0 0
+			0.25 TORSO 52 0 0 O
+			0.7 TORSO 48 0 0
+			1 TORSO 6 0 0
+			0 RLEG -20 0 3
+			0.25 RLEG -122 0 5 0 -2 -3 O
+			0.7 RLEG -112 0 5 0 -2 -3
+			1 RLEG -30 0 5
+			0 LLEG 16 0 -3
+			0.25 LLEG -116 0 -5 0 -2 -3 O
+			0.7 LLEG -106 0 -5 0 -2 -3
+			1 LLEG 14 0 -5
+			0 RARM -84 0 14
+			0.25 RARM -58 -8 10 O
+			0.7 RARM -54 -8 10
+			1 RARM -30 0 66 O
+			0 LARM -84 0 -14
+			0.25 LARM -58 8 -10 O
+			0.7 LARM -54 8 -10
+			1 LARM -30 0 -66 O
+			0 HEAD 0 0 0
+			0.3 HEAD 34 0 0
+			0.7 HEAD 30 0 0
+			1 HEAD 0 0 0
+			"""));
+		// 糸吊り: 腕は構えに任せ、背から吊られて脚を垂らす
+		ALL.put("HANG", Clip.body(false, 36, 0, 0.7, """
+			0 ROOT 8 0 -3 0 -1 0
+			0.5 ROOT 5 0 3 0 0 0
+			1 ROOT 8 0 -3 0 -1 0
+			0 RKNEE 26 0 0
+			0.5 RKNEE 36 0 0
+			1 RKNEE 26 0 0
+			0 LKNEE 78 0 0
+			0.5 LKNEE 66 0 0
+			1 LKNEE 78 0 0
+			0 RLEG 10 0 5
+			0.5 RLEG 4 0 5
+			1 RLEG 10 0 5
+			0 LLEG -44 0 -6
+			0.5 LLEG -36 0 -6
+			1 LLEG -44 0 -6
+			"""));
 		ALL.put("WALL_KICK", Clip.body(false, 0, 0, 0.7, """
 			0 RKNEE 104 0 0
 			0.3 RKNEE 4 0 0 O
