@@ -509,12 +509,12 @@ final class Job {
 				});
 			}
 			case ALARM -> {
-				if (alert != Alert.ALARM) {
+				if (alert != Alert.ALARM && !ringing) {
 					telop(p, "警報盤：いまは静かだ", 0);
 					return;
 				}
 				hack(p, ringing ? 1 : 2, ringing ? "半鐘の錠" : "警報盤", (who, ok) -> {
-					if (!ok || alert != Alert.ALARM) return;
+					if (!ok || alert != Alert.ALARM && !ringing) return;
 					ringing = false;
 					stopRunner();
 					nextRunner = age + 20 * 20;
@@ -904,6 +904,7 @@ final class Job {
 			} else if (runner.position().distanceTo(runnerTo) < 2.2) {
 				stopRunner();
 				ringing = true;
+				alert = Alert.ALARM;
 				nextHelp = age + 5 * 20;
 				telopAll("半鐘が鳴った！ 錠で止めるまで増援が来る", 2);
 				for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.BELL_BLOCK, 0.6f);
