@@ -1,7 +1,9 @@
 package amaguri.karakuri.loot;
 
 import amaguri.karakuri.GuardKind;
+import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Realms;
+import amaguri.karakuri.Stat;
 import amaguri.karakuri.move.MoveInit;
 import java.util.HashMap;
 import java.util.List;
@@ -141,7 +143,8 @@ public final class Crates {
 		float max = player == null ? 20 : player.getMaxHealth();
 		float energy = player == null ? LootRules.MAX_ENERGY : MoveInit.energy(player);
 		Vec3 at = Vec3.atBottomCenterOf(pos).add(0, tall ? 0.9 : 0.5, 0);
-		for (LootKind kind : LootRules.roll(random::nextDouble, health, max, energy, rare)) scatter(level, at, kind);
+		double luck = player == null ? 1 : Loadout.stat(player, Stat.LUCK);
+		for (LootKind kind : LootRules.roll(random::nextDouble, health, max, energy, rare, luck)) scatter(level, at, kind);
 	}
 
 	/** 玉を1つ弾けさせる。油と歯車は1人に1つずつ。 */

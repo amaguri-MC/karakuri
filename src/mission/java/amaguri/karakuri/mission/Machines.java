@@ -356,7 +356,7 @@ final class Machines {
 		double half = g.size() / 2 + 0.2;
 		AABB under = new AABB(at.x - half, at.y - 1.2, at.z - half, at.x + half, at.y + g.reach() * MissionRules.hammer(t) + 0.5, at.z + half);
 		for (ServerPlayer p : players) if (p.getBoundingBox().intersects(under)) {
-			p.hurtServer(level, level.damageSources().generic(), 8f);
+			p.hurtServer(level, level.damageSources().generic(), 8f * (float) amaguri.karakuri.Loadout.stat(p, amaguri.karakuri.Stat.DAMAGE_TAKEN));
 			fling(p, at);
 		}
 		// 人形も巻き込まれる（おびき寄せる楽しみ）

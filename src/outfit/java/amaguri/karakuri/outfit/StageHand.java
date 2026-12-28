@@ -1,7 +1,9 @@
 package amaguri.karakuri.outfit;
 
+import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Outfit;
 import amaguri.karakuri.Realms;
+import amaguri.karakuri.Tune;
 import amaguri.karakuri.boss.BossEntity;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.loot.Crates;
@@ -43,7 +45,7 @@ final class StageHand {
 	}
 
 	static boolean use(ServerPlayer p, int skill) {
-		if (!Realms.ours(p.level())) return false;
+		if (!Realms.ours(p.level())) return Marks.no("ここでは使えない");
 		return switch (skill) {
 			case 0 -> rise(p);
 			case 1 -> pit(p);
@@ -54,24 +56,24 @@ final class StageHand {
 
 	// ===== せり上がり =====
 
-	/** 照準が見える床（12m以内）ならそこへ、そうでなければ足元の床へ。 */
+	/** 下を狙っていればその床（12m以内）、そうでなければ足元の床から。 */
 	private static boolean rise(ServerPlayer p) {
-		if (p.isPassenger()) return false;
+		if (p.isPassenger()) return Marks.no("ここでは使えない");
 		ServerLevel level = p.level();
 		// 前のせりは先に下ろす（置き場所の空きを見る前に）
 		Effects.drop(Riser.class, p.getUUID());
 		Vec3 eye = p.getEyePosition();
-		BlockHitResult hit = Trick.clip(level, eye, eye.add(amaguri.karakuri.Aim.dir(p).scale(InkMath.RISER_RANGE)), p);
-		BlockPos floor;
-		if (hit.getType() != HitResult.Type.MISS && hit.getDirection() == Direction.UP && hit.getLocation().subtract(p.position()).horizontalDistance() > 1.5) {
-			floor = hit.getBlockPos();
-		} else {
+		BlockHitResult hit = Trick.clip(level, eye, eye.add(amaguri.karakuri.Aim.dir(p).scale(SkillMath.riserRange(Tune.of(p)))), p);
+		Riser r = null;
+		// ふつうに前を見ている時は足元。はっきり下を狙った時だけ、その床へ
+		if (hit.getType() != HitResult.Type.MISS && hit.getDirection() == Direction.UP
+			&& InkMath.aimsFloor(hit.getLocation().subtract(eye).normalize().y, hit.getLocation().subtract(p.position()).horizontalDistance())) r = Riser.plan(p, level, hit.getBlockPos());
+		if (r == null) {
 			Vec3 under = Trick.floor(level, p.position(), 3, p);
-			if (under == null) return false;
-			floor = BlockPos.containing(under.x, under.y - 0.01, under.z);
+			if (under == null) return Marks.no("足元に床がない");
+			r = Riser.plan(p, level, BlockPos.containing(under.x, under.y - 0.01, under.z));
 		}
-		Riser r = Riser.plan(p, level, floor);
-		if (r == null) return false;
+		if (r == null) return Marks.no("ここにはせりを出せない");
 		Effects.add(r);
 		r.start();
 		return true;
@@ -94,7 +96,7 @@ final class StageHand {
 		private int id = -1;
 
 		private Riser(ServerPlayer p, ServerLevel level, BlockPos base, List<BlockPos> columns, int mask, int height) {
-			super(p, InkMath.RISER_TICKS);
+			super(p, SkillMath.riserTicks(Tune.of(p)));
 			this.level = level;
 			this.base = base;
 			this.columns = columns;
@@ -105,22 +107,23 @@ final class StageHand {
 		/** 置ける柱を選ぶ。真ん中が使えない・狭すぎる・設備や扉口のそばなら null。 */
 		static Riser plan(ServerPlayer p, ServerLevel level, BlockPos floor) {
 			BlockPos base = floor.above();
+			int most = SkillMath.riserHeight(Tune.of(p));
 			if (MissionInit.doorway(level, Vec3.atBottomCenterOf(base))) return null;
-			for (BlockPos q : BlockPos.betweenClosed(base.offset(-2, -1, -2), base.offset(2, InkMath.RISER_HEIGHT, 2))) {
+			for (BlockPos q : BlockPos.betweenClosed(base.offset(-2, -1, -2), base.offset(2, most, 2))) {
 				BlockState s = level.getBlockState(q);
 				if (s.is(MansionBlocks.CONSOLE) || s.is(MansionBlocks.GATE) || s.is(MansionBlocks.VENT) || s.is(MansionBlocks.DRAFT)
 					|| s.getBlock() instanceof DoorBlock || s.getBlock() instanceof TrapDoorBlock || s.getBlock() instanceof LadderBlock) return null;
 			}
 			// 宝・昇降台・仕掛けは、飾りの実体で置いてある
-			AABB zone = new AABB(base).inflate(1, 0, 1).expandTowards(0, InkMath.RISER_HEIGHT, 0);
+			AABB zone = new AABB(base).inflate(1, 0, 1).expandTowards(0, most, 0);
 			if (!level.getEntitiesOfClass(Display.class, zone.inflate(0.5), d -> !(d instanceof Display.TextDisplay) && !d.entityTags().contains(Effects.TAG)).isEmpty()) return null;
 			if (!level.getEntitiesOfClass(BossEntity.class, zone).isEmpty()) return null;
 
-			int height = InkMath.RISER_HEIGHT, mask = 0;
+			int height = most, mask = 0;
 			List<BlockPos> columns = new ArrayList<>();
 			for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
 				BlockPos foot = base.offset(x, 0, z);
-				int room = level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP) ? space(level, foot) : 0;
+				int room = level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP) ? space(level, foot, most) : 0;
 				boolean center = x == 0 && z == 0;
 				if (center && room < 1) return null;
 				// 真ん中より低くしか上がれない柱は使わない（段を作らない）
@@ -132,18 +135,20 @@ final class StageHand {
 			}
 			for (Iterator<BlockPos> it = columns.iterator(); it.hasNext();) {
 				BlockPos foot = it.next();
-				if (space(level, foot) >= height) continue;
+				if (space(level, foot, most) >= height) continue;
 				it.remove();
 				mask &= ~(1 << foot.getX() - base.getX() + 1 + (foot.getZ() - base.getZ() + 1) * 3);
 			}
 			return columns.size() < 4 ? null : new Riser(p, level, base.immutable(), columns, mask, height);
 		}
 
-		/** 上に人が立てる分を残して、何段まで上がれるか。全部が空気の所だけ。 */
-		private static int space(ServerLevel level, BlockPos foot) {
-			int free = 0;
-			while (free < InkMath.RISER_HEIGHT + 2 && level.getBlockState(foot.above(free)).isAir()) free++;
-			return Math.max(0, free - 2);
+		/** 何段まで上がれるか。せりになる所は空気だけ、その上は跳ね上がった人の頭がつかえない3マスがあいていること。 */
+		private static int space(ServerLevel level, BlockPos foot, int most) {
+			int solid = 0, open = 0;
+			while (solid < most && level.getBlockState(foot.above(solid)).isAir()) solid++;
+			// 明かりなど、体の通る物は頭の上にあってよい
+			while (open < most + 3 && level.getBlockState(foot.above(open)).getCollisionShape(level, foot.above(open)).isEmpty()) open++;
+			return Math.max(0, Math.min(solid, open - 3));
 		}
 
 		void start() {
@@ -156,7 +161,7 @@ final class StageHand {
 					if (!Trick.fair(g) || g.isBoss()) continue;
 					g.getNavigation().stop();
 					g.drowse(40);
-					Trick.sly(level, owner(), g, InkMath.RISER_DAMAGE);
+					Trick.sly(level, owner(), g, tune.hit(InkMath.RISER_DAMAGE));
 				}
 				Vec3 v = e.getDeltaMovement();
 				e.setDeltaMovement(v.x * 0.4, up, v.z * 0.4);
@@ -164,7 +169,7 @@ final class StageHand {
 				e.resetFallDistance();
 			}
 			Vec3 at = Vec3.atBottomCenterOf(base);
-			Crates.blast(level, at.add(0, 0.6, 0), 1.6, owner(), InkMath.RISER_DAMAGE);
+			Crates.blast(level, at.add(0, 0.6, 0), 1.6, owner(), tune.hit(InkMath.RISER_DAMAGE));
 			Effects.particles(level, ParticleTypes.POOF, at.add(0, 0.1, 0), 24, 1.2, 0.02);
 			Effects.sound(level, at, SoundEvents.PISTON_EXTEND, 1.2f, 0.6f);
 			Effects.sound(level, at, SoundEvents.CHAIN_PLACE, 1.2f, 0.7f);
@@ -175,7 +180,7 @@ final class StageHand {
 		}
 
 		private boolean over(Entity e) {
-			for (BlockPos c : columns) if (new AABB(c).expandTowards(0, 1, 0).intersects(e.getBoundingBox())) return true;
+			for (BlockPos c : columns) if (new AABB(c).expandTowards(0, height - 1, 0).intersects(e.getBoundingBox())) return true;
 			return false;
 		}
 
@@ -183,6 +188,15 @@ final class StageHand {
 		boolean tick(ServerLevel level, ServerPlayer p) {
 			if (age == 6) Effects.sound(level, Vec3.atBottomCenterOf(base), SoundEvents.WOOD_PLACE, 1.4f, 0.5f);
 			if (age > duration - 12) return true;
+			// 頭を打つなどして乗りそこねた者を、もう一度押し上げる
+			if (age >= 12 && age <= 60 && age % 12 == 0) {
+				for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(base).inflate(1, 0, 1).expandTowards(0, height - 1.01, 0), e -> !e.isSpectator() && !e.isPassenger())) {
+					double left = base.getY() + height - e.getY();
+					if (left < 0.05 || !over(e) || e instanceof GuardEntity g && (g.isBoss() || !Trick.fair(g))) continue;
+					e.setDeltaMovement(0, MoveMath.velocityForHeight(left + 0.6), 0);
+					e.hurtMarked = true;
+				}
+			}
 			for (BlockPos c : columns) {
 				for (int i = 0; i < height && age >= InkMath.layerAt(i); i++) {
 					BlockPos at = c.above(i);
@@ -210,17 +224,18 @@ final class StageHand {
 
 	private static boolean pit(ServerPlayer p) {
 		ServerLevel level = p.level();
-		GuardEntity g = Targets.aimed(p, InkMath.PIT_RANGE);
+		double range = SkillMath.pitRange(Tune.of(p));
+		GuardEntity g = Targets.aimed(p, range);
 		if (g != null && (!Trick.fair(g) || g.onCeiling())) g = null;
 		Vec3 at;
 		if (g != null) {
 			at = Trick.floor(level, g.position(), 2.5, g);
 		} else {
 			Vec3 eye = p.getEyePosition();
-			BlockHitResult hit = Trick.clip(level, eye, eye.add(amaguri.karakuri.Aim.dir(p).scale(InkMath.PIT_RANGE)), p);
+			BlockHitResult hit = Trick.clip(level, eye, eye.add(amaguri.karakuri.Aim.dir(p).scale(range)), p);
 			at = hit.getType() == HitResult.Type.MISS || hit.getDirection() != Direction.UP ? null : hit.getLocation();
 		}
-		if (at == null) return false;
+		if (at == null) return Marks.no("狙った先に床がない");
 		if (g != null && !g.isBoss()) {
 			// 足元の板が動いて、よろける
 			g.getNavigation().stop();
@@ -236,20 +251,22 @@ final class StageHand {
 	private static final class Pit extends Effect {
 		private final ServerLevel level;
 		private final Vec3 at;
+		private final double radius;
 		private final int id;
 		private int opened = -1;
 		private final List<GuardEntity> falling = new ArrayList<>();
 
 		Pit(ServerPlayer p, Vec3 at) {
-			super(p, InkMath.PIT_TICKS + InkMath.PIT_CLOSE);
+			super(p, SkillMath.pitTicks(Tune.of(p)) + InkMath.PIT_CLOSE);
 			level = p.level();
 			this.at = at;
-			id = Trick.show(level, TrickPayload.PIT, 0, duration, at, Math.round(p.getYRot() / 90) * 90f, InkMath.PIT_RADIUS, 0);
+			radius = SkillMath.pitRadius(tune);
+			id = Trick.show(level, TrickPayload.PIT, 0, duration, at, Math.round(p.getYRot() / 90) * 90f, radius, 0);
 		}
 
 		private boolean on(GuardEntity g) {
 			Vec3 d = g.position().subtract(at);
-			return Trick.fair(g) && !g.onCeiling() && d.horizontalDistance() <= InkMath.PIT_RADIUS + (g.isBoss() ? g.getBbWidth() / 2 : 0.1) && Math.abs(d.y) < 1.2;
+			return Trick.fair(g) && !g.onCeiling() && d.horizontalDistance() <= radius + (g.isBoss() ? g.getBbWidth() / 2 : 0.1) && Math.abs(d.y) < 1.2;
 		}
 
 		@Override
@@ -257,8 +274,11 @@ final class StageHand {
 			for (GuardEntity g : falling) if (!g.isRemoved()) g.setPos(g.getX() + (at.x - g.getX()) * 0.2, g.getY() - 0.24, g.getZ() + (at.z - g.getZ()) * 0.2);
 			if (opened < 0) {
 				if (age < InkMath.PIT_ARM) return true;
-				if (age > InkMath.PIT_TICKS) return false;
-				List<GuardEntity> on = Targets.around(level, at, InkMath.PIT_RADIUS + 5);
+				if (age > duration - InkMath.PIT_CLOSE) {
+					Marks.miss(p, "落とし戸に誰も乗らなかった");
+					return false;
+				}
+				List<GuardEntity> on = Targets.around(level, at, radius + 5);
 				on.removeIf(g -> !on(g));
 				if (!on.isEmpty()) open(p, on);
 				return true;
@@ -272,14 +292,14 @@ final class StageHand {
 			Trick.move(level, id, at, 0, 1);
 			Effects.sound(level, at, SoundEvents.WOODEN_TRAPDOOR_OPEN, 1.6f, 0.5f);
 			Effects.sound(level, at, SoundEvents.CHAIN_FALL, 1.4f, 0.6f);
-			Crates.blast(level, at.add(0, 0.6, 0), InkMath.PIT_RADIUS, p, InkMath.PIT_DAMAGE);
+			Crates.blast(level, at.add(0, 0.6, 0), radius, p, tune.hit(InkMath.PIT_DAMAGE));
 			for (GuardEntity g : on) {
 				if (g.isBoss()) {
 					// 親方は落ちない。踏み抜いた分だけ
-					Trick.hit(level, p, g, InkMath.PIT_BOSS);
+					Trick.hit(level, p, g, tune.hit(InkMath.PIT_BOSS, true));
 					continue;
 				}
-				Trick.sly(level, p, g, InkMath.PIT_DAMAGE);
+				Trick.sly(level, p, g, tune.hit(InkMath.PIT_DAMAGE));
 				if (g.isDeadOrDying()) {
 					// 倒れた後の体だけを床の下へ沈める（倒した数や落とし物は、もう済んでいる）
 					g.noPhysics = true;
@@ -312,9 +332,10 @@ final class StageHand {
 	// ===== どんでん返し =====
 
 	private static boolean swap(ServerPlayer p) {
-		if (p.isPassenger() || Effects.has(Swap.class, p.getUUID())) return false;
-		GuardEntity g = Targets.aimed(p, InkMath.SWAP_RANGE);
-		if (g == null || !Swap.can(p, g)) return false;
+		if (p.isPassenger() || Effects.has(Swap.class, p.getUUID())) return Marks.no("");
+		GuardEntity g = Targets.aimed(p, SkillMath.swapRange(Tune.of(p)));
+		if (g == null) return false;
+		if (!Swap.can(p, g)) return Marks.no(g.isBoss() ? "親方とは入れ替われない" : "入れ替わる空きがない");
 		Effects.add(new Swap(p, g));
 		Effects.sound(p.level(), p.position(), SoundEvents.BARREL_OPEN, 1f, 0.7f);
 		return true;
@@ -323,9 +344,11 @@ final class StageHand {
 	/** 両方の足元から回り戸が立ち、半回転した所で入れ替わる。間に合わなければ力は戻る。 */
 	private static final class Swap extends Effect {
 		private final GuardEntity guard;
+		private final int cost;
 
 		Swap(ServerPlayer p, GuardEntity guard) {
 			super(p, 20);
+			cost = Loadout.cost(p, Outfit.STAGE.skills[2]);
 			this.guard = guard;
 			float yaw = Trick.yaw(guard.position().subtract(p.position()));
 			Trick.show(p.level(), TrickPayload.PANEL, p.getId(), 15, p.position(), yaw, 1, 0);
@@ -347,9 +370,11 @@ final class StageHand {
 		boolean tick(ServerLevel level, ServerPlayer p) {
 			if (age < InkMath.SWAP_AT) return true;
 			Vec3 here = p.position(), there = guard.position();
-			Vec3 to = can(p, guard) && p.hasLineOfSight(guard) && here.distanceToSqr(there) < 24 * 24 ? stand(p, guard) : null;
+			double far = SkillMath.swapRange(tune) + 4;
+			Vec3 to = can(p, guard) && p.hasLineOfSight(guard) && here.distanceToSqr(there) < far * far ? stand(p, guard) : null;
 			if (to == null || !p.teleportTo(level, there.x, there.y, there.z, Set.<Relative>of(), p.getYRot(), p.getXRot(), false)) {
-				MoveInit.addEnergy(p, Outfit.STAGE.skills[2].cost());
+				MoveInit.addEnergy(p, cost);
+				Marks.miss(p, "間に合わなかった（力は戻った）");
 				return false;
 			}
 			p.resetFallDistance();
@@ -360,7 +385,10 @@ final class StageHand {
 			guard.setYHeadRot(yaw);
 			guard.setYBodyRot(yaw);
 			guard.setFace(yaw);
-			guard.drowse(30);
+			guard.drowse(SkillMath.swapDaze(tune));
+			Marks.good(p, "入れ替わった");
+			float hurt = SkillMath.swapHurt(tune);
+			if (hurt > 0) Trick.sly(level, p, guard, hurt);
 			Effects.sound(level, there, SoundEvents.BAMBOO_WOOD_DOOR_CLOSE, 1f, 0.8f);
 			Effects.sound(level, to, SoundEvents.BAMBOO_WOOD_DOOR_CLOSE, 1f, 0.6f);
 			return false;
@@ -370,7 +398,7 @@ final class StageHand {
 	// ===== 大詰め =====
 
 	private static boolean finale(ServerPlayer p) {
-		if (Effects.has(Finale.class, p.getUUID())) return false;
+		if (Effects.has(Finale.class, p.getUUID())) return Marks.no("まだ続いている");
 		Effects.add(new Finale(p));
 		return true;
 	}
@@ -379,6 +407,7 @@ final class StageHand {
 	private static final class Finale extends Effect {
 		private final ServerLevel level;
 		private final Vec3 at;
+		private final double radius;
 		private final int id;
 		private boolean done;
 
@@ -387,16 +416,17 @@ final class StageHand {
 			level = p.level();
 			Vec3 floor = Trick.floor(level, p.position(), 6, p);
 			at = floor != null ? floor : p.position();
-			id = Trick.show(level, TrickPayload.CURTAIN, p.getId(), InkMath.FINALE_OPEN, at, p.getYRot(), InkMath.FINALE_RADIUS, 0);
+			radius = SkillMath.finaleRadius(tune);
+			id = Trick.show(level, TrickPayload.CURTAIN, p.getId(), InkMath.FINALE_OPEN, at, p.getYRot(), radius, 0);
 		}
 
 		/** 幕の内か。壁の向こうには効かない。 */
 		private List<GuardEntity> cast(ServerPlayer p) {
 			Vec3 eye = at.add(0, 1.6, 0);
-			List<GuardEntity> out = Targets.around(level, at, InkMath.FINALE_RADIUS + 4);
+			List<GuardEntity> out = Targets.around(level, at, radius + 4);
 			out.removeIf(g -> {
 				Vec3 d = g.position().subtract(at);
-				return !Trick.fair(g) || d.horizontalDistance() > InkMath.FINALE_RADIUS || Math.abs(d.y) > 6
+				return !Trick.fair(g) || d.horizontalDistance() > radius || Math.abs(d.y) > 6
 					|| !Effects.visible(level, eye, Targets.center(g), p) && !Effects.visible(level, eye, g.getEyePosition(), p);
 			});
 			return out;
@@ -414,12 +444,18 @@ final class StageHand {
 		@Override
 		void finish(ServerLevel level, ServerPlayer p) {
 			done = true;
+			if (cast(p).isEmpty()) Marks.miss(p, "幕の内に人形がいなかった");
 			for (GuardEntity g : cast(p)) {
-				Trick.hit(level, p, g, InkMath.FINALE_DAMAGE);
-				if (g.isBoss()) g.drowse(60);
-				else g.topple();
+				Trick.hit(level, p, g, tune.hit(InkMath.FINALE_DAMAGE, g.isBoss()));
+				if (g.isBoss()) {
+					g.drowse(SkillMath.finaleDaze(tune));
+				} else {
+					g.topple();
+					int linger = SkillMath.finaleLinger(tune);
+					if (linger > 0) g.drowse(linger);
+				}
 			}
-			Crates.blast(level, at.add(0, 1.2, 0), InkMath.FINALE_RADIUS, p, InkMath.FINALE_DAMAGE);
+			Crates.blast(level, at.add(0, 1.2, 0), radius, p, tune.hit(InkMath.FINALE_DAMAGE));
 			Effects.sound(level, at.add(0, 1.5, 0), SoundEvents.NOTE_BLOCK_HAT.value(), 3f, 0.55f);
 			Effects.sound(level, at.add(0, 1.5, 0), SoundEvents.NOTE_BLOCK_BASEDRUM.value(), 3f, 0.6f);
 			Effects.sound(level, at.add(0, 1.5, 0), SoundEvents.CHAIN_BREAK, 2f, 0.6f);

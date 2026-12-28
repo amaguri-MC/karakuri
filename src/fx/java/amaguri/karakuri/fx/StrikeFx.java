@@ -91,7 +91,7 @@ public final class StrikeFx {
 			case UCHIDE -> mallets(s, own, heavy, air, stage, level, front, right, color);
 			case JUSSHAKU -> ruler(s, heavy, air, stage, level, front, right, color);
 			case HITOFUDE -> {
-				List<Vec3> line = StrikeRules.ink(s.kind(), stage, s.from(), s.to());
+				List<Vec3> line = StrikeRules.ink(s.kind(), stage, s.from(), s.to(), s.reach());
 				long now = HitStop.now();
 				Effects.push(STROKES, new Stroke(line, now, now + StrikeRules.inkDelay(s.kind()) * 50L, heavy ? 0.36 : 0.29), MAX);
 				Effects.chips(line.get(line.size() - 1), 6, INK);
@@ -105,21 +105,22 @@ public final class StrikeFx {
 	private static void mallets(ShotPayload s, boolean own, boolean heavy, boolean air, int stage, int level, Vec3 front, Vec3 right, int color) {
 		int hot = blend(color, 0xFF5A28, level / (double) StrikeRules.HEAT_MAX);
 		Vec3 up = new Vec3(0, 1, 0);
+		double far = s.reach();
 		boolean jackpot = s.kind() == ShotPayload.COMBO && stage >= 3 && level >= StrikeRules.HEAT_MAX;
 		if (heavy || air || stage >= 3) {
 			// 二本を並べて縦に落とす
 			for (int side = -1; side <= 1; side += 2) {
 				Vec3 f = front.add(right.scale(0.2 * side)).normalize();
-				Effects.arc(s.entity(), 1.1, f, up, 0.9, 2.5, Math.toRadians(120), Math.toRadians(-60), hot, 80, 240);
+				Effects.arc(s.entity(), 1.1, f, up, 0.9 * far, 2.5 * far, Math.toRadians(120), Math.toRadians(-60), hot, 80, 240);
 			}
 		} else {
 			double side = stage == 2 ? -1 : 1;
 			Vec3 v = right.scale(0.55 * side).add(up.scale(0.83)).normalize();
-			Effects.arc(s.entity(), 1.1, front, v, 0.9, 2.3, Math.toRadians(95), Math.toRadians(-55), hot, 60, 190);
+			Effects.arc(s.entity(), 1.1, front, v, 0.9 * far, 2.3 * far, Math.toRadians(95), Math.toRadians(-55), hot, 60, 190);
 		}
 		Vec3 at = s.from().add(front.scale(1.8));
 		if (heavy || jackpot || air) {
-			double r = heavy ? StrikeRules.SLAM_HEAVY_RADIUS : StrikeRules.SLAM_RADIUS;
+			double r = (heavy ? StrikeRules.SLAM_HEAVY_RADIUS : StrikeRules.SLAM_RADIUS) * far;
 			Effects.push(SHARDS, new Shards(at.add(0, 0.02, 0), r, HitStop.now(), 0x9A6B3C, heavy ? 16 : 11), MAX);
 			Effects.push(SHARDS, new Shards(at.add(0, 0.02, 0), r * 0.55, HitStop.now() + 35, 0xE8B84C, heavy ? 9 : 6), MAX);
 			Effects.flash(at.add(0, 0.3, 0), heavy ? 1.1f : 0.8f, 0xFFD070, 130);
@@ -135,13 +136,13 @@ public final class StrikeFx {
 
 	private static void ruler(ShotPayload s, boolean heavy, boolean air, int stage, int level, Vec3 front, Vec3 right, int color) {
 		if (air || s.kind() == ShotPayload.COMBO && stage == 2) {
-			double reach = air ? 4.5 : 5, half = air ? Math.PI : Math.toRadians(60);
+			double reach = (air ? 4.5 : 5) * s.reach(), half = air ? Math.PI : Math.toRadians(60);
 			Effects.arc(s.entity(), air ? 1.6 : 1.1, front, right.scale(air ? 1 : -1), reach * 0.8, reach, -half, half, color, 120, 260);
 			Effects.arc(s.entity(), air ? 1.6 : 1.1, front, right.scale(air ? 1 : -1), reach * 0.45, reach * 0.5, -half, half, 0xFFFFFF, 120, 220);
 			return;
 		}
 		Vec3 aim = s.to().normalize(), from = s.from().add(0, 1.35, 0).add(front.scale(0.9)).add(right.scale(0.3));
-		Vec3 to = s.from().add(0, 1.5, 0).add(aim.scale(Math.max(1.5, level)));
+		Vec3 to = s.from().add(0, 1.5, 0).add(aim.scale(Math.max(1.5, level * s.reach())));
 		Effects.push(SCALES, new Scale(from, to, right, HitStop.now(), heavy ? 520 : 300), MAX);
 		Effects.flash(to, heavy ? 0.4f : 0.26f, 0xFFF0C0, 90);
 		// ためは、かぎが戻る筋
@@ -153,11 +154,11 @@ public final class StrikeFx {
 		Effects.flash(at, 0.3f + 0.1f * level, 0xFFF0D0, 90);
 		// 打った面から上下へ走る二筋
 		for (int i = -1; i <= 1; i += 2) Effects.streak(at.add(0, 0.1 * i, 0), at.add(0, (0.7 + 0.15 * level) * i, 0), 0.03f, color, 140);
-		double echo = StrikeRules.echo(heavy, level);
+		double echo = StrikeRules.echo(heavy, level) * s.reach();
 		if (echo > 0) {
 			Effects.push(CURTAINS, new Curtain(s.from(), echo, heavy ? 2.4 : 0.7 + 0.25 * level, HitStop.now(), heavy ? 620 : 420), MAX);
 		} else {
-			Effects.arc(s.entity(), 1.2, front, new Vec3(-front.z, 0, front.x), 1.4, 2.6, -0.7, 0.7, color, 70, 180);
+			Effects.arc(s.entity(), 1.2, front, new Vec3(-front.z, 0, front.x), 1.4 * s.reach(), 2.6 * s.reach(), -0.7, 0.7, color, 70, 180);
 		}
 		if (own) {
 			beat = heavy ? 0 : level;

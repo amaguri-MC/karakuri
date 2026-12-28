@@ -40,7 +40,7 @@ public final class MoveInit {
 
 	/** 足音の届く距離。 */
 	public static double noiseRadius(ServerPlayer player) {
-		if (player.isSpectator() || amaguri.karakuri.outfit.OutfitInit.submerged(player)) return 0;
+		if (player.isSpectator() || amaguri.karakuri.outfit.OutfitInit.submerged(player) || amaguri.karakuri.outfit.OutfitInit.hushed(player)) return 0;
 		boolean moving = player.getKnownMovement().horizontalDistanceSqr() > 0.0004;
 		double base = MoveMath.noiseBase(MoveServer.isSliding(player), moving, player.isShiftKeyDown(), player.isSprinting());
 		return base * Loadout.stat(player, Stat.NOISE);
@@ -53,6 +53,16 @@ public final class MoveInit {
 	/** r 以内でいちばん近いおとりの位置。無ければ null。 */
 	public static Vec3 decoyNear(ServerLevel level, Vec3 pos, double r) {
 		return Tools.decoyNear(level, pos, r);
+	}
+
+	/** 煙の中の怪盗が受ける傷の割合。 */
+	public static double smokeWard(ServerPlayer player) {
+		return Tools.smokeWard(player);
+	}
+
+	/** 時の淀みの中の人形が受ける傷の倍率。 */
+	public static double slowFrailty(net.minecraft.world.entity.Entity guard, boolean boss) {
+		return Tools.slowFrailty(guard, boss);
 	}
 
 	public static boolean inSlow(ServerLevel level, Vec3 pos) {

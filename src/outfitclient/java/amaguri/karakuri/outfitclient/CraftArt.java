@@ -51,7 +51,7 @@ final class CraftArt {
 	static final int AMBER = 0xF2A53A, HONEY = 0xFFD27A, CREAM = 0xFFF1D2, ROSE = 0xD8505A, PAPER = 0xF2F0E0, TEAL = 0x3E7C8C, NAVY = 0x23404E, RED = 0xD8392B,
 		GREEN = 0x2F6B45, GOLD = 0xE8B84A, WHITE = 0xFFF6E4, BAMBOO = 0xC9A25C, IRON = 0x34302E, INK = 0x1E1A1C;
 
-	private final Pen pen;
+	final Pen pen;
 	private Prop p;
 	private double t;
 
@@ -82,7 +82,9 @@ final class CraftArt {
 			case CraftPayload.WHIRL -> whirl();
 			case CraftPayload.STAGGER -> stagger();
 			case CraftPayload.SHATTER -> shatter();
-			default -> {}
+			default -> {
+				if (!new FireArt(this).draw(prop)) new WoodArt(this).draw(prop);
+			}
 		}
 	}
 
@@ -92,34 +94,34 @@ final class CraftArt {
 		return (int) (255 * Math.max(0, Math.min(1, a))) << 24 | rgb & 0xFFFFFF;
 	}
 
-	private static int blend(int a, int b, double k) {
+	static int blend(int a, int b, double k) {
 		k = Math.max(0, Math.min(1, k));
 		int out = 0;
 		for (int s = 0; s <= 16; s += 8) out |= (int) ((a >> s & 255) * (1 - k) + (b >> s & 255) * k) << s;
 		return out;
 	}
 
-	private static double clamp(double v) {
+	static double clamp(double v) {
 		return Math.max(0, Math.min(1, v));
 	}
 
-	private static double ease(double v) {
+	static double ease(double v) {
 		v = clamp(v);
 		return v * v * (3 - 2 * v);
 	}
 
 	/** 決まった乱数（0〜1）。 */
-	private static double rnd(int seed, int i) {
+	static double rnd(int seed, int i) {
 		double v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
 		return v - Math.floor(v);
 	}
 
-	private void put(CraftMesh mesh, double[]... m) {
+	void put(CraftMesh mesh, double[]... m) {
 		double[] a = mul(m);
 		for (CraftMesh.Quad q : mesh.quads) pen.solid(q.color(), turned(a, q.v()));
 	}
 
-	private void glass(CraftMesh mesh, double alpha, double[]... m) {
+	void glass(CraftMesh mesh, double alpha, double[]... m) {
 		double[] a = mul(m);
 		for (CraftMesh.Quad q : mesh.quads) pen.glass(argb(q.color(), alpha * (q.color() >>> 24) / 255.0), turned(a, q.v()));
 	}
@@ -130,18 +132,18 @@ final class CraftArt {
 		return v;
 	}
 
-	private static double[] v(double... v) {
+	static double[] v(double... v) {
 		return v;
 	}
 
-	private static double[] flat(double[]... p) {
+	static double[] flat(double[]... p) {
 		double[] v = new double[12];
 		for (int i = 0; i < 4; i++) System.arraycopy(p[i], 0, v, i * 3, 3);
 		return v;
 	}
 
 	/** 細い光の筋（十字に組んだ2枚）。 */
-	private void beam(double[] a, double[] b, double w, int ca, int cb) {
+	void beam(double[] a, double[] b, double w, int ca, int cb) {
 		double[] f = look(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 		for (int i = 0; i < 2; i++) {
 			double[] s = i == 0 ? apply(f, w, 0, 0) : apply(f, 0, w, 0);
@@ -150,7 +152,7 @@ final class CraftArt {
 	}
 
 	/** たるんだ糸。 */
-	private void string(double[] a, double[] b, double sag, double w, int color) {
+	void string(double[] a, double[] b, double sag, double w, int color) {
 		double[] o = a;
 		for (int i = 1; i <= 8; i++) {
 			double k = i / 8.0;
@@ -164,7 +166,7 @@ final class CraftArt {
 		}
 	}
 
-	private void ring(double x, double y, double z, double r0, double r1, int inner, int outer) {
+	void ring(double x, double y, double z, double r0, double r1, int inner, int outer) {
 		int n = (int) Math.max(20, Math.min(64, r1 * 6));
 		for (int i = 0; i < n; i++) {
 			double a = Math.PI * 2 * i / n, b = Math.PI * 2 * (i + 1) / n;
@@ -172,7 +174,7 @@ final class CraftArt {
 		}
 	}
 
-	private void fence(double x, double y0, double y1, double z, double r0, double r1, int low, int high) {
+	void fence(double x, double y0, double y1, double z, double r0, double r1, int low, int high) {
 		int n = (int) Math.max(20, Math.min(64, r1 * 6));
 		for (int i = 0; i < n; i++) {
 			double a = Math.PI * 2 * i / n, b = Math.PI * 2 * (i + 1) / n;
@@ -180,7 +182,7 @@ final class CraftArt {
 		}
 	}
 
-	private void star(double[] c, double r, int rgb, double a) {
+	void star(double[] c, double r, int rgb, double a) {
 		for (int i = 0; i < 3; i++) {
 			double[] d = i == 0 ? v(r, 0, 0) : i == 1 ? v(0, r, 0) : v(0, 0, r), e = i == 0 ? v(0, r * 0.22, r * 0.22) : i == 1 ? v(r * 0.22, 0, r * 0.22) : v(r * 0.22, r * 0.22, 0);
 			pen.glow(v(c[0] + d[0], c[1] + d[1], c[2] + d[2]), v(c[0] + e[0], c[1] + e[1], c[2] + e[2]), v(c[0] - d[0], c[1] - d[1], c[2] - d[2]), v(c[0] - e[0], c[1] - e[1], c[2] - e[2]), argb(rgb, 0), argb(rgb, a), argb(rgb, 0), argb(rgb, a));
@@ -488,7 +490,7 @@ final class CraftArt {
 	}
 
 	/** 風になびく長い尾。 */
-	private void tail(double[] m, double x, double y, double z, double length, double wide, int a, int b, double phase) {
+	void tail(double[] m, double x, double y, double z, double length, double wide, int a, int b, double phase) {
 		double[] o0 = null, o1 = null;
 		int n = 12;
 		for (int i = 0; i <= n; i++) {
@@ -630,7 +632,7 @@ final class CraftArt {
 			}
 			return;
 		}
-		boolean thrown = s > CraftMath.FIGHT_SPIN;
+		boolean thrown = s > p.ticks - CraftMath.FIGHT_REACH - CraftMath.FIGHT_THROW;
 		double[] top = {g.x, g.y + g.tall + 0.75, g.z};
 		dart(top, v(g.x - o.x, 1.2, g.z - o.z), 1.2, 0);
 		string(top, c, 0, 0.016, WHITE);
@@ -654,7 +656,8 @@ final class CraftArt {
 	private void storm() {
 		double[] c = p.points[0];
 		double k = ease(t / 6);
-		for (int i = 0; i < CraftMath.STORM_KITES; i++) {
+		int kites = Math.max(1, (p.ticks - CraftMath.STORM_CHARGE - CraftMath.DIVE_TICKS - 2) / CraftMath.STORM_GAP);
+		for (int i = 0; i < kites; i++) {
 			if (t >= CraftMath.STORM_CHARGE + i * CraftMath.STORM_GAP) continue;
 			double[] q = CraftMath.perch(i, p.size, t);
 			double a = Math.atan2(q[2], q[0]);
@@ -692,7 +695,7 @@ final class CraftArt {
 		// 爆ぜて、紙と竹が散る
 		double s = t - CraftMath.DIVE_TICKS, k = s / 14, y = b[1];
 		if (k >= 1) return;
-		double r = CraftMath.STORM_BLAST * (1 - (1 - k) * (1 - k));
+		double r = (p.points.length > 2 && p.points[2][1] > 0 ? p.points[2][1] : CraftMath.STORM_BLAST) * (1 - (1 - k) * (1 - k));
 		fence(b[0], y - 0.5, y + 0.9 * (1 - k), b[2], r, r * 0.85, argb(0xFFC060, 0.7 * (1 - k)), argb(RED, 0));
 		ring(b[0], y - 0.45, b[2], r * 0.5, r, argb(0xFFC060, 0), argb(0xFFE6A0, 0.6 * (1 - k)));
 		if (s < 4) star(b, 2.4 * (1 - s / 6), 0xFFE6A0, 1 - s / 4);
@@ -787,7 +790,9 @@ final class CraftArt {
 		if (o == null) return;
 		double[] d = p.points[0];
 		double yaw = Math.toDegrees(Math.atan2(-d[0], d[2])), pitch = -Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, d[1])))), at = CraftMath.BITE_AT;
-		double reach = 0.7 + 1.35 * ease(t / at) - 0.7 * ease((t - at - 2) / 5), open = t < at ? 62 * ease(t / 2.2) * (1 - Math.pow(clamp((t - 2.4) / (at - 2.4)), 2)) : 5 * Math.abs(Math.sin((t - at) * 2.2)) * clamp(1 - (t - at) / 5), size = 1.75 * ease((t + 1) / 2.5) * (1 - ease((t - p.ticks + 4) / 4));
+		// 間合いが伸びた分だけ、頭も大きく遠くへ出る
+		double far = p.size / CraftMath.BITE_REACH;
+		double reach = (0.7 + 1.35 * ease(t / at) - 0.7 * ease((t - at - 2) / 5)) * far, open = t < at ? 62 * ease(t / 2.2) * (1 - Math.pow(clamp((t - 2.4) / (at - 2.4)), 2)) : 5 * Math.abs(Math.sin((t - at) * 2.2)) * clamp(1 - (t - at) / 5), size = 1.75 * Math.sqrt(far) * ease((t + 1) / 2.5) * (1 - ease((t - p.ticks + 4) / 4));
 		if (size < 0.05) return;
 		double[] c = front(o, yaw, pitch, reach, 1.15), m = mul(move(c[0], c[1], c[2]), ry(-yaw), rx(pitch), rz(t > at ? 9 * Math.sin((t - at) * 1.7) : 0), scale(size));
 		lion(m, 0, open);
@@ -816,8 +821,8 @@ final class CraftArt {
 		lion(m, 0, 10 + 12 * Math.abs(swing));
 		drape(apply(m, 0, 0.5, -0.4), v(o.x, o.y + 1.4, o.z), 0.48, 0.26, 0.04, GREEN, WHITE);
 		// 受ける向きを示す、毛のうねりの幕
-		double r = 1.95, half = CraftMath.SHAKE_ANGLE;
-		int n = 18;
+		double r = 1.95, half = p.size;
+		int n = (int) Math.max(12, Math.round(half * 18 / CraftMath.SHAKE_ANGLE));
 		for (int i = 0; i < n; i++) {
 			double a = Math.toRadians(o.yaw - half + 2 * half * i / n), b = Math.toRadians(o.yaw - half + 2 * half * (i + 1) / n);
 			double f = 0.45 + 0.55 * Math.sin(i * 0.9 - t * 0.8), g = 0.32 * k * (0.55 + 0.45 * f);

@@ -420,6 +420,13 @@ public final class Anims {
 		return (float) w;
 	}
 
+	/** 今の体の向き（度）。自由なカメラの間は、画面側で決めた向き。 */
+	public static double bodyYaw(net.minecraft.world.entity.LivingEntity e, float partial) {
+		Track t = TRACKS.get(e.getId());
+		if (t == null || t.player != e || !ViewCam.free() || !ViewCam.stage(e.level())) return e.yBodyRot;
+		return Facing.lerp(Facing.lerp(t.faceOld, t.face, partial), e.getYHeadRot(), t.at(LOCK, partial));
+	}
+
 	/** この描画の姿勢。無ければ null（バニラのまま）。 */
 	public static PoseData pose(AvatarRenderState s) {
 		return ((FabricRenderState) (Object) s).getData(KEY);

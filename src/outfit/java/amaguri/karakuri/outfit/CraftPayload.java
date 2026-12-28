@@ -16,6 +16,9 @@ public record CraftPayload(int id, int kind, int owner, int target, int ticks, f
 	/** 番号の並びは画面側の CraftArt と同じ。 */
 	public static final int STOP = 0, POOL = 1, BIRD = 2, COAT = 3, BRIDGE = 4, POT = 5, RIDE = 6, EYE = 7, FIGHT = 8, STORM = 9, DIVE = 10,
 		BITE = 11, SHAKE = 12, COUNTER = 13, ROAR = 14, COWER = 15, TWIN = 16, TWIN_BITE = 17, WHIRL = 18, STAGGER = 19, SHATTER = 20;
+	/** 花火師と棟梁（絵は FireArt・WoodArt）。MOVE は動いている物の新しい位置、KNOCK は屏風が受けた印。 */
+	public static final int CRACKER = 21, BURST = 22, MOUSE = 23, FUSE = 24, MORTAR = 25, BLOOM = 26, SCREEN = 27, SPIKES = 28, DRUM = 29, PILLAR = 30,
+		EMBER = 31, RUIN = 32, MOVE = 40, KNOCK = 41;
 	public static final Type<CraftPayload> TYPE = new Type<>(Karakuri.id("craft"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, CraftPayload> CODEC = StreamCodec.of(CraftPayload::write, CraftPayload::read);
 

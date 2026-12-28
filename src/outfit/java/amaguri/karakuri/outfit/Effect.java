@@ -1,5 +1,6 @@
 package amaguri.karakuri.outfit;
 
+import amaguri.karakuri.Tune;
 import java.util.UUID;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -11,6 +12,8 @@ abstract class Effect {
 	UUID owner;
 	final ResourceKey<Level> dim;
 	final int duration;
+	/** 使った時の歯車の効き。 */
+	Tune tune;
 	int age;
 	boolean dead;
 
@@ -18,6 +21,7 @@ abstract class Effect {
 		this.owner = player.getUUID();
 		this.dim = player.level().dimension();
 		this.duration = duration;
+		this.tune = Tune.of(player);
 	}
 
 	/** 毎 tick。false で終了。 */

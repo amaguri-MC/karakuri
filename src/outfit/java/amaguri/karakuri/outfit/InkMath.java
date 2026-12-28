@@ -4,42 +4,42 @@ import net.minecraft.world.phys.Vec3;
 
 /** 墨師と奈落番の数値と計算（純粋関数）。手帳の説明もここを見る。 */
 public final class InkMath {
-	public static final int DIVE_TICKS = 100;
-	public static final double DIVE_SPEED = 1.5;
-	public static final double SURFACE_RADIUS = 3;
-	public static final int SURFACE_BLIND = 40;
+	public static final int DIVE_TICKS = 150;
+	public static final double DIVE_SPEED = 1.6;
+	public static final double SURFACE_RADIUS = 4;
+	public static final int SURFACE_BLIND = 60;
 
-	public static final int HOUND_TICKS = 170, HOUND_DRAW = 10, HOUND_BITE_EVERY = 14;
-	public static final double HOUND_RANGE = 20, HOUND_SPEED = 0.42, HOUND_SLOW = 0.5;
-	public static final float HOUND_BITE = 6;
+	public static final int HOUND_TICKS = 250, HOUND_DRAW = 10, HOUND_BITE_EVERY = 14;
+	public static final double HOUND_RANGE = 25, HOUND_SPEED = 0.42, HOUND_SLOW = 0.4;
+	public static final float HOUND_BITE = 9;
 
-	public static final double SPLASH_RADIUS = 3;
-	public static final int BLIND_TICKS = 120;
+	public static final double SPLASH_RADIUS = 4;
+	public static final int BLIND_TICKS = 180;
 
-	public static final int DRAGON_DRAW = 12, DRAGON_BLIND = 60;
-	public static final double DRAGON_RANGE = 28, DRAGON_RISE = 8, DRAGON_SPEED = 1.5, DRAGON_WIDTH = 1.8, DRAGON_NOISE = 24;
-	public static final float DRAGON_DAMAGE = 46;
+	public static final int DRAGON_DRAW = 12, DRAGON_BLIND = 90;
+	public static final double DRAGON_RANGE = 35, DRAGON_RISE = 8, DRAGON_SPEED = 1.5, DRAGON_WIDTH = 2.3, DRAGON_NOISE = 24;
+	public static final float DRAGON_DAMAGE = 80;
 
-	public static final int RISER_TICKS = 160, RISER_HEIGHT = 3;
-	public static final double RISER_RANGE = 12, RISER_SPEED = 0.5;
-	public static final float RISER_DAMAGE = 10;
+	public static final int RISER_TICKS = 240, RISER_HEIGHT = 3;
+	public static final double RISER_RANGE = 15, RISER_SPEED = 0.5;
+	public static final float RISER_DAMAGE = 18;
 
-	public static final int PIT_TICKS = 160, PIT_ARM = 6, PIT_CLOSE = 24;
-	public static final double PIT_RANGE = 18, PIT_RADIUS = 1.8;
-	public static final float PIT_DAMAGE = 50, PIT_BOSS = 25;
+	public static final int PIT_TICKS = 240, PIT_ARM = 6, PIT_CLOSE = 24;
+	public static final double PIT_RANGE = 23, PIT_RADIUS = 2.25;
+	public static final float PIT_DAMAGE = 80, PIT_BOSS = 45;
 
-	public static final double SWAP_RANGE = 20;
+	public static final double SWAP_RANGE = 26;
 	public static final int SWAP_AT = 4;
 
 	public static final int FINALE_SHUT = 26, FINALE_OPEN = 44;
-	public static final double FINALE_RADIUS = 12, FINALE_NOISE = 24;
-	public static final float FINALE_DAMAGE = 44;
+	public static final double FINALE_RADIUS = 15, FINALE_NOISE = 24;
+	public static final float FINALE_DAMAGE = 76;
 
 	private InkMath() {}
 
-	/** 目がふさがる長さ。班長は半分。親方は鈍る長さとして使う（3分の1）。 */
+	/** 目がふさがる長さ。班長は6割。親方は鈍る長さとして使う（3分の1）。 */
 	public static int blindTicks(int ticks, boolean boss, boolean leader) {
-		return boss ? ticks / 3 : leader ? ticks / 2 : ticks;
+		return boss ? ticks / 3 : leader ? ticks * 3 / 5 : ticks;
 	}
 
 	/** 線分 a→b と、x,z に立つ高さ lo〜hi の棒との、だいたいの距離。 */
@@ -54,13 +54,17 @@ public final class InkMath {
 		return Math.sqrt((p.x - x) * (p.x - x) + dy * dy + (p.z - z) * (p.z - z));
 	}
 
-	/** 龍の傾き（ラジアン）と昇る高さを1つの数に。 */
-	public static int packDragon(double pitch, double rise) {
-		return (int) Math.round((pitch + 2) * 1000) << 12 | (int) Math.round(Math.max(0, Math.min(40, rise)) * 100);
+	/** 龍の傾き（ラジアン）と昇る高さ、太さの倍率を1つの数に。 */
+	public static int packDragon(double pitch, double rise, double wide) {
+		return (int) Math.round(Math.max(0, Math.min(3, wide)) * 40) << 24 | (int) Math.round((pitch + 2) * 1000) << 12 | (int) Math.round(Math.max(0, Math.min(40, rise)) * 100);
 	}
 
 	public static double dragonPitch(int data) {
-		return (data >>> 12) / 1000.0 - 2;
+		return (data >>> 12 & 4095) / 1000.0 - 2;
+	}
+
+	public static double dragonWide(int data) {
+		return (data >>> 24) / 40.0;
 	}
 
 	public static double dragonRise(int data) {
@@ -75,6 +79,11 @@ public final class InkMath {
 	/** 拍子木を打つ tick か。間がだんだん詰まる。 */
 	public static boolean clap(int age) {
 		return age == 1 || age == 9 || age == 15 || age == 19 || age == 22 || age == 24 || age == FINALE_SHUT;
+	}
+
+	/** 照準の床を選んだとみなすか。down は狙いの向きの上下（下が負）、flat は足元からの水平の長さ。 */
+	public static boolean aimsFloor(double down, double flat) {
+		return down < -0.2 && flat > 1.5;
 	}
 
 	/** 柱の i 段目（0が一番下）を置いてよくなる tick。 */

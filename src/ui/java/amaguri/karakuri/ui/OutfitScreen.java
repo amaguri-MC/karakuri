@@ -1,6 +1,7 @@
 package amaguri.karakuri.ui;
 
 import amaguri.karakuri.Realms;
+import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Outfit;
 import amaguri.karakuri.net.OutfitPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -128,7 +129,8 @@ final class OutfitScreen extends TabScreen {
 		for (int i = 0; i < o.skills.length; i++) {
 			Outfit.Skill s = o.skills[i];
 			int y = top + 45 + i * step;
-			String cost = "力" + s.cost();
+			LocalPlayer me = Minecraft.getInstance().player;
+			String cost = "力" + (me == null ? s.cost() : Loadout.cost(me, s));
 			g.text(font, cost, x + w - font.width(cost), y, Draw.BRASS_DARK, false);
 			Draw.text(g, s.jaName(), x, y, Draw.fit(s.jaName(), w - font.width(cost) - 4, 1f), Draw.INK, false);
 			Draw.text(g, s.text(), x + 4, y + 10, Draw.fit(s.text(), w - 4, 1f), Draw.INK_SOFT, false);

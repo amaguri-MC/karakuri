@@ -6,6 +6,7 @@ import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.outfit.CandyFloor;
 import amaguri.karakuri.outfit.CraftMath;
 import amaguri.karakuri.outfit.CraftPayload;
+import amaguri.karakuri.outfit.SkillMath;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
@@ -41,6 +42,9 @@ public final class CraftFx {
 		/** 最後に見えていた相手と使った人。消えた後もしばらくそこに描く。 */
 		CraftArt.Body owner, target;
 		boolean stopped;
+		/** 動いている物の、前の知らせと次の知らせの位置。 */
+		double[] from, to;
+		int since;
 	}
 
 	private static final List<Live> ALL = new ArrayList<>();
@@ -78,6 +82,26 @@ public final class CraftFx {
 			for (Live l : List.copyOf(ALL)) if (l.prop.id == p.id()) stop(l);
 			return;
 		}
+		if (p.kind() == CraftPayload.MOVE || p.kind() == CraftPayload.KNOCK) {
+			if (p.points().isEmpty()) return;
+			Vec3 v = p.points().get(0);
+			for (Live l : ALL) {
+				if (l.prop.id != p.id()) continue;
+				if (p.kind() == CraftPayload.KNOCK) {
+					List<double[]> hits = new ArrayList<>(l.prop.bites);
+					hits.add(new double[] {0, v.x, v.y, v.z, -1});
+					l.prop.bites = hits;
+					continue;
+				}
+				l.from = l.prop.points[0].clone();
+				l.to = new double[] {v.x, v.y, v.z};
+				l.since = 0;
+				l.trail.add(0, l.from);
+				while (l.trail.size() > TRAIL) l.trail.remove(l.trail.size() - 1);
+				l.prop.trail = List.copyOf(l.trail);
+			}
+			return;
+		}
 		if (p.kind() == CraftPayload.TWIN_BITE) {
 			for (Live l : ALL) if (l.prop.kind == CraftPayload.TWIN && l.prop.ownerId == p.owner()) {
 				List<double[]> bites = new ArrayList<>(l.prop.bites);
@@ -96,11 +120,13 @@ public final class CraftFx {
 			ALL.remove(l);
 			return;
 		}
-		if (p.kind() == CraftPayload.POOL) {
+		if (p.kind() == CraftPayload.POOL || p.kind() == CraftPayload.SPIKES) {
 			double[] c = l.prop.points[0];
 			// 丸い縁まで描けるように、少し広めに調べる
 			l.prop.cells = CandyFloor.spread(mc.level, new Vec3(c[0], c[1], c[2]), p.size() + 0.8);
 		}
+		if (p.kind() == CraftPayload.BURST) jolt(mc, l.prop.points[0], p.size() > 3 ? 1.1f : 0.45f, 12);
+		if (p.kind() == CraftPayload.BLOOM) jolt(mc, l.prop.points[1], 2.6f, 34);
 		if (p.kind() == CraftPayload.SHATTER && p.size() > 6) jolt(mc, l.prop.points[0], 2.2f, 20);
 		if (p.kind() == CraftPayload.ROAR) jolt(mc, l.prop.points[0], 1.6f, 16);
 		if (p.kind() == CraftPayload.COUNTER && mc.player != null && p.owner() == mc.player.getId()) Shake.add(1.1f);
@@ -108,8 +134,10 @@ public final class CraftFx {
 
 	private static int need(int kind) {
 		return switch (kind) {
-			case CraftPayload.BIRD, CraftPayload.EYE, CraftPayload.DIVE, CraftPayload.COUNTER -> 2;
-			case CraftPayload.POOL, CraftPayload.BRIDGE, CraftPayload.POT, CraftPayload.STORM, CraftPayload.BITE, CraftPayload.ROAR, CraftPayload.SHATTER -> 1;
+			case CraftPayload.BIRD, CraftPayload.EYE, CraftPayload.DIVE, CraftPayload.COUNTER,
+				CraftPayload.CRACKER, CraftPayload.FUSE, CraftPayload.BLOOM, CraftPayload.SCREEN, CraftPayload.RUIN, CraftPayload.DRUM, CraftPayload.PILLAR -> 2;
+			case CraftPayload.POOL, CraftPayload.BRIDGE, CraftPayload.POT, CraftPayload.STORM, CraftPayload.BITE, CraftPayload.ROAR, CraftPayload.SHATTER,
+				CraftPayload.BURST, CraftPayload.MOUSE, CraftPayload.MORTAR, CraftPayload.SPIKES, CraftPayload.EMBER -> 1;
 			default -> 0;
 		};
 	}
@@ -147,7 +175,15 @@ public final class CraftFx {
 				}
 				ALL.remove(l);
 			}
-			case CraftPayload.FIGHT, CraftPayload.BITE, CraftPayload.BIRD -> ALL.remove(l);
+			case CraftPayload.FIGHT, CraftPayload.BITE, CraftPayload.BIRD, CraftPayload.CRACKER, CraftPayload.MOUSE, CraftPayload.FUSE -> ALL.remove(l);
+			case CraftPayload.SCREEN -> {
+				// 破られた時は、倒れる絵に任せる
+				boolean broken = false;
+				for (Live o : ALL) broken |= o.prop.kind == CraftPayload.RUIN && java.util.Arrays.equals(o.prop.points[0], p.points[0]);
+				if (broken) ALL.remove(l);
+				else p.ticks = Math.min(p.ticks, l.age + 7);
+			}
+			case CraftPayload.PILLAR -> p.ticks = Math.min(p.ticks, l.age + 12);
 			// 薄れ方は残り時間で決まるので、残りだけを縮める
 			default -> p.ticks = Math.min(p.ticks, l.age + 6);
 		}
@@ -166,13 +202,14 @@ public final class CraftFx {
 		for (Live l : List.copyOf(ALL)) {
 			CraftArt.Prop p = l.prop;
 			l.age++;
+			l.since++;
 			if (l.age > p.ticks + after(p.kind)) {
 				// 終わりの知らせが遅れても残さない
 				if ((p.kind == CraftPayload.COAT || p.kind == CraftPayload.BRIDGE) && l.age < p.ticks + 10) continue;
 				ALL.remove(l);
 				continue;
 			}
-			if (p.kind == CraftPayload.POOL && l.age % 2 == 0) l.near = near(mc, p.points[0], p.size + 1, false);
+			if ((p.kind == CraftPayload.POOL || p.kind == CraftPayload.SPIKES) && l.age % 2 == 0) l.near = near(mc, p.points[0], p.size + 1, false);
 			if (p.kind == CraftPayload.EYE && l.age % 5 == 0) l.near = near(mc, p.points[0], p.size, true);
 			if (p.kind == CraftPayload.FIGHT && l.target != null) {
 				l.trail.add(0, new double[] {l.target.x(), l.target.y(), l.target.z()});
@@ -188,6 +225,8 @@ public final class CraftFx {
 				}
 				p.bites = next;
 			}
+			if (p.kind == CraftPayload.DRUM && l.age > 9 && l.age % SkillMath.DRUM_GAP == 10) jolt(mc, p.points[0], 0.7f, p.size + 3);
+			if (p.kind == CraftPayload.PILLAR && l.age == (int) p.points[1][0]) jolt(mc, p.points[0], 2.4f, 20);
 			if (p.kind == CraftPayload.DIVE && l.age == p.ticks) jolt(mc, p.points[1], 1.1f, 12);
 			if (p.kind == CraftPayload.BITE && l.age == CraftMath.BITE_AT && mc.player != null && p.ownerId == mc.player.getId()) Shake.add(0.8f);
 			if (p.kind == CraftPayload.WHIRL && l.age == p.ticks && l.owner != null) jolt(mc, new double[] {l.owner.x(), l.owner.y(), l.owner.z()}, 1.8f, 14);
@@ -245,6 +284,11 @@ public final class CraftFx {
 			if (target != null) l.target = body(target, partial);
 			p.owner = l.owner;
 			p.target = l.target;
+			if (l.to != null) {
+				// 知らせは2tickごと
+				double k = Math.min(1, (l.since + partial) / 2);
+				for (int i = 0; i < 3; i++) p.points[0][i] = l.from[i] + (l.to[i] - l.from[i]) * k;
+			}
 			p.t = l.age + partial;
 			List<CraftArt.Body> near = new ArrayList<>();
 			for (Entity e : l.near) if (!e.isRemoved()) near.add(body(e, partial));

@@ -71,7 +71,12 @@ final class MeleeRules {
 	}
 
 	static float damage(float base, boolean crit, boolean head) {
-		return base * (crit ? CRIT_POWER : 1) * (head ? HEAD_POWER : 1);
+		return damage(base, crit, head, CRIT_POWER);
+	}
+
+	/** power は会心の時の倍率（歯車込み）。 */
+	static float damage(float base, boolean crit, boolean head, float power) {
+		return base * (crit ? power : 1) * (head ? HEAD_POWER : 1);
 	}
 
 	static boolean headshot(double hitY, double footY, double height) {

@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -47,8 +46,6 @@ public final class HackInit {
 		int lastMoveTick;
 		int tokens = BURST;
 		int moves;
-		float health;
-		boolean hurt;
 	}
 
 	private static final Map<UUID, Session> SESSIONS = new HashMap<>();
@@ -59,13 +56,6 @@ public final class HackInit {
 	public static void init() {
 		ServerPlayNetworking.registerGlobalReceiver(HackMovePayload.TYPE, (payload, context) -> onMove(context.player(), payload));
 		ServerTickEvents.END_SERVER_TICK.register(HackInit::tick);
-		ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, taken, blocked) -> {
-			// 後始末は tick でまとめて行う（ダメージ処理の途中で呼び出し先を動かさない）
-			if (taken > 0 && entity instanceof ServerPlayer p) {
-				Session s = SESSIONS.get(p.getUUID());
-				if (s != null) s.hurt = true;
-			}
-		});
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			ServerPlayer p = handler.getPlayer();
 			server.execute(() -> {
@@ -94,10 +84,9 @@ public final class HackInit {
 		s.dimension = p.level().dimension();
 		s.at = p.position();
 		int now = p.level().getServer().getTickCount();
-		int limit = HackBoard.limitTicks(l);
+		int limit = (int) Math.round(HackBoard.limitTicks(l) * amaguri.karakuri.Loadout.stat(p, amaguri.karakuri.Stat.HACK_TIME));
 		s.deadline = now + limit + GRACE;
 		s.lastMoveTick = now;
-		s.health = p.getHealth() + p.getAbsorptionAmount();
 		SESSIONS.put(p.getUUID(), s);
 		ServerPlayNetworking.send(p, new HackOpenPayload(s.id, seed, l, limit, title));
 		Anim.play(p, Anim.HACK, limit, 0);
@@ -134,11 +123,8 @@ public final class HackInit {
 			// 呼び出し先が先に片付けたものは飛ばす
 			if (SESSIONS.get(s.player.getUUID()) != s) continue;
 			ServerPlayer p = s.player;
-			float health = p.getHealth() + p.getAbsorptionAmount();
-			boolean lost = health < s.health - 0.01f;
-			s.health = health;
 			// 傷を受けても続けられる（倒れたら終わり）
-			if (lost || !p.isAlive() || p.isRemoved() || p.isSpectator()
+			if (!p.isAlive() || p.isRemoved() || p.isSpectator()
 				|| !p.level().dimension().equals(s.dimension) || p.position().distanceToSqr(s.at) > LEASH * LEASH) {
 				finish(s, ABORT);
 			} else if (now > s.deadline) {

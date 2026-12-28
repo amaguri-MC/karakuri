@@ -153,7 +153,7 @@ final class ShotFx {
 		front = front.lengthSqr() < 1.0e-4 ? new Vec3(0, 0, 1) : front.normalize();
 		Vec3 right = new Vec3(-front.z, 0, front.x);
 		Vec3 up = new Vec3(0, 1, 0);
-		double reach = w.range;
+		double reach = w.range * s.reach();
 		int id = s.entity();
 		double half = Math.toRadians(70);
 		switch (s.kind()) {
@@ -172,16 +172,16 @@ final class ShotFx {
 			default -> {
 				// 1段目は右から左、2段目は左から右へ斜め、3段目は振り下ろし
 				if (w == Weapon.FURIKO) {
-					Effects.arc(id, 1.0, front, s.arg() == 2 ? right.scale(-1) : right, reach * 0.7, reach,
+					Effects.arc(id, 1.0, front, s.stage() == 2 ? right.scale(-1) : right, reach * 0.7, reach,
 						-Math.PI, Math.PI, color, 160, 300);
-				} else if (s.arg() >= 3) {
+				} else if (s.stage() >= 3) {
 					Effects.arc(id, 1.1, front, up, reach * 0.35, reach + 0.3, Math.toRadians(110), Math.toRadians(-50), color, 90, 280);
 				} else {
-					double side = s.arg() == 2 ? -1 : 1;
+					double side = s.stage() == 2 ? -1 : 1;
 					Vec3 v = right.scale(0.92).add(up.scale(0.39 * side));
 					Effects.arc(id, 1.05, front, v.normalize(), reach * 0.4, reach, half * side, -half * side, color, 80, 220);
 				}
-				if (own) Shake.add(s.arg() >= 3 ? 0.7f : 0.2f);
+				if (own) Shake.add(s.stage() >= 3 ? 0.7f : 0.2f);
 			}
 		}
 	}

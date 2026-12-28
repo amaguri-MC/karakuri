@@ -33,7 +33,7 @@ public final class MoveMath {
 	public static final int SKILL_ANIM = 14;
 
 	/** 新しい傀儡（飴細工師から後）の道具の動きの長さ。順は Outfit の番号-5、道具の順。 */
-	private static final int[][] SKILL_LENGTH = {{16, 18, 16, 30}, {16, 18, 20, 26}, {13, 40, 22, 26}, {12, 18, 14, 20}, {14, 14, 14, 44}};
+	private static final int[][] SKILL_LENGTH = {{16, 18, 16, 30}, {16, 18, 20, 26}, {13, 60, 22, 26}, {12, 18, 14, 20}, {14, 14, 14, 44}};
 	/** 凧に吊られている間の姿勢（Clips の SKILL_番号）。 */
 	public static final int RIDE_POSE = 64;
 

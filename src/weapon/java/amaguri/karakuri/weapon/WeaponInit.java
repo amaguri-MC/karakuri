@@ -2,7 +2,9 @@ package amaguri.karakuri.weapon;
 
 import amaguri.karakuri.Anim;
 import amaguri.karakuri.Karakuri;
+import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Realms;
+import amaguri.karakuri.Stat;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.net.AmmoPayload;
 import amaguri.karakuri.net.TriggerPayload;
@@ -154,7 +156,9 @@ public final class WeaponInit {
 	}
 
 	private static Session session(ServerPlayer player) {
-		return SESSIONS.computeIfAbsent(player.getUUID(), k -> new Session());
+		Session s = SESSIONS.computeIfAbsent(player.getUUID(), k -> new Session());
+		s.state.tune(Loadout.stat(player, Stat.MAG), Loadout.stat(player, Stat.RELOAD), Loadout.stat(player, Stat.FIRE_RATE));
+		return s;
 	}
 
 	private static void clear(UUID id) {
@@ -185,10 +189,15 @@ public final class WeaponInit {
 		equip(player);
 	}
 
+	/** 振る・撃つ間隔。銃は端数あり。 */
+	static double exact(ServerPlayer p, Weapon w) {
+		return w.slot == Weapon.Slot.MELEE || w == Weapon.ICHIBAN ? interval(p, w) : GunRules.interval(w, Loadout.stat(p, Stat.FIRE_RATE));
+	}
+
 	static int interval(ServerPlayer p, Weapon w) {
 		// 一番星は間隔ではなく、玉が手にあるかで決まる
 		if (w == Weapon.ICHIBAN) return 1;
-		if (w.slot != Weapon.Slot.MELEE) return w.interval;
+		if (w.slot != Weapon.Slot.MELEE) return (int) Math.round(GunRules.interval(w, Loadout.stat(p, Stat.FIRE_RATE)));
 		// 素手との比なので、歯車の速さと早回しの両方が入る
 		AttributeInstance speed = p.getAttribute(Attributes.ATTACK_SPEED);
 		double ratio = speed == null || speed.getBaseValue() <= 0 ? 1 : speed.getValue() / speed.getBaseValue();
@@ -202,9 +211,9 @@ public final class WeaponInit {
 		if (w == null) return;
 		if (action == 0) {
 			int interval = interval(p, w);
-			if (state.pull(now, interval)) attack(p, state, w, 0, interval);
+			if (state.pull(now, exact(p, w))) attack(p, state, w, 0, interval);
 		} else if (action == 1) {
-			int charge = state.letGo(now, interval(p, w));
+			int charge = state.letGo(now, exact(p, w));
 			if (charge > 0) attack(p, state, w, charge, interval(p, w));
 			heavy(p, state, w);
 		} else if (action == 2) {
@@ -279,7 +288,7 @@ public final class WeaponInit {
 			s.state.hold(w, now);
 			if (w != null) {
 				int interval = interval(p, w);
-				if (s.state.tick(now, interval)) attack(p, s.state, w, 0, interval);
+				if (s.state.tick(now, exact(p, w))) attack(p, s.state, w, 0, interval);
 				heavy(p, s.state, w);
 			}
 			sync(p, s);
@@ -331,7 +340,7 @@ public final class WeaponInit {
 		Weapon w = s.state.held();
 		boolean reloading = w != null && s.state.reloadLeft(now) > 0;
 		if (reloading && !s.reloading) {
-			Anim.play(p, Anim.RELOAD, w.reload, w.ordinal());
+			Anim.play(p, Anim.RELOAD, GunRules.reload(w, Loadout.stat(p, Stat.RELOAD)), w.ordinal());
 			onAction.accept(p, Anim.RELOAD);
 		}
 		s.reloading = reloading;

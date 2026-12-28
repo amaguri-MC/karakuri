@@ -38,10 +38,10 @@ public class OutfitTests {
 
 	@GameTest
 	public void modifiers(GameTestHelper h) {
-		check(h, Math.abs(OutfitMath.rusted(100, 1) - 115) < 0.01f, "ネジ1回");
-		check(h, Math.abs(OutfitMath.rusted(100, 9) - 145) < 0.01f, "ネジは3回まで");
+		check(h, Math.abs(OutfitMath.rusted(100, 1) - 120) < 0.01f, "ネジ1回");
+		check(h, Math.abs(OutfitMath.rusted(100, 9) - 160) < 0.01f, "ネジは3回まで");
 		check(h, OutfitMath.sheltered(6, true) == 3 && OutfitMath.sheltered(6, false) == 6, "大黒柱");
-		check(h, OutfitMath.bindTicks(false) == 120 && OutfitMath.bindTicks(true) == 30, "影ぬいの長さ");
+		check(h, OutfitMath.bindTicks(false) == 180 && OutfitMath.bindTicks(true) == 60, "影ぬいの長さ");
 		h.succeed();
 	}
 
@@ -54,6 +54,32 @@ public class OutfitTests {
 		check(h, wall.blocksMove(new Vec3(0, 0, -0.35), new Vec3(0, 0, -0.25), 0.3, 1.5), "進めない");
 		check(h, !wall.blocksMove(new Vec3(0, 0, -0.25), new Vec3(0, 0, -0.35), 0.3, 1.5), "離れられる");
 		check(h, wall.blocksMove(new Vec3(0, 0, -1), new Vec3(0, 0, 1), 0.3, 1.5), "飛び越せない");
+		h.succeed();
+	}
+
+	/** 強くした値の約束。手帳と見た目もこの値を使う。 */
+	@GameTest
+	public void strong(GameTestHelper h) {
+		amaguri.karakuri.Tune t = amaguri.karakuri.Tune.PLAIN;
+		check(h, Math.abs(SkillMath.rustRate(t, 3, false) - 0.6) < 1.0e-6 && Math.abs(SkillMath.rustRate(t, 9, true) - 0.45) < 1.0e-6, "ネジ3本");
+		check(h, SkillMath.slowFrail(t, true) < SkillMath.slowFrail(t, false) && SkillMath.seeFrail(t, true) < SkillMath.seeFrail(t, false), "親方には弱く");
+		check(h, SkillMath.bindTicks(t, true) * 3 <= SkillMath.bindTicks(t, false), "親方は長く縫えない");
+		check(h, SkillMath.CHIME_HIT * 1.6 < 2400 * 0.2, "鐘だけで親方が倒れない");
+		h.succeed();
+	}
+
+	/** 印は、付けた数の上限を守り、消した後も落ちない。 */
+	@GameTest
+	public void marks(GameTestHelper h) {
+		Vec3 at = h.absoluteVec(new Vec3(1.5, 2, 1.5));
+		amaguri.karakuri.guard.GuardEntity g = amaguri.karakuri.guard.Guards.spawn(h.getLevel(), at, false, java.util.List.of());
+		g.setNoAi(true);
+		for (Mark m : Mark.values()) Marks.put(g, m, 99, 40, null);
+		Marks.clear(g, Mark.RUST);
+		Marks.clear(g, Mark.RUST);
+		g.discard();
+		Marks.put(g, Mark.INK, 1, 0, null);
+		check(h, Mark.byIndex(-1) == null && Mark.byIndex(Mark.values().length) == null, "番号の外");
 		h.succeed();
 	}
 }

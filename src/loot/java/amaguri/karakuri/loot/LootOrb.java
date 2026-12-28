@@ -155,7 +155,7 @@ public final class LootOrb extends Entity {
 
 	private boolean eligible(ServerPlayer p) {
 		return p.isAlive() && !p.isSpectator() && p.level() == level() && (owner == null || owner.equals(p.getUUID()))
-			&& LootRules.wants(kind(), p.getHealth(), p.getMaxHealth(), MoveInit.energy(p));
+			&& LootRules.wants(kind(), p.getHealth(), p.getMaxHealth(), MoveInit.energy(p), amaguri.karakuri.Loadout.energyMax(p));
 	}
 
 	/** 吸い寄せる相手。壁の向こうには引かれない。 */
@@ -177,6 +177,8 @@ public final class LootOrb extends Entity {
 	private void collect(ServerLevel level, ServerPlayer p) {
 		if (isRemoved()) return;
 		LootKind kind = kind();
+		// 体力とからくり力の玉は、歯車で効きが増す
+		int amount = kind.heal() || kind.energy() ? (int) Math.round(this.amount * amaguri.karakuri.Loadout.stat(p, amaguri.karakuri.Stat.ORB_VALUE)) : this.amount;
 		discard();
 		if (kind.heal()) p.heal(amount);
 		else if (kind.energy()) MoveInit.addEnergy(p, amount);

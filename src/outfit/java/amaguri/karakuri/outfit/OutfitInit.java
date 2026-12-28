@@ -1,7 +1,10 @@
 package amaguri.karakuri.outfit;
 
 import amaguri.karakuri.Realms;
+import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Outfit;
+import amaguri.karakuri.Stat;
+import amaguri.karakuri.Tune;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.move.MoveInit;
 import amaguri.karakuri.net.OutfitPayload;
@@ -32,6 +35,7 @@ public final class OutfitInit {
 
 	public static void init() {
 		StageHand.init();
+		Marks.init();
 		Craft.init();
 		PayloadTypeRegistry.clientboundPlay().register(TrickPayload.TYPE, TrickPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(OutfitPayload.TYPE, (payload, context) -> {
@@ -50,6 +54,8 @@ public final class OutfitInit {
 		});
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			Effects.tick(server);
+			Marks.flush(server);
+			if (server.getTickCount() % 100 == 0) Marks.prune();
 			Clockmaker.record(server);
 		});
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
@@ -68,7 +74,15 @@ public final class OutfitInit {
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			Effects.clearAll();
 			Clockmaker.forgetAll();
+			Marks.forgetAll();
+			Craft.forgetAll();
 		});
+	}
+
+	/** 続いている道具の効果を全部やめる。 */
+	public static void tidy(ServerPlayer player) {
+		clear(player.getUUID());
+		MoveInit.clearTools(player.getUUID());
 	}
 
 	private static void clear(UUID id) {
@@ -128,7 +142,7 @@ public final class OutfitInit {
 
 	/** 夜のとばりか墨潜りで見えないか。 */
 	public static boolean hidden(ServerPlayer player) {
-		if (submerged(player)) return true;
+		if (submerged(player) || Effects.has(Shadow.Slip.class, player.getUUID())) return true;
 		for (Shadow.Veil v : Effects.all(Shadow.Veil.class)) {
 			if (v.hidden.contains(player.getUUID()) && v.dim.equals(player.level().dimension())) return true;
 		}
@@ -137,7 +151,34 @@ public final class OutfitInit {
 
 	/** 攻撃したので姿を現す。 */
 	public static void reveal(ServerPlayer player) {
-		for (Shadow.Veil v : Effects.all(Shadow.Veil.class)) v.show(player.getUUID());
+		Effects.drop(Shadow.Slip.class, player.getUUID());
+		for (Shadow.Veil v : Effects.all(Shadow.Veil.class)) {
+			if (v.hidden.contains(player.getUUID())) Shadow.AMBUSH.put(player.getUUID(), player.level().getGameTime());
+			v.show(player.getUUID());
+		}
+	}
+
+	/** とばりの闇から出た、その一撃だけの倍率。reveal の直後に使う。 */
+	public static float ambush(ServerPlayer player) {
+		Long at = Shadow.AMBUSH.get(player.getUUID());
+		return at != null && at == player.level().getGameTime() ? SkillMath.AMBUSH : 1;
+	}
+
+	/** at のまわりの、見える人形の目をふさぐ。 */
+	public static void dazzle(ServerPlayer player, Vec3 at, double radius, int ticks) {
+		for (GuardEntity g : Targets.around(player.level(), at, radius)) {
+			if (Trick.fair(g) && Effects.visible(player.level(), at, Targets.center(g), player)) Ink.blind(player, g, ticks);
+		}
+	}
+
+	/** at のまわりの人形を少しの間だけ完全に止める（親方は除く）。 */
+	public static void halt(ServerPlayer player, Vec3 at, double radius, int ticks) {
+		for (GuardEntity g : Targets.around(player.level(), at, radius)) if (Trick.fair(g) && !g.isBoss()) Halt.on(player, g, ticks);
+	}
+
+	/** 時の淀みの中にいる印。 */
+	public static void stagnate(net.minecraft.server.level.ServerLevel level, Vec3 at, double radius) {
+		for (GuardEntity g : Targets.around(level, at, radius)) if (g.position().distanceToSqr(at) <= radius * radius) Marks.put(g, Mark.TIME, 1, 16, null);
 	}
 
 	/** 組み屏風が視線をさえぎるか。 */
@@ -152,6 +193,7 @@ public final class OutfitInit {
 	public static boolean bound(Entity guard) {
 		if (Craft.held(guard)) return true;
 		for (Shadow.Bind b : Effects.all(Shadow.Bind.class)) if (b.guard == guard) return true;
+		for (Halt h : Effects.all(Halt.class)) if (h.guard == guard) return true;
 		return false;
 	}
 
@@ -173,20 +215,45 @@ public final class OutfitInit {
 
 	/** 人形が受けるダメージ（ゆるみネジ）。 */
 	public static float guardDamage(Entity guard, float amount) {
+		boolean boss = guard instanceof GuardEntity g && g.isBoss();
 		amount *= Craft.frailty(guard);
+		amount *= (float) MoveInit.slowFrailty(guard, boss);
+		// 威力の歯車で付くおまけの脆さ（影ぬい・透かし絵・塗りつぶし）
+		for (Shadow.Bind b : Effects.all(Shadow.Bind.class)) if (b.guard == guard) amount *= (float) SkillMath.bindFrail(b.tune, boss);
+		for (Shadow.Seen s : Effects.all(Shadow.Seen.class)) if (s.guards.contains(guard)) amount *= (float) SkillMath.seeFrail(s.tune, boss);
+		amount *= Ink.frailty(guard, boss);
 		for (Clockmaker.Rust r : Effects.all(Clockmaker.Rust.class)) {
-			if (r.guard == guard) return OutfitMath.rusted(amount, r.stacks);
+			if (r.guard == guard) return (float) (amount * (1 + SkillMath.rustRate(r.tune, r.stacks, boss)));
 		}
 		return amount;
 	}
 
-	/** 怪盗が人形から受けるダメージ（大黒柱）。 */
+	/** 歯車と守りの技を全部重ねても、元の傷のこの割合は必ず受ける。 */
+	public static final float WARD_FLOOR = 0.2f;
+
+	/** 威力の歯車で付く小さな弾け。誰の仕業かは悟られない。amount が0なら何も起きない。 */
+	public static void pop(ServerPlayer player, Vec3 at, double radius, float amount) {
+		if (amount <= 0) return;
+		var level = player.level();
+		Trick.show(level, TrickPayload.ECHO, player.getId(), 16, at, player.getYRot(), radius, 1);
+		Effects.sound(level, at, net.minecraft.sounds.SoundEvents.FIREWORK_ROCKET_BLAST, 1.2f, 1.4f);
+		for (GuardEntity g : Targets.around(level, at, radius)) if (Trick.fair(g)) Trick.sly(level, player, g, g.isBoss() ? amount / 2 : amount);
+	}
+
+	/** 影渡りの後の、足音のしない間か。 */
+	public static boolean hushed(ServerPlayer player) {
+		return Effects.has(Shadow.Hush.class, player.getUUID());
+	}
+
+	/** 怪盗が人形から受けるダメージ（歯車・大黒柱・連獅子・煙・とばり）。 */
 	public static float thiefDamage(ServerPlayer player, float amount) {
-		amount *= Lion.ward(player);
-		boolean inside = false;
+		float least = amount * WARD_FLOOR;
+		amount *= (float) Loadout.stat(player, Stat.DAMAGE_TAKEN) * Lion.ward(player) * (float) MoveInit.smokeWard(player);
+		for (Shadow.Veil v : Effects.all(Shadow.Veil.class)) if (v.hidden.contains(player.getUUID())) amount *= (float) SkillMath.veiled(v.tune);
+		double pillar = 1;
 		for (Carpenter.Pillar p : Effects.all(Carpenter.Pillar.class)) {
-			if (p.dim.equals(player.level().dimension()) && OutfitMath.onFloor(p.center, player.position(), 6)) inside = true;
+			if (p.dim.equals(player.level().dimension()) && OutfitMath.onFloor(p.center, player.position(), p.radius)) pillar = Math.min(pillar, SkillMath.pillarWard(p.tune));
 		}
-		return OutfitMath.sheltered(amount, inside);
+		return Math.max(least, (float) (amount * pillar));
 	}
 }

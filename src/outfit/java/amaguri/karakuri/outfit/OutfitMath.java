@@ -9,7 +9,11 @@ public final class OutfitMath {
 	public static final double SCREEN_HEIGHT = 3;
 
 	/** 組み屏風。alongX なら東西に伸びる壁（z が一定）。x,z は中央、y は下端。 */
-	public record Wall(boolean alongX, double x, double y, double z) {
+	public record Wall(boolean alongX, double x, double y, double z, double half) {
+		public Wall(boolean alongX, double x, double y, double z) {
+			this(alongX, x, y, z, SCREEN_HALF);
+		}
+
 		double depth(Vec3 p) {
 			return alongX ? p.z - z : p.x - x;
 		}
@@ -23,13 +27,13 @@ public final class OutfitMath {
 			double da = depth(a), db = depth(b);
 			if (da * db >= 0) return false;
 			Vec3 hit = a.lerp(b, da / (da - db));
-			return Math.abs(side(hit)) <= SCREEN_HALF && hit.y >= y && hit.y <= y + SCREEN_HEIGHT;
+			return Math.abs(side(hit)) <= half && hit.y >= y && hit.y <= y + SCREEN_HEIGHT;
 		}
 
 		/** 足元が from→to と動く時に止めるか。pad は体の半幅、height は身長。離れる向きは止めない。 */
 		public boolean blocksMove(Vec3 from, Vec3 to, double pad, double height) {
 			double a = depth(from), b = depth(to);
-			if (to.y >= y + SCREEN_HEIGHT || to.y + height <= y || Math.abs(side(to)) > SCREEN_HALF + pad) return false;
+			if (to.y >= y + SCREEN_HEIGHT || to.y + height <= y || Math.abs(side(to)) > half + pad) return false;
 			if (a * b < 0) return true;
 			return Math.abs(b) < pad && Math.abs(b) < Math.abs(a);
 		}
@@ -49,7 +53,7 @@ public final class OutfitMath {
 
 	/** ゆるみネジで増える被ダメージ。 */
 	public static float rusted(float amount, int stacks) {
-		return amount * (1f + 0.15f * Math.max(0, Math.min(RUST_MAX, stacks)));
+		return amount * (1f + 0.2f * Math.max(0, Math.min(RUST_MAX, stacks)));
 	}
 
 	/** 大黒柱の中の被ダメージ。 */
@@ -58,7 +62,7 @@ public final class OutfitMath {
 	}
 
 	public static int bindTicks(boolean boss) {
-		return boss ? 30 : 120;
+		return boss ? 60 : 180;
 	}
 
 	/** 目 eye から向き look の線上（幅 width）にある点までの距離。外れたら -1。look は長さ1。 */

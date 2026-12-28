@@ -2,6 +2,7 @@ package amaguri.karakuri.outfit;
 
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.Realms;
+import amaguri.karakuri.Tune;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.loot.Crates;
 import java.util.HashSet;
@@ -28,7 +29,7 @@ final class Ink {
 	private Ink() {}
 
 	static boolean use(ServerPlayer p, int skill) {
-		if (!Realms.ours(p.level())) return false;
+		if (!Realms.ours(p.level())) return Marks.no("ここでは使えない");
 		return switch (skill) {
 			case 0 -> dive(p);
 			case 1 -> hound(p);
@@ -43,10 +44,12 @@ final class Ink {
 		// 潜っている時にもう一度使うと浮き上がる（力は減らない）
 		if (Effects.has(Dive.class, p.getUUID())) {
 			Effects.drop(Dive.class, p.getUUID());
-			return false;
+			return Marks.no("");
 		}
-		if (p.isPassenger() || Trick.floor(p.level(), p.position(), 1.2, p) == null) return false;
-		Effects.add(new Dive(p));
+		if (p.isPassenger() || Trick.floor(p.level(), p.position(), 1.2, p) == null) return Marks.no("足元に床がない");
+		long now = p.level().getGameTime();
+		if (Craft.STEALTH.room(p.getUUID(), now) < 40) return Marks.no("隠れ続けすぎた");
+		Effects.add(new Dive(p, Craft.STEALTH.grant(p.getUUID(), now, SkillMath.diveTicks(Tune.of(p)))));
 		Effects.sound(p.level(), p.position(), SoundEvents.BUCKET_FILL, 0.5f, 0.6f);
 		return true;
 	}
@@ -73,13 +76,13 @@ final class Ink {
 		private int air;
 		private boolean cut = true;
 
-		Dive(ServerPlayer p) {
-			super(p, InkMath.DIVE_TICKS);
+		Dive(ServerPlayer p, int ticks) {
+			super(p, ticks);
 			player = p;
 			level = p.level();
 			health = p.getHealth();
 			floor = p.getY();
-			set(p, Attributes.MOVEMENT_SPEED, InkMath.DIVE_SPEED - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+			set(p, Attributes.MOVEMENT_SPEED, SkillMath.diveSpeed(tune), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 			set(p, Attributes.STEP_HEIGHT, 0.5, AttributeModifier.Operation.ADD_VALUE);
 			id = Trick.show(level, TrickPayload.DIVE, p.getId(), duration, p.position(), p.getYRot(), 1, 0);
 		}
@@ -115,12 +118,13 @@ final class Ink {
 				AttributeInstance a = player.getAttribute(attribute);
 				if (a != null) a.removeModifier(Karakuri.id("ink_dive"));
 			}
+			Craft.STEALTH.cut(owner, level.getGameTime());
 			boolean here = !player.hasDisconnected() && player.isAlive() && player.level() == level;
 			Trick.end(level, id, here ? 1 : 0);
 			if (!here) return;
 			Vec3 at = player.position().add(0, 1, 0);
-			for (GuardEntity g : Targets.around(level, at, InkMath.SURFACE_RADIUS)) {
-				if (Trick.fair(g) && Effects.visible(level, at, Targets.center(g), player)) blind(player, g, InkMath.SURFACE_BLIND);
+			for (GuardEntity g : Targets.around(level, at, SkillMath.diveSplash(tune))) {
+				if (Trick.fair(g) && Effects.visible(level, at, Targets.center(g), player)) blind(player, g, Math.round(tune.hit(InkMath.SURFACE_BLIND)));
 			}
 			Effects.sound(level, at, SoundEvents.BUCKET_EMPTY, 0.5f, cut ? 0.9f : 0.7f);
 		}
@@ -130,8 +134,8 @@ final class Ink {
 
 	private static boolean hound(ServerPlayer p) {
 		boolean any = false;
-		for (GuardEntity g : Targets.around(p.level(), p.position(), InkMath.HOUND_RANGE)) any |= Trick.fair(g);
-		if (!any || Trick.floor(p.level(), p.position(), 2, p) == null) return false;
+		for (GuardEntity g : Targets.around(p.level(), p.position(), SkillMath.houndRange(Tune.of(p)))) any |= Trick.fair(g);
+		if (!any || Trick.floor(p.level(), p.position(), 2, p) == null) return Marks.no(any ? "足元に床がない" : "近くに人形がいない");
 		surface(p.getUUID());
 		Effects.replace(new Hound(p), Hound.class);
 		Effects.sound(p.level(), p.position(), SoundEvents.BRUSH_GENERIC, 1.4f, 0.7f);
@@ -154,7 +158,7 @@ final class Ink {
 		private final Set<UUID> lost = new HashSet<>();
 
 		Hound(ServerPlayer p) {
-			super(p, InkMath.HOUND_TICKS);
+			super(p, SkillMath.houndTicks(Tune.of(p)));
 			level = p.level();
 			yaw = p.getYRot();
 			Vec3 front = Vec3.directionFromRotation(0, yaw);
@@ -169,9 +173,9 @@ final class Ink {
 
 		private void pick(ServerPlayer p) {
 			target = null;
-			double best = Double.MAX_VALUE;
-			for (GuardEntity g : Targets.around(level, pos, InkMath.HOUND_RANGE)) {
-				if (!Trick.fair(g) || g.onCeiling() || lost.contains(g.getUUID()) || p.distanceToSqr(g) > 32 * 32) continue;
+			double best = Double.MAX_VALUE, leash = Math.max(32, SkillMath.houndRange(tune) + 6);
+			for (GuardEntity g : Targets.around(level, pos, SkillMath.houndRange(tune))) {
+				if (!Trick.fair(g) || g.onCeiling() || lost.contains(g.getUUID()) || p.distanceToSqr(g) > leash * leash) continue;
 				double d = g.position().distanceToSqr(pos);
 				// 見えない相手は後回し
 				if (!Effects.visible(level, pos.add(0, 0.6, 0), Targets.center(g), p)) d += 400;
@@ -238,8 +242,9 @@ final class Ink {
 			cool = InkMath.HOUND_BITE_EVERY;
 			bite = 7;
 			hold(target);
+			Marks.put(target, Mark.SLOW, 1, InkMath.HOUND_BITE_EVERY * 2, null);
 			Vec3 at = Targets.center(target);
-			Trick.sly(level, p, target, InkMath.HOUND_BITE);
+			Trick.sly(level, p, target, tune.hit(InkMath.HOUND_BITE, target.isBoss()));
 			Effects.particles(level, ParticleTypes.SQUID_INK, at, 6, 0.2, 0.03);
 			Effects.sound(level, at, SoundEvents.WOLF_SHAKE, 0.7f, 1.3f);
 			Effects.sound(level, at, SoundEvents.WOOD_HIT, 0.8f, 0.7f);
@@ -252,7 +257,7 @@ final class Ink {
 			AttributeInstance speed = g.getAttribute(Attributes.MOVEMENT_SPEED);
 			// 実速度は属性の2乗に比例する。親方は自分で効きを65%までに抑える
 			if (speed != null) speed.addOrUpdateTransientModifier(new AttributeModifier(Karakuri.id("ink_hound"),
-				Math.sqrt(InkMath.HOUND_SLOW) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+				Math.sqrt(SkillMath.houndSlow(tune)) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 		}
 
 		private void let() {
@@ -278,13 +283,19 @@ final class Ink {
 		return true;
 	}
 
+	/** 目をふさがれた人形の、威力の歯車で付くおまけの脆さ。 */
+	static float frailty(Entity guard, boolean boss) {
+		for (Blind b : Effects.all(Blind.class)) if (b.guard == guard) return (float) SkillMath.frail(b.tune, 0.25, boss);
+		return 1;
+	}
+
 	static boolean blinded(Entity guard) {
 		for (Blind b : Effects.all(Blind.class)) if (b.guard == guard) return true;
 		return false;
 	}
 
 	/** 目をふさぐ。親方は、しばらく動きが鈍るだけ。 */
-	private static void blind(ServerPlayer p, GuardEntity g, int ticks) {
+	static void blind(ServerPlayer p, GuardEntity g, int ticks) {
 		if (g.isBoss()) {
 			g.drowse(InkMath.blindTicks(ticks, true, false));
 			return;
@@ -295,7 +306,11 @@ final class Ink {
 			if (b.duration - b.age >= length) return;
 			Effects.remove(b);
 		}
+		// 30秒のうち24秒まで。ずっとふさいではおけない
+		length = Craft.DARK.grant(g.getUUID(), g.level().getGameTime(), length);
+		if (length < 5) return;
 		Effects.add(new Blind(p, g, length));
+		Marks.put(g, Mark.INK, 1, length, p);
 	}
 
 	private static final class Blind extends Effect {
@@ -317,6 +332,7 @@ final class Ink {
 
 		@Override
 		void end() {
+			Marks.clear(guard, Mark.INK);
 			Trick.end(level, id, 1);
 		}
 	}
@@ -334,7 +350,7 @@ final class Ink {
 			level = p.level();
 			vel = amaguri.karakuri.Aim.dir(p).scale(1.35);
 			pos = p.getEyePosition().add(0, -0.25, 0);
-			id = Trick.show(level, TrickPayload.GLOB, p.getId(), duration, pos, Trick.yaw(vel), InkMath.SPLASH_RADIUS, 0);
+			id = Trick.show(level, TrickPayload.GLOB, p.getId(), duration, pos, Trick.yaw(vel), SkillMath.splashRadius(tune), 0);
 		}
 
 		@Override
@@ -369,11 +385,17 @@ final class Ink {
 
 		private void open(ServerPlayer p, GuardEntity struck, Vec3 off) {
 			burst = true;
+			int hits = struck != null ? 1 : 0;
 			Vec3 at = pos.add(off);
-			if (struck != null) blind(p, struck, InkMath.BLIND_TICKS);
-			for (GuardEntity g : Targets.around(level, at, InkMath.SPLASH_RADIUS)) {
-				if (g != struck && Trick.fair(g) && Effects.visible(level, at, Targets.center(g), p)) blind(p, g, InkMath.BLIND_TICKS);
+			int ticks = SkillMath.blindTicks(tune);
+			if (struck != null) blind(p, struck, ticks);
+			for (GuardEntity g : Targets.around(level, at, SkillMath.splashRadius(tune))) {
+				if (g != struck && Trick.fair(g) && Effects.visible(level, at, Targets.center(g), p)) {
+					blind(p, g, ticks);
+					hits++;
+				}
 			}
+			if (hits == 0) Marks.miss(p, "誰にもかからなかった");
 			Effects.particles(level, ParticleTypes.SQUID_INK, at, 14, 0.4, 0.06);
 			Effects.sound(level, at, SoundEvents.SLIME_BLOCK_BREAK, 1.2f, 0.6f);
 			Effects.sound(level, at, SoundEvents.BUCKET_EMPTY, 0.6f, 1.2f);
@@ -388,7 +410,7 @@ final class Ink {
 	// ===== 昇り龍 =====
 
 	private static boolean dragon(ServerPlayer p) {
-		if (Effects.has(Dragon.class, p.getUUID())) return false;
+		if (Effects.has(Dragon.class, p.getUUID())) return Marks.no("まだ続いている");
 		surface(p.getUUID());
 		Effects.add(new Dragon(p));
 		Effects.sound(p.level(), p.position(), SoundEvents.BRUSH_GENERIC, 1.6f, 0.5f);
@@ -420,13 +442,14 @@ final class Ink {
 		private void launch(ServerPlayer p) {
 			dir = amaguri.karakuri.Aim.dir(p);
 			from = p.getEyePosition().add(0, -0.3, 0);
-			BlockHitResult wall = Trick.clip(level, from, from.add(dir.scale(InkMath.DRAGON_RANGE)), p);
-			length = Math.max(0.5, wall.getType() == HitResult.Type.MISS ? InkMath.DRAGON_RANGE : wall.getLocation().distanceTo(from) - 0.8);
+			double range = SkillMath.dragonRange(tune);
+			BlockHitResult wall = Trick.clip(level, from, from.add(dir.scale(range)), p);
+			length = Math.max(0.5, wall.getType() == HitResult.Type.MISS ? range : wall.getLocation().distanceTo(from) - 0.8);
 			Vec3 end = at(length);
 			BlockHitResult roof = Trick.clip(level, end, end.add(0, InkMath.DRAGON_RISE, 0), p);
 			rise = roof.getType() == HitResult.Type.MISS ? InkMath.DRAGON_RISE : Math.max(0, roof.getLocation().y - end.y - 0.4);
 			id = Trick.show(level, TrickPayload.DRAGON, p.getId(), (int) Math.ceil((length + rise) / InkMath.DRAGON_SPEED), from, Trick.yaw(dir), length,
-				InkMath.packDragon(Math.asin(Math.max(-1, Math.min(1, dir.y))), rise));
+				InkMath.packDragon(Math.asin(Math.max(-1, Math.min(1, dir.y))), rise, SkillMath.dragonWidth(tune) / InkMath.DRAGON_WIDTH));
 			Effects.sound(level, from, SoundEvents.TRIDENT_RIPTIDE_3.value(), 1.6f, 0.6f);
 			Effects.sound(level, from, SoundEvents.ENDER_DRAGON_FLAP, 1.6f, 0.7f);
 			Targets.noise(level, from, InkMath.DRAGON_NOISE);
@@ -446,6 +469,7 @@ final class Ink {
 			}
 			gone = next;
 			if (gone < length + rise - 1.0e-6) return true;
+			if (hit.isEmpty()) Marks.miss(p, "龍は誰にも当たらなかった");
 			Vec3 top = at(gone);
 			Effects.particles(level, ParticleTypes.SQUID_INK, top, 40, 1.2, 0.08);
 			Effects.sound(level, top, SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, 1.4f, 0.5f);
@@ -453,16 +477,16 @@ final class Ink {
 		}
 
 		private void bite(ServerPlayer p, Vec3 a, Vec3 b) {
-			if (age % 2 == 0) Crates.blast(level, b, 2, p, InkMath.DRAGON_DAMAGE);
-			for (GuardEntity g : Targets.around(level, b, InkMath.DRAGON_WIDTH + 5)) {
+			if (age % 2 == 0) Crates.blast(level, b, SkillMath.dragonWidth(tune) + 0.2, p, tune.hit(InkMath.DRAGON_DAMAGE));
+			for (GuardEntity g : Targets.around(level, b, SkillMath.dragonWidth(tune) + 5)) {
 				Vec3 c = Targets.center(g);
-				double w = InkMath.DRAGON_WIDTH + g.getBbWidth() / 2;
+				double w = SkillMath.dragonWidth(tune) + g.getBbWidth() / 2;
 				if (hit.contains(g.getUUID()) || !Trick.fair(g) || InkMath.away(a, b, g.getY(), g.getY() + g.getBbHeight(), c.x, c.z) > w) continue;
 				if (!Effects.visible(level, b, c, p) && !Effects.visible(level, a, c, p)) continue;
 				hit.add(g.getUUID());
 				// 目をふさいでから当てるので、残った人形も誰の仕業か分からない
-				blind(p, g, InkMath.DRAGON_BLIND);
-				Trick.hit(level, p, g, InkMath.DRAGON_DAMAGE);
+				blind(p, g, SkillMath.dragonBlind(tune));
+				Trick.hit(level, p, g, tune.hit(InkMath.DRAGON_DAMAGE, g.isBoss()));
 				Effects.sound(level, c, SoundEvents.PLAYER_ATTACK_CRIT, 1f, 0.6f);
 			}
 		}

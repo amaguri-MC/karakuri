@@ -30,6 +30,10 @@ public class CraftTests {
 			}
 			check(h, all.size() <= 120 && all.get(all.size() - 1).along() > 12.5, "長さ " + all.size());
 		}
+		for (CraftMath.Plank k : CraftMath.planks(0.5, 64, 0.5, 1, 0, 14, CraftMath.BRIDGE_RAMP)) {
+			check(h, k.along() > 1 || k.y() == 63 && k.step() == 4, "足元がふさがる");
+			check(h, k.along() < 2 || k.y() >= 64, "床に埋まる");
+		}
 		check(h, CraftMath.slope(20, 4) == 0.5 && CraftMath.slope(-1, 4) == -0.25, "傾きの限り");
 		h.succeed();
 	}
@@ -67,7 +71,7 @@ public class CraftTests {
 
 	@GameTest
 	public void rules(GameTestHelper h) {
-		check(h, CraftMath.holdTicks(60, false, false) == 60 && CraftMath.holdTicks(60, true, false) == 30 && CraftMath.holdTicks(60, false, true) == 30, "止める長さ");
+		check(h, CraftMath.holdTicks(60, false, false) == 60 && CraftMath.holdTicks(60, true, false) == 36 && CraftMath.holdTicks(60, false, true) == 30, "止める長さ");
 		check(h, CraftMath.facing(0, 0, 3, 65) && CraftMath.facing(0, 2, 1.2, 65) && !CraftMath.facing(0, 0, -3, 65) && !CraftMath.facing(90, 3, 0, 65), "受ける向き");
 		double[] a = {0, 1, 0}, b = {10, 1, 4};
 		for (int lane = 0; lane < 3; lane++) {

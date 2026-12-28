@@ -18,6 +18,11 @@ public final class LootRules {
 		return r < 0.45 ? 1 : r < 0.83 ? 2 : 3;
 	}
 
+	/** luck は油の出やすさの倍率（歯車）。 */
+	private static double weight(LootKind k, double health, double maxHealth, double energy, boolean rare, double luck) {
+		return weight(k, health, maxHealth, energy, rare) * (k == LootKind.OIL ? luck : 1);
+	}
+
 	/** 体力が半分以下なら薬玉、からくり力が30以下ならからくり玉の重みを2倍。rare=false では油を出さない。 */
 	public static double weight(LootKind k, double health, double maxHealth, double energy, boolean rare) {
 		if (k == LootKind.OIL && !rare) return 0;
@@ -28,11 +33,15 @@ public final class LootRules {
 	}
 
 	public static LootKind pick(double r, double health, double maxHealth, double energy, boolean rare) {
+		return pick(r, health, maxHealth, energy, rare, 1);
+	}
+
+	static LootKind pick(double r, double health, double maxHealth, double energy, boolean rare, double luck) {
 		double total = 0;
-		for (LootKind k : LootKind.values()) total += weight(k, health, maxHealth, energy, rare);
+		for (LootKind k : LootKind.values()) total += weight(k, health, maxHealth, energy, rare, luck);
 		double at = r * total;
 		for (LootKind k : LootKind.values()) {
-			at -= weight(k, health, maxHealth, energy, rare);
+			at -= weight(k, health, maxHealth, energy, rare, luck);
 			if (at < 0) return k;
 		}
 		return LootKind.ENERGY_S;
@@ -40,11 +49,16 @@ public final class LootRules {
 
 	/** 1箱分。歯車は箱ごとに2%で、1個目と入れ替わる。 */
 	public static List<LootKind> roll(DoubleSupplier random, double health, double maxHealth, double energy, boolean rare) {
+		return roll(random, health, maxHealth, energy, rare, 1);
+	}
+
+	/** luck は歯車と油の出やすさの倍率。 */
+	public static List<LootKind> roll(DoubleSupplier random, double health, double maxHealth, double energy, boolean rare, double luck) {
 		int n = count(random.getAsDouble());
-		boolean gear = random.getAsDouble() < GEAR_CHANCE && rare;
+		boolean gear = random.getAsDouble() < GEAR_CHANCE * luck && rare;
 		List<LootKind> out = new ArrayList<>();
 		for (int i = 0; i < n; i++) {
-			out.add(i == 0 && gear ? LootKind.GEAR : pick(random.getAsDouble(), health, maxHealth, energy, rare));
+			out.add(i == 0 && gear ? LootKind.GEAR : pick(random.getAsDouble(), health, maxHealth, energy, rare, luck));
 		}
 		return out;
 	}
@@ -62,8 +76,12 @@ public final class LootRules {
 
 	/** 満タンの人は体力・からくり力の玉を拾わない。 */
 	public static boolean wants(LootKind k, float health, float maxHealth, float energy) {
+		return wants(k, health, maxHealth, energy, MAX_ENERGY);
+	}
+
+	public static boolean wants(LootKind k, float health, float maxHealth, float energy, float maxEnergy) {
 		if (k.heal()) return health < maxHealth;
-		if (k.energy()) return energy < MAX_ENERGY - 0.5f;
+		if (k.energy()) return energy < maxEnergy - 0.5f;
 		return true;
 	}
 }

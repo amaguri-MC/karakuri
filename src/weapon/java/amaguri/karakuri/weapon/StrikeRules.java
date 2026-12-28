@@ -47,7 +47,7 @@ public final class StrikeRules {
 	}
 
 	public static int period(int arg) {
-		return arg >> PERIOD;
+		return arg >> PERIOD & 255;
 	}
 
 	// ---- 打出 ----
@@ -92,6 +92,21 @@ public final class StrikeRules {
 	}
 
 	// ---- 一筆 ----
+
+	/** 間合いを伸ばした線。使った人を中心に、水平に reach 倍、上下は控えめに広げる。 */
+	public static List<Vec3> ink(int kind, int stage, Vec3 at, Vec3 aim, double reach) {
+		List<Vec3> line = ink(kind, stage, at, aim);
+		if (Math.abs(reach - 1) < 1.0e-6) return line;
+		double up = 1 + (reach - 1) * 0.4;
+		List<Vec3> out = new ArrayList<>();
+		for (int i = 0; i < line.size(); i++) {
+			Vec3 v = line.get(i).subtract(at), n = new Vec3(at.x + v.x * reach, at.y + v.y * up, at.z + v.z * reach);
+			// 広げてもすき間ができないように、間の点を足す
+			if (reach > 1.2 && i > 0) out.add(out.get(out.size() - 1).lerp(n, 0.5));
+			out.add(n);
+		}
+		return out;
+	}
 
 	/** 宙に残る線。kind は ShotPayload の COMBO〜SLIDE、at は足元。 */
 	public static List<Vec3> ink(int kind, int stage, Vec3 at, Vec3 aim) {

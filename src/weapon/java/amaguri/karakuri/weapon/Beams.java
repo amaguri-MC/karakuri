@@ -1,8 +1,11 @@
 package amaguri.karakuri.weapon;
 
+import amaguri.karakuri.Stat;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.guard.Act;
 import amaguri.karakuri.guard.GuardEntity;
+import amaguri.karakuri.outfit.Mark;
+import amaguri.karakuri.outfit.Marks;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -91,22 +94,25 @@ final class Beams {
 	private static void water(ServerPlayer p, Beam b, Weapon w, Vec3 from, Vec3 look, long now) {
 		Combat.Hit hit = Combat.ray(p, from, look, w.range);
 		band(p, w, hit, from, 0);
-		Combat.vent(p, hit, w.damage);
+		float damage = Combat.gun(p, w.damage);
+		Combat.vent(p, hit, damage);
 		GuardEntity g = hit.guard();
 		if (g == null) return;
 		if (g != b.target || now - b.hitAt > 10) b.kept = 0;
 		b.target = g;
 		b.hitAt = now;
 		b.kept++;
-		graze(p, b, g, w.damage, hit.end(), now);
+		graze(p, b, g, damage, hit.end(), now);
 		if (!g.isAlive()) return;
 		wash(g, look);
 		douse(g);
 		if (b.kept >= GunRules.SOAK_PULSES) {
 			boolean fresh = !wet(g, now);
-			WET.put(g, now + GunRules.WET_TICKS);
-			g.drowse(GunRules.WET_TICKS);
-			if (fresh || b.kept % 8 == 0) Arts.send(p.level(), g.position(), w, ArtPayload.WET, g.getId(), GunRules.WET_TICKS, 0, Vec3.ZERO, Vec3.ZERO);
+			int wet = Combat.status(p, g, GunRules.WET_TICKS);
+			WET.put(g, now + wet);
+			g.drowse(wet);
+			Marks.put(g, Mark.WET, 1, wet, fresh ? p : null);
+			if (fresh || b.kept % 8 == 0) Arts.send(p.level(), g.position(), w, ArtPayload.WET, g.getId(), wet, 0, Vec3.ZERO, Vec3.ZERO);
 			if (fresh) Combat.sound(p.level(), g.position(), SoundEvents.GENERIC_SPLASH, 0.7f, 1.3f);
 		}
 	}
@@ -132,7 +138,7 @@ final class Beams {
 		GuardEntity g = hit.guard();
 		if (now - b.hitAt > GunRules.HEAT_KEEP || g != null && g != b.target) b.kept = 0;
 		band(p, w, hit, from, (int) Math.round(GunRules.heat(b.kept) * 100));
-		float damage = (float) (w.damage * GunRules.lantern(b.kept));
+		float damage = (float) (Combat.gun(p, w.damage) * GunRules.lantern(b.kept));
 		Combat.vent(p, hit, damage);
 		if (g == null) return;
 		b.target = g;
@@ -157,11 +163,11 @@ final class Beams {
 			Vec3 at = nearest(box, from.add(look.scale(Math.min(w.range, Math.sqrt(box.distanceToSqr(from)) + 0.5))));
 			if (!Combat.clear(p, from, at) && !Combat.clear(p, from, Combat.center(g))) continue;
 			any = true;
-			if (graze(p, b, g, w.damage, at, now) > 0) light(p, g, 0, now);
+			if (graze(p, b, g, Combat.gun(p, w.damage), at, now) > 0) light(p, g, 0, now);
 		}
 		Vec3 end = wall.guard() == null ? wall.end() : from.add(look.scale(w.range));
 		Arts.send(level, from, w, ArtPayload.STREAM, p.getId(), any ? 2 : wall.block() != null ? 1 : 0, 0, from, end);
-		Combat.vent(p, wall, w.damage);
+		Combat.vent(p, wall, Combat.gun(p, w.damage));
 	}
 
 	static Vec3 nearest(AABB b, Vec3 v) {
@@ -173,7 +179,7 @@ final class Beams {
 	/** 会心・頭・背後は1発ずつ数え、知らせは3回分をまとめる。 */
 	private static float graze(ServerPlayer p, Beam b, GuardEntity g, float amount, Vec3 at, long now) {
 		boolean behind = Combat.behind(p, g), crit = Combat.crit(p), head = Combat.head(g, at);
-		float dealt = Combat.wound(p, g, MeleeRules.damage(behind ? amount * 2 : amount, crit, head), false);
+		float dealt = Combat.wound(p, g, MeleeRules.damage((behind ? amount * 2 : amount) * Combat.trim(p, g, Stat.GUN_DAMAGE), crit, head, Combat.critPower(p, g)), false);
 		tally(p, b, g, dealt, at, (behind ? Combat.BEHIND : 0) | (crit ? Combat.CRIT : 0) | (head ? Combat.HEAD : 0), now);
 		return dealt;
 	}
@@ -200,7 +206,7 @@ final class Beams {
 	/** 火をつける。step は燃え移った回数。濡れていればつかない。 */
 	private static void light(ServerPlayer p, GuardEntity g, int step, long now) {
 		if (!g.isAlive() || g.seized() || wet(g, now)) return;
-		int ticks = g.isBoss() ? GunRules.BURN_BOSS_TICKS : GunRules.BURN_TICKS;
+		int ticks = Combat.status(p, g, g.isBoss() ? GunRules.BURN_BOSS_TICKS : GunRules.BURN_TICKS);
 		Burn burn = BURNS.get(g);
 		// つき直しは、残りが減ってから。演出も送り直さない
 		if (burn != null && burn.left > ticks - 20) return;
@@ -216,6 +222,7 @@ final class Beams {
 		burn.owner = p.getUUID();
 		burn.level = p.level().dimension();
 		Arts.send(p.level(), g.position(), Weapon.HINOKO, ArtPayload.BURN, g.getId(), burn.left, step, Vec3.ZERO, Vec3.ZERO);
+		Marks.put(g, Mark.BURN, 1, burn.left, fresh ? p : null);
 		if (fresh) Combat.sound(p.level(), g.position(), SoundEvents.FIRECHARGE_USE, 0.45f, 1.5f);
 	}
 
@@ -224,6 +231,7 @@ final class Beams {
 	}
 
 	private static void out(ServerLevel level, GuardEntity g, boolean hiss) {
+		Marks.clear(g, Mark.BURN);
 		Arts.send(level, g.position(), Weapon.HINOKO, ArtPayload.BURN, g.getId(), 0, 0, Vec3.ZERO, Vec3.ZERO);
 		if (hiss) Combat.sound(level, g.position(), SoundEvents.FIRE_EXTINGUISH, 0.5f, 1.4f);
 	}
@@ -253,7 +261,7 @@ final class Beams {
 				continue;
 			}
 			if (--burn.left % GunRules.BURN_EVERY == 0) {
-				float dealt = Combat.wound(p, g, GunRules.BURN_DAMAGE, false);
+				float dealt = Combat.wound(p, g, Combat.gun(p, GunRules.BURN_DAMAGE) * Combat.trim(p, g, Stat.GUN_DAMAGE), false);
 				if (dealt > 0) Combat.tell(p, g, dealt, Combat.center(g), Combat.LIGHT);
 				// 盾で払われた・効かない間は消える。押さえられている間は待つ
 				if (dealt <= 0 && !g.seized() || burn.left <= 0) {

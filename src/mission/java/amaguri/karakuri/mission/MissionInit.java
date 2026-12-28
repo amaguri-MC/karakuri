@@ -81,6 +81,7 @@ public final class MissionInit {
 				if (job != null && level == job.level()) job.suspicious();
 			}
 		};
+		KEvents.stage = () -> job == null ? null : job.stage();
 		KEvents.alerts = (level, pos) -> job != null && level == job.level() ? job.alert() : Alert.CALM;
 
 		ServerPlayNetworking.registerGlobalReceiver(StartMissionPayload.TYPE, (payload, context) -> {

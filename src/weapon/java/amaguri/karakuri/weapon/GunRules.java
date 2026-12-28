@@ -35,6 +35,36 @@ public final class GunRules {
 
 	private GunRules() {}
 
+	/** 歯車込みの弾の数。1発は必ず残る。 */
+	public static int mag(Weapon w, double mult) {
+		return w.mag == 0 ? 0 : (int) Math.max(1, Math.round(w.mag * mult));
+	}
+
+	/** 歯車込みの装填の時間（tick）。 */
+	public static int reload(Weapon w, double mult) {
+		return w.reload == 0 ? 0 : (int) Math.max(5, Math.round(w.reload * mult));
+	}
+
+	/** 歯車込みの、次に撃てるまでの時間（tick。端数あり）。 */
+	public static double interval(Weapon w, double rate) {
+		return Math.max(1, w.interval / rate);
+	}
+
+	/** 武器がつける状態（濡れ・燃え・鈍り・糸・豆）の長さ。親方の分は延ばしても元の1.5倍まで。 */
+	public static int status(int base, double mult, boolean boss) {
+		return (int) Math.max(5, Math.round(base * (boss ? Math.min(1.5, mult) : mult)));
+	}
+
+	/** 一番星の糸の長さ。弾の数の歯車の半分が効く。 */
+	public static double ballRange(double mag) {
+		return Weapon.ICHIBAN.range * Math.min(1.6, 1 + (mag - 1) * 0.5);
+	}
+
+	/** 会心の出る割合。 */
+	public static double critChance(double mult) {
+		return Math.min(0.7, MeleeRules.CRIT_CHANCE * mult);
+	}
+
 	/** 引き金を引いている間、撃ち続ける武器。 */
 	static boolean auto(Weapon w) {
 		return w == Weapon.SAMIDARE || w == Weapon.FUKUWA || stream(w);
@@ -97,7 +127,12 @@ public final class GunRules {
 
 	/** 戻るまでの tick。近くても拍子を取れる長さを残す。 */
 	static int ballBack(double dist) {
-		return Math.max(BALL_BACK_MIN, (int) Math.ceil(dist / BALL_BACK_SPEED));
+		return ballBack(dist, 1);
+	}
+
+	/** speed は歯車で玉が速くなる倍率。拍子を取れる長さは必ず残す。 */
+	static int ballBack(double dist, double speed) {
+		return (int) Math.max(Math.max(BALL_EARLY + 4, BALL_BACK_MIN / Math.max(1, speed)), Math.ceil(dist / (BALL_BACK_SPEED * speed)));
 	}
 
 	/** 受けた回数ごとの倍率。3回目からは貫く。 */

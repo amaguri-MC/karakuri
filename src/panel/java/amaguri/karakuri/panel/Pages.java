@@ -2,6 +2,7 @@ package amaguri.karakuri.panel;
 
 import amaguri.karakuri.Gear;
 import amaguri.karakuri.GearMath;
+import amaguri.karakuri.GearText;
 import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Outfit;
 import amaguri.karakuri.Realms;
@@ -117,13 +118,13 @@ final class Pages {
 
 	private void tools(LocalPlayer p, ToDoubleFunction<Stat> stat) {
 		Outfit o = Outfit.get(p);
-		double regen = 2 * stat.applyAsDouble(Stat.ENERGY_REGEN);
-		text("からくり力は最大100。毎秒" + Guide.num(regen) + "戻る。不発の時は減らない。", Pen.SOFT, 0);
+		double regen = 3 * stat.applyAsDouble(Stat.ENERGY_REGEN);
+		text("からくり力は最大" + Math.round(Loadout.energyMax(p)) + "。毎秒" + Guide.num(regen) + "戻る。不発の時は減らない。", Pen.SOFT, 0);
 		gap(4);
 		for (int i = 0; i < o.skills.length; i++) {
 			Outfit.Skill s = o.skills[i];
 			String key = PanelInit.keyName(MoveClientInit.ABILITY_KEYS[i]);
-			head("[" + key + "] " + s.jaName() + "　力" + s.cost());
+			head("[" + key + "] " + s.jaName() + "　力" + Loadout.cost(p, s) + (Loadout.cost(p, s) == s.cost() ? "" : "（元は" + s.cost() + "）"));
 			String[] d = Guide.skill(o, i, stat);
 			text(d[0], Pen.INK, 0);
 			text("使いどころ: " + d[1], Pen.SOFT, 0);
@@ -154,19 +155,20 @@ final class Pages {
 				Pen.fit(g, wp.jaName, x + 39, y + 19, w - 39, 1.2f, Pen.RED);
 			}, null);
 			text(wp.text, Pen.INK, 0);
-			int interval = Guide.interval(wp, stat);
+			double interval = Guide.interval(wp, stat);
 			double damage = Guide.damage(wp, stat);
 			pair("威力", Guide.pellets(wp) > 1 ? Guide.num(damage) + "×" + Guide.pellets(wp) + "粒" : Guide.num(damage));
 			pair("間隔", Guide.num(interval / 20.0) + "秒");
-			pair("弾", Guide.ammo(wp));
+			pair("弾", Guide.ammo(wp, stat));
 			pair("音の大きさ", wp.noise == 0 ? "無音" : Guide.num(wp.noise * noise) + "m");
-			pair("届く距離", Guide.num(wp.range) + "m");
+			pair("届く距離", Guide.m(Guide.range(wp, stat)));
 			for (String[] s : Guide.specials(wp, stat)) text(s[0] + ": " + s[1], Pen.INK, 0);
 			gap(4);
 			line();
 			gap(3);
 		}
-		text("どの攻撃も頭に当てると1.5倍、15%で会心（2倍）。背後からの射撃は2倍。気づいていない人形は背後からの近接で一撃（班長は2倍、親方は1.25倍）。盾の正面は弾かれる。",
+		double[] crit = Guide.crit(stat);
+		text("どの攻撃も頭に当てると1.5倍、" + Guide.pct(crit[0]) + "で会心（" + Guide.num(crit[1]) + "倍）。歯車で増えた威力は、親方には半分だけ効く。背後からの射撃は2倍。気づいていない人形は背後からの近接で一撃（班長は2倍、親方は1.25倍）。盾の正面は弾かれる。",
 			Pen.SOFT, 0);
 		gap(4);
 		boolean ship = Realms.ship(p.level());
@@ -182,10 +184,10 @@ final class Pages {
 		pair("油", Integer.toString(l.oil()));
 		gap(4);
 		int cell = 14;
-		add(cell * GearMath.BOARD + 4, (g, x, y) -> {
-			int left = x + (w - cell * GearMath.BOARD) / 2;
-			for (int i = 0; i < GearMath.BOARD; i++) {
-				for (int j = 0; j < GearMath.BOARD; j++) {
+		add(cell * GearMath.BOARD_H + 4, (g, x, y) -> {
+			int left = x + (w - cell * GearMath.BOARD_W) / 2;
+			for (int i = 0; i < GearMath.BOARD_W; i++) {
+				for (int j = 0; j < GearMath.BOARD_H; j++) {
 					g.fill(left + i * cell, y + j * cell, left + i * cell + cell - 1, y + j * cell + cell - 1, Pen.SHADE);
 				}
 			}
@@ -202,10 +204,9 @@ final class Pages {
 			head(gear.kind().jaName + " Lv" + gear.level());
 			double mesh = GearMath.mesh(l.gears(), gear);
 			for (Map.Entry<Stat, Double> e : gear.kind().effects.entrySet()) {
-				double v = gear.kind().wild() ? e.getValue() : e.getValue() * (1 + 0.25 * (gear.level() - 1)) * (1 + mesh);
-				pair(Guide.statName(e.getKey()), percent(v));
+				pair(GearText.name(e.getKey()), GearText.percent(GearMath.value(gear.kind(), e.getValue(), gear.level(), mesh)));
 			}
-			if (mesh > 0) text("噛み合い " + percent(mesh) + " 込み", Pen.SOFT, 8);
+			if (mesh > 0) text("噛み合い " + GearText.percent(mesh) + " 込み", Pen.SOFT, 8);
 		}
 		gap(4);
 		line();
@@ -214,17 +215,15 @@ final class Pages {
 		for (Stat s : Stat.values()) {
 			double v = GearMath.stat(l.gears(), s) - 1;
 			if (Math.abs(v) < 1.0e-6) continue;
-			pair(Guide.statName(s), percent(v));
+			pair(GearText.name(s), GearText.percent(v) + (Math.abs(v + 1 - s.max) < 1.0e-6 || Math.abs(v + 1 - s.min) < 1.0e-6 ? "（限り）" : ""));
 			any = true;
 		}
 		if (!any) text("変化なし", Pen.SOFT, 0);
 		gap(4);
+		text("同じ色が辺で接すると、1つにつき+10%（3つまで）。2色の合わせ歯車は、どちらの色とも噛み合う。暴れ歯車は噛み合わず、強化もできない。", Pen.SOFT, 0);
+		text("出やすい色: 屋敷は忍び・近接・稼ぎ、鋳造所は銃・守り、停車場は道具・動き。まだ持っていない物ほど出やすい。親方を倒すと暴れ歯車が必ず1つ出る。", Pen.SOFT, 0);
+		gap(4);
 		text("歯車盤は [" + PanelInit.keyName(MoveClientInit.BOARD_KEY) + "] で開く。", Pen.RED, 0);
-	}
-
-	private static String percent(double v) {
-		long n = Math.round(v * 100);
-		return (n > 0 ? "+" : "") + n + "%";
 	}
 
 	// ===== 操作 =====
@@ -268,7 +267,7 @@ final class Pages {
 		move("二段ジャンプ", "空中で[" + jump + "]。着地まで1回。");
 		move("壁蹴り", "壁に触れて空中で[" + jump + "]。着地まで3回。");
 		move("滑空", "空中で[" + jump + "]を押し続ける。" + Guide.num(3 * stat.applyAsDouble(Stat.GLIDE_TIME)) + "秒。");
-		move("受け身", "[" + sprint + "]を短く押すか[" + PanelInit.keyName(MoveClientInit.ROLL_KEY) + "]。約5m転がり、出だしの0.3秒ほどは敵の攻撃が当たらない。");
+		move("受け身", "[" + sprint + "]を短く押すか[" + PanelInit.keyName(MoveClientInit.ROLL_KEY) + "]。約" + Guide.num(5 * stat.applyAsDouble(Stat.ROLL_DISTANCE)) + "m転がり、出だしの0.3秒ほどは敵の攻撃が当たらない。");
 		move("糸吊り", "空中で[" + PanelInit.keyName(o.keyUse) + "]。操り糸に吊られ、約3秒ゆっくり落ちながら狙える。");
 		text("落下の傷はない。足音は歩き6m・走り12m・しゃがみ1m・滑り8m（歯車で"
 			+ Guide.num(stat.applyAsDouble(Stat.NOISE) * 100) + "%）。", Pen.SOFT, 0);

@@ -34,7 +34,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** 墨師と奈落番の技を画面に出す。形は TrickArt、時刻と場所はここ。クライアントスレッド専用。 */
 public final class TrickFx {
-	private static final Identifier WHITE = Karakuri.id("textures/entity/loot_white.png");
+	static final Identifier WHITE = Karakuri.id("textures/entity/loot_white.png");
 	private static final int MAX = 200;
 	private static final double SIGHT = 110;
 	/** 花びらが体を包み終える tick。 */
@@ -105,7 +105,7 @@ public final class TrickFx {
 			last = mc.level;
 			MARKS.clear();
 		}
-		if (p.kind() < TrickPayload.MOVE) {
+		if (p.kind() != TrickPayload.MOVE && p.kind() != TrickPayload.END) {
 			if (p.kind() < 0) return;
 			if (MARKS.size() >= MAX) MARKS.remove(0);
 			Mark m = new Mark(p);
@@ -113,6 +113,9 @@ public final class TrickFx {
 			MARKS.add(m);
 			if (m.kind == TrickPayload.RISER) shake(mc, m.pos, 0.9f, 14);
 			if (m.kind == TrickPayload.DRAGON) shake(mc, m.pos, 1.6f, 24);
+			if (m.kind == TrickPayload.TOLL) shake(mc, m.pos, 2.4f, 30);
+			if (m.kind == TrickPayload.SLOW || m.kind == TrickPayload.VEIL) shake(mc, m.pos, 1.1f, 20);
+			if (m.kind == TrickPayload.SMOKE || m.kind == TrickPayload.REWIND) shake(mc, m.pos, 0.7f, 12);
 			return;
 		}
 		for (Mark m : MARKS) {
@@ -163,7 +166,7 @@ public final class TrickFx {
 			// ray(a) と同じ向き: 前が +z、左が +x
 			double a = Math.PI * 2 * i / m.reach.length, x = Math.sin(a), z = Math.cos(a);
 			Vec3 dir = new Vec3(x * Math.cos(yaw) - z * Math.sin(yaw), 0, x * Math.sin(yaw) + z * Math.cos(yaw));
-			m.reach[i] = Math.max(0.8, clip(mc, from, from.add(dir.scale(m.size + 0.3))) - 0.1);
+			m.reach[i] = Math.max(2, clip(mc, from, from.add(dir.scale(m.size + 0.3))) - 0.1);
 		}
 		// 細い柱に当たった所だけ、幕がへこまないようにならす
 		double[] raw = m.reach.clone();
@@ -206,7 +209,7 @@ public final class TrickFx {
 		if (m.gone < 0) {
 			return switch (m.kind) {
 				case TrickPayload.DRAGON -> front(m, 0) > m.size + InkMath.dragonRise(m.data) + 14;
-				case TrickPayload.PANEL -> m.age >= m.ticks;
+				case TrickPayload.PANEL, TrickPayload.WIRE, TrickPayload.STEP, TrickPayload.ECHO, TrickPayload.SEE, TrickPayload.REWIND, TrickPayload.GHOST, TrickPayload.TOLL -> m.age >= m.ticks;
 				default -> m.age > m.ticks + 60;
 			};
 		}
@@ -215,6 +218,8 @@ public final class TrickFx {
 			case TrickPayload.HOUND, TrickPayload.RISER -> 9;
 			case TrickPayload.GLOB -> m.state == 0 ? 8 : 60;
 			case TrickPayload.CURTAIN -> 52;
+			case TrickPayload.SMOKE, TrickPayload.SLOW, TrickPayload.SEW, TrickPayload.SCREW, TrickPayload.HASTE -> 12;
+			case TrickPayload.VEIL -> 16;
 			default -> 0;
 		};
 	}
@@ -264,29 +269,38 @@ public final class TrickFx {
 		Vec3 cam = context.levelState().cameraRenderState.pos;
 		float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		List<Mark> near = new ArrayList<>();
-		boolean glows = false;
+		boolean glows = false, soft = false;
 		for (Mark m : MARKS) {
 			if (m.gone >= 1000 || m.pos.distanceToSqr(cam) > SIGHT * SIGHT) continue;
 			near.add(m);
 			glows |= glows(m);
+			soft |= m.kind == TrickPayload.SMOKE;
 		}
 		if (near.isEmpty()) return;
 		context.submitNodeCollector().submitCustomGeometry(context.poseStack(), RenderTypes.entityCutout(WHITE), (pose, vc) -> {
-			Paint paint = new Paint(pose, vc, true);
-			TrickArt art = new TrickArt(paint, cam.x, cam.y, cam.z);
+			Paint paint = new Paint(pose, vc, SOLID);
+			NightArt art = new NightArt(paint, cam.x, cam.y, cam.z);
 			for (Mark m : near) {
 				paint.light = light(mc, m, partial);
 				draw(mc, art, m, partial);
 			}
 		});
+		if (soft) context.submitNodeCollector().submitCustomGeometry(context.poseStack(), RenderTypes.entityTranslucent(WHITE), (pose, vc) -> {
+			Paint paint = new Paint(pose, vc, SOFT);
+			NightArt art = new NightArt(paint, cam.x, cam.y, cam.z);
+			for (Mark m : near) if (m.kind == TrickPayload.SMOKE) {
+				paint.light = light(mc, m, partial);
+				draw(mc, art, m, partial);
+			}
+		});
 		if (glows) context.submitNodeCollector().submitCustomGeometry(context.poseStack(), RenderTypes.lightning(), (pose, vc) -> {
-			TrickArt art = new TrickArt(new Paint(pose, vc, false), cam.x, cam.y, cam.z);
+			NightArt art = new NightArt(new Paint(pose, vc, GLOW), cam.x, cam.y, cam.z);
 			for (Mark m : near) if (glows(m)) draw(mc, art, m, partial);
 		});
 	}
 
 	private static boolean glows(Mark m) {
-		return m.kind == TrickPayload.HOUND || m.kind == TrickPayload.DRAGON || m.kind == TrickPayload.PIT || m.kind == TrickPayload.CURTAIN;
+		return m.kind >= TrickPayload.SMOKE || m.kind == TrickPayload.HOUND || m.kind == TrickPayload.DRAGON || m.kind == TrickPayload.PIT || m.kind == TrickPayload.CURTAIN;
 	}
 
 	/** 置いた所の明るさ。真っ暗な部屋でも形が分かる分だけ持ち上げる。 */
@@ -296,7 +310,7 @@ public final class TrickFx {
 		return LightCoordsUtil.pack(Math.max(10, mc.level.getBrightness(LightLayer.BLOCK, block)), mc.level.getBrightness(LightLayer.SKY, block));
 	}
 
-	private static void draw(Minecraft mc, TrickArt art, Mark m, float partial) {
+	private static void draw(Minecraft mc, NightArt art, Mark m, float partial) {
 		Vec3 at = m.at(partial);
 		double t = m.time(partial), gone = m.gone < 0 ? -1 : m.gone + partial;
 		float yaw = Mth.rotLerp(partial, m.yawOld, m.yaw);
@@ -315,7 +329,7 @@ public final class TrickFx {
 				Vec3 d = m.pos.subtract(m.old);
 				art.at(at.x, at.y, at.z, yaw, 1);
 				if (gone < 0) art.glob(t, Math.atan2(d.y, d.horizontalDistance()));
-				else art.at(at.x, at.y, at.z, 0, 1).splat(gone, m.state, Math.min(1, (60 - gone) / 14), m.id);
+				else art.at(at.x, at.y, at.z, 0, m.size / InkMath.SPLASH_RADIUS).splat(gone, m.state, Math.min(1, (60 - gone) / 14), m.id);
 			}
 			case TrickPayload.BLIND -> {
 				if (!(mc.level.getEntity(m.actor) instanceof GuardEntity g) || g.isInvisible()) return;
@@ -327,7 +341,7 @@ public final class TrickFx {
 				Vec3 p = mc.level.getEntity(m.actor) instanceof Entity e ? e.getPosition(partial) : at;
 				art.at(p.x, p.y, p.z, yaw, 1).well(t, Math.min(1, t / m.ticks));
 			}
-			case TrickPayload.DRAGON -> art.at(at.x, at.y, at.z, yaw, 1).dragon(t, front(m, partial), m.size, InkMath.dragonRise(m.data), InkMath.dragonPitch(m.data));
+			case TrickPayload.DRAGON -> art.at(at.x, at.y, at.z, yaw, 1).dragon(t, front(m, partial), m.size, InkMath.dragonRise(m.data), InkMath.dragonPitch(m.data), InkMath.dragonWide(m.data));
 			case TrickPayload.RISER -> {
 				double top = Math.min(m.size, t * InkMath.RISER_SPEED);
 				if (gone >= 0) top = Math.min(top, m.size * (1 - TrickArt.smooth(gone / 9)));
@@ -348,26 +362,82 @@ public final class TrickFx {
 					art.at(p.x, p.y, p.z, 0, 1).spot(Math.max(2, m.high - d.y), 0.5 + g.getBbWidth() * 0.8, Math.min(1, (t - 8) / 12) * 0.7);
 				}
 			}
+			default -> night(mc, art, m, at, t, gone, yaw, partial);
+		}
+	}
+
+	/** 見習い怪盗・影絵師・時計職人の技。 */
+	private static void night(Minecraft mc, NightArt art, Mark m, Vec3 at, double t, double gone, float yaw, float partial) {
+		Entity on = mc.level.getEntity(m.actor);
+		Vec3 body = on == null ? at : on.getPosition(partial);
+		art.at(at.x, at.y, at.z, yaw, 1);
+		switch (m.kind) {
+			case TrickPayload.SMOKE -> art.smoke(t, m.size, gone);
+			case TrickPayload.DECOY -> art.decoy(t, m.ticks - t, m.size, gone);
+			case TrickPayload.WIRE -> {
+				if (on == null) return;
+				// 手元は動く体に付いて行く
+				double turn = Math.toRadians(on instanceof net.minecraft.world.entity.LivingEntity l ? l.yBodyRot : on.getYRot());
+				Vec3 hand = body.add(Math.cos(turn) * 0.35, 1.25, Math.sin(turn) * 0.35).subtract(at);
+				art.at(at.x, at.y, at.z, 0, 1);
+				art.wire(t, new double[] {hand.x, hand.y, hand.z}, m.data / 1000.0 - 2);
+			}
+			case TrickPayload.SLOW -> art.stagnate(t, m.size, m.ticks - t, gone);
+			case TrickPayload.STEP -> art.step(t, m.size, m.data / 100.0 - 1000);
+			case TrickPayload.ECHO -> art.echo(t, m.size, m.data == 1);
+			case TrickPayload.SEE -> {
+				art.at(body.x, body.y, body.z, yaw, 1);
+				art.see(t, m.size);
+			}
+			case TrickPayload.SEW -> {
+				if (on == null || on.isInvisible()) return;
+				art.at(body.x, body.y, body.z, yaw, 1);
+				art.sew(t, m.size, gone);
+			}
+			case TrickPayload.VEIL -> art.veil(t, m.size, gone);
+			case TrickPayload.SCREW -> {
+				if (on == null || on.isInvisible()) return;
+				Vec3 from = at.subtract(body);
+				art.at(body.x, body.y, body.z, 0, 1);
+				art.loosen(t, m.data, m.size, on.getBbHeight(), new double[] {from.x, from.y, from.z}, gone);
+			}
+			case TrickPayload.REWIND -> art.rewind(t, m.size, m.data == 1);
+			case TrickPayload.GHOST -> art.ghost(t, m.data);
+			case TrickPayload.HASTE -> {
+				if (!(on instanceof net.minecraft.world.entity.LivingEntity l)) return;
+				// 本人の体の向きは画面側で決めているので、進む向きか視点から取る
+				Vec3 d = l.position().subtract(l.xo, l.yo, l.zo);
+				double speed = Math.min(1, d.horizontalDistance() / 0.3);
+				art.at(body.x, body.y, body.z, amaguri.karakuri.view.Anims.bodyYaw(l, partial), 1);
+				art.haste(t, m.ticks - t, speed, gone);
+			}
+			case TrickPayload.CHIME -> {
+				art.at(body.x, body.y, body.z, on == null ? yaw : on.getYRot(partial), 1);
+				art.chime(t, Math.min(1, t / m.ticks));
+			}
+			case TrickPayload.TOLL -> art.toll(t, m.size, m.data == 1);
 			default -> {}
 		}
 	}
 
 	/** 面を頂点にする。形のある面と光る面は別々の回に描くので、違う方は捨てる。 */
-	private static final class Paint implements TrickArt.Out {
+	static final int SOLID = 0, GLOW = 1, SOFT = 2;
+
+	static final class Paint implements TrickArt.Out {
 		private final PoseStack.Pose pose;
 		private final VertexConsumer vc;
-		private final boolean solid;
+		private final int pass;
 		int light;
 
-		Paint(PoseStack.Pose pose, VertexConsumer vc, boolean solid) {
+		Paint(PoseStack.Pose pose, VertexConsumer vc, int pass) {
 			this.pose = pose;
 			this.vc = vc;
-			this.solid = solid;
+			this.pass = pass;
 		}
 
 		@Override
 		public void solid(double[] a, double[] b, double[] c, double[] d, int color, boolean lit) {
-			if (!solid) return;
+			if (pass != SOLID) return;
 			double ax = c[0] - a[0], ay = c[1] - a[1], az = c[2] - a[2], bx = d[0] - b[0], by = d[1] - b[1], bz = d[2] - b[2];
 			double nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, len = Math.sqrt(nx * nx + ny * ny + nz * nz);
 			if (len < 1.0e-9) return;
@@ -379,7 +449,7 @@ public final class TrickFx {
 
 		@Override
 		public void glow(double[] a, double[] b, double[] c, double[] d, int ca, int cb, int cc, int cd) {
-			if (solid) return;
+			if (pass != GLOW) return;
 			vertex(a, ca);
 			vertex(b, cb);
 			vertex(c, cc);
@@ -388,6 +458,17 @@ public final class TrickFx {
 			vertex(c, cc);
 			vertex(b, cb);
 			vertex(a, ca);
+		}
+
+		@Override
+		public void soft(double[] a, double[] b, double[] c, double[] d, int ca, int cb, int cc, int cd) {
+			if (pass != SOFT) return;
+			double[][] at = {a, b, c, d};
+			int[] colors = {ca, cb, cc, cd};
+			for (int i = 0; i < 4; i++) {
+				vc.addVertex(pose, (float) at[i][0], (float) at[i][1], (float) at[i][2]).setColor(colors[i]).setUv(0.5f, 0.5f).setOverlay(OverlayTexture.NO_OVERLAY)
+					.setLight(light).setNormal(pose, 0, 1, 0);
+			}
 		}
 
 		private void vertex(double[] p, int color) {

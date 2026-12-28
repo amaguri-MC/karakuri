@@ -151,7 +151,7 @@ final class Flyers {
 			Touch t = touch(level, pos, next, 0.28, g -> true);
 			if (t != null) {
 				pos = t.at;
-				Combat.strike(p, t.guard, weapon.damage, false, t.at);
+				Combat.strike(p, t.guard, Combat.gun(p, weapon.damage), false, t.at);
 				Combat.ping(p, 1.7f);
 				Combat.sound(level, pos, SoundEvents.BOOK_PAGE_TURN, 0.9f, 1.7f);
 				Combat.sound(level, pos, SoundEvents.BAMBOO_WOOD_HIT, 0.5f, 1.8f);
@@ -159,7 +159,7 @@ final class Flyers {
 			}
 			pos = next;
 			if (!blocked) return -1;
-			Combat.vent(p, new Combat.Hit(next, null, wall.getBlockPos()), weapon.damage);
+			Combat.vent(p, new Combat.Hit(next, null, wall.getBlockPos()), Combat.gun(p, weapon.damage));
 			Combat.sound(level, pos, SoundEvents.BOOK_PAGE_TURN, 0.5f, 1.3f);
 			return WALL;
 		}
@@ -216,7 +216,7 @@ final class Flyers {
 
 		private void bounce(ServerPlayer p, ServerLevel level, BlockHitResult hit, Vec3 n, double keep) {
 			vel = GunRules.reflect(vel, n).scale(keep);
-			Combat.vent(p, new Combat.Hit(hit.getLocation(), null, hit.getBlockPos()), weapon.damage);
+			Combat.vent(p, new Combat.Hit(hit.getLocation(), null, hit.getBlockPos()), Combat.gun(p, weapon.damage));
 			Combat.sound(level, pos, SoundEvents.BAMBOO_WOOD_HIT, 0.6f, 1.6f);
 		}
 
@@ -253,7 +253,7 @@ final class Flyers {
 			int n = hits.merge(g, 1, Integer::sum);
 			touches++;
 			// 同じ相手への2回目は勢いが半分
-			Combat.shot(p, g, n > 1 ? weapon.damage / 2 : weapon.damage, false, t.at, Combat.crit(p), false);
+			Combat.shot(p, g, Combat.gun(p, n > 1 ? weapon.damage / 2 : weapon.damage), false, t.at, Combat.crit(p), false);
 			Combat.ping(p, 0.9f + 0.15f * touches);
 			Combat.sound(level, pos, SoundEvents.CHAIN_HIT, 0.6f, 1.1f + 0.15f * touches);
 			Combat.sound(level, pos, SoundEvents.BAMBOO_WOOD_BREAK, 0.6f, 1.4f + 0.1f * touches);

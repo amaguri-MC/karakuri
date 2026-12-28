@@ -1,5 +1,7 @@
 package amaguri.karakuri.weapon;
 
+import amaguri.karakuri.Loadout;
+import amaguri.karakuri.Stat;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.guard.GuardEntity;
 import java.util.HashMap;
@@ -80,7 +82,7 @@ final class Kendama {
 		b.state = OUT;
 		b.fumbled = false;
 		b.pos = from;
-		b.vel = look.scale(GunRules.BALL_SPEED);
+		b.vel = look.scale(GunRules.BALL_SPEED * Loadout.stat(p, Stat.FIRE_RATE));
 		b.flown = 0;
 		b.hit.clear();
 		Arts.send(p.level(), from, Weapon.ICHIBAN, ArtPayload.BALL_OUT, p.getId(), 0, b.power, from, b.vel);
@@ -116,13 +118,14 @@ final class Kendama {
 	private static void fly(ServerPlayer p, Ball b, long now) {
 		ServerLevel level = p.level();
 		Weapon w = Weapon.ICHIBAN;
-		double left = w.range - b.flown;
-		Vec3 next = b.pos.add(left < GunRules.BALL_SPEED ? b.vel.scale(left / GunRules.BALL_SPEED) : b.vel);
+		// 撃つ速さは玉の速さ、弾の数は糸の長さ、装填は戻る速さに効く
+		double speed = Math.max(0.1, b.vel.length()), left = GunRules.ballRange(Loadout.stat(p, Stat.MAG)) - b.flown;
+		Vec3 next = b.pos.add(left < speed ? b.vel.scale(Math.max(0, left) / speed) : b.vel);
 		BlockHitResult wall = level.clip(new ClipContext(b.pos, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
-		boolean end = left <= GunRules.BALL_SPEED;
+		boolean end = left <= speed;
 		if (wall.getType() != HitResult.Type.MISS) {
 			next = wall.getLocation();
-			Combat.vent(p, new Combat.Hit(next, null, wall.getBlockPos()), w.damage);
+			Combat.vent(p, new Combat.Hit(next, null, wall.getBlockPos()), Combat.gun(p, w.damage));
 			Combat.sound(level, next, SoundEvents.BAMBOO_WOOD_HIT, 0.6f, 1.3f);
 			end = true;
 		}
@@ -132,7 +135,7 @@ final class Kendama {
 			AABB box = g.getBoundingBox().inflate(0.35);
 			Vec3 at = box.contains(b.pos) ? b.pos : box.clip(b.pos, next).orElse(null);
 			if (at == null || !b.hit.add(g)) continue;
-			Combat.strike(p, g, (float) (w.damage * GunRules.ballPower(b.power)), false, at);
+			Combat.strike(p, g, (float) (Combat.gun(p, w.damage) * GunRules.ballPower(b.power)), false, at);
 			Combat.ping(p, 1f + 0.2f * b.power);
 			Combat.sound(level, at, SoundEvents.WOOD_HIT, 0.9f, 1.5f);
 			Combat.sound(level, at, SoundEvents.NOTE_BLOCK_XYLOPHONE.value(), 0.6f, 0.8f + 0.2f * b.power);
@@ -145,7 +148,7 @@ final class Kendama {
 		b.pos = next;
 		if (!end) return;
 		b.state = BACK;
-		int ticks = GunRules.ballBack(next.distanceTo(p.getEyePosition()));
+		int ticks = GunRules.ballBack(next.distanceTo(p.getEyePosition()), Loadout.stat(p, Stat.FIRE_RATE) / Loadout.stat(p, Stat.RELOAD));
 		b.arrive = now + ticks;
 		Arts.send(level, next, w, ArtPayload.BALL_BACK, p.getId(), ticks, b.power, next, Vec3.ZERO);
 	}

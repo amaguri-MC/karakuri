@@ -9,7 +9,9 @@ final class WeaponState {
 
 	private final int[] ammo = new int[Weapon.values().length];
 	/** 武器ごとの次に撃てる時刻。持ち替えても消えない。 */
-	private final long[] nextShot = new long[Weapon.values().length];
+	private final double[] nextShot = new double[Weapon.values().length];
+	/** 歯車の倍率: 弾の数・装填の時間・ためる速さ。 */
+	private double magMult = 1, reloadMult = 1, chargeMult = 1;
 	private Weapon held;
 	private boolean down;
 	/** 装填が終わる時刻。0 は装填していない。 */
@@ -27,9 +29,21 @@ final class WeaponState {
 		refill();
 	}
 
+	/** 歯車を伝える。弾の上限が減ったら、あふれた分は消える。 */
+	void tune(double mag, double reload, double charge) {
+		if (mag != magMult) for (Weapon w : Weapon.values()) ammo[w.ordinal()] = Math.min(ammo[w.ordinal()], GunRules.mag(w, mag));
+		magMult = mag;
+		reloadMult = reload;
+		chargeMult = charge;
+	}
+
+	private int cap(Weapon w) {
+		return GunRules.mag(w, magMult);
+	}
+
 	/** 弾を満タンにして、引き金と装填を戻す。連射間隔は残す。 */
 	void refill() {
-		for (Weapon w : Weapon.values()) ammo[w.ordinal()] = w.mag;
+		for (Weapon w : Weapon.values()) ammo[w.ordinal()] = cap(w);
 		release();
 		reloadEnd = 0;
 		combo = 0;
@@ -52,7 +66,7 @@ final class WeaponState {
 	int chargePercent(long now) {
 		if (chargeStart < 0) return 0;
 		if (held != null && held.slot == Weapon.Slot.MELEE) return (int) Math.min(100, (now - chargeStart) * 100 / MeleeRules.HEAVY_HOLD);
-		return (int) Math.round(WeaponMath.charge(now - chargeStart) * 100);
+		return (int) Math.round(WeaponMath.charge((long) ((now - chargeStart) * chargeMult)) * 100);
 	}
 
 	/** 手の武器を伝える。変われば装填・ため・押しっぱなしを中断する。 */
@@ -84,22 +98,24 @@ final class WeaponState {
 			&& (held.mag == 0 || ammo[held.ordinal()] > 0);
 	}
 
-	private boolean shoot(long now, int interval) {
+	/** interval は端数を持てる。押し続けて撃つ間は端数を次へ繰り越すので、少しの速さの差も効く。 */
+	private boolean shoot(long now, double interval) {
 		if (!ready(now)) return false;
-		nextShot[held.ordinal()] = now + interval;
+		double due = nextShot[held.ordinal()];
+		nextShot[held.ordinal()] = (now - due < 1 ? due : now) + interval;
 		if (held.mag > 0) ammo[held.ordinal()]--;
 		return true;
 	}
 
 	boolean reload(long now) {
-		if (held == null || held.mag == 0 || reloadEnd != 0 || ammo[held.ordinal()] >= held.mag) return false;
-		reloadEnd = now + held.reload;
+		if (held == null || held.mag == 0 || reloadEnd != 0 || ammo[held.ordinal()] >= cap(held)) return false;
+		reloadEnd = now + GunRules.reload(held, reloadMult);
 		chargeStart = -1;
 		return true;
 	}
 
 	/** 引き金を引いた。今すぐ撃つなら true。押したままの二度引きは無視。 */
-	boolean pull(long now, int interval) {
+	boolean pull(long now, double interval) {
 		if (held == null || down) return false;
 		down = true;
 		if (held == Weapon.ENRAI) {
@@ -113,7 +129,7 @@ final class WeaponState {
 	}
 
 	/** 引き金を離した。ためた弾を撃つならためた tick、撃たないなら0。 */
-	int letGo(long now, int interval) {
+	int letGo(long now, double interval) {
 		long start = chargeStart;
 		release();
 		if (start < 0) return 0;
@@ -125,15 +141,15 @@ final class WeaponState {
 			}
 			return 0;
 		}
-		int ticks = (int) Math.min(WeaponMath.FULL_CHARGE, now - start);
+		int ticks = (int) Math.min(WeaponMath.FULL_CHARGE, (now - start) * chargeMult);
 		return ticks > 0 && shoot(now, interval) ? ticks : 0;
 	}
 
 	/** 毎tick。装填を進め、連射するなら true。 */
-	boolean tick(long now, int interval) {
+	boolean tick(long now, double interval) {
 		if (held == null) return false;
 		if (reloadEnd != 0 && now >= reloadEnd) {
-			ammo[held.ordinal()] = held.mag;
+			ammo[held.ordinal()] = cap(held);
 			reloadEnd = 0;
 		}
 		if (held.mag > 0 && ammo[held.ordinal()] == 0) reload(now);
@@ -150,7 +166,7 @@ final class WeaponState {
 	}
 
 	/** 離したため攻撃を出せるなら true（1回だけ）。間隔中なら明けるまで待つ。 */
-	boolean consumeHeavy(long now, int interval) {
+	boolean consumeHeavy(long now, double interval) {
 		if (heavyUntil < 0) return false;
 		if (now > heavyUntil) {
 			heavyUntil = -1;
@@ -163,9 +179,9 @@ final class WeaponState {
 	}
 
 	/** 近接を1回振った。連撃の段 1〜3 を返す。 */
-	int combo(long now, int interval) {
+	int combo(long now, double interval) {
 		if (now > comboEnd) combo = 0;
-		comboEnd = now + interval + 15;
+		comboEnd = now + (long) Math.ceil(interval) + 15;
 		combo = combo % 3 + 1;
 		return combo;
 	}

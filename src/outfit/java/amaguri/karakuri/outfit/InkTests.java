@@ -21,8 +21,8 @@ public class InkTests {
 	@GameTest
 	public void dragon(GameTestHelper h) {
 		for (double pitch : new double[] {-1.5, -0.3, 0, 0.8, 1.5}) for (double rise : new double[] {0, 3.25, 8}) {
-			int data = InkMath.packDragon(pitch, rise);
-			check(h, Math.abs(InkMath.dragonPitch(data) - pitch) < 0.002 && Math.abs(InkMath.dragonRise(data) - rise) < 0.02, "龍の詰め込み");
+			int data = InkMath.packDragon(pitch, rise, 1.5);
+			check(h, Math.abs(InkMath.dragonPitch(data) - pitch) < 0.002 && Math.abs(InkMath.dragonRise(data) - rise) < 0.02 && Math.abs(InkMath.dragonWide(data) - 1.5) < 0.02, "龍の詰め込み");
 		}
 		Vec3 a = new Vec3(0, 1.3, 0), b = new Vec3(0, 1.3, 10);
 		check(h, Math.abs(InkMath.away(a, b, 0, 1.5, 1, 5) - 1) < 1.0e-6, "横の距離");
@@ -34,7 +34,8 @@ public class InkTests {
 
 	@GameTest
 	public void lengths(GameTestHelper h) {
-		check(h, InkMath.blindTicks(120, false, false) == 120 && InkMath.blindTicks(120, false, true) == 60 && InkMath.blindTicks(120, true, false) == 40, "目の墨の長さ");
+		check(h, InkMath.blindTicks(120, false, false) == 120 && InkMath.blindTicks(120, false, true) == 72 && InkMath.blindTicks(120, true, false) == 40, "目の墨の長さ");
+		check(h, !InkMath.aimsFloor(-Math.sin(Math.toRadians(8)), 11.5) && InkMath.aimsFloor(-Math.sin(Math.toRadians(20)), 4.4) && !InkMath.aimsFloor(-1, 0.5), "せりを出す床の選び方");
 		int claps = 0;
 		for (int i = 0; i <= InkMath.FINALE_OPEN; i++) if (InkMath.clap(i)) claps++;
 		check(h, claps == 7 && InkMath.clap(InkMath.FINALE_SHUT), "拍子木");

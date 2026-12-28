@@ -10,6 +10,8 @@ import amaguri.karakuri.Stat;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.loot.LootInit;
 import amaguri.karakuri.move.MoveInit;
+import amaguri.karakuri.outfit.Mark;
+import amaguri.karakuri.outfit.Marks;
 import amaguri.karakuri.outfit.OutfitInit;
 import amaguri.karakuri.weapon.WeaponInit;
 import java.util.ArrayList;
@@ -365,6 +367,7 @@ public class GuardEntity extends PathfinderMob {
 	/** ねむり針。しばらく速さが30%になる。 */
 	public void drowse(int ticks) {
 		drowsyTicks = Math.max(drowsyTicks, ticks);
+		Marks.put(this, Mark.SLOW, 1, drowsyTicks, null);
 	}
 
 	/** 撃った相手を見つけない攻撃（ねむり針・よび鈴）。すでに発見中なら通常どおり。 */
@@ -961,6 +964,7 @@ public class GuardEntity extends PathfinderMob {
 		stopAct();
 		entityData.set(DATA_WINDUP, 0);
 		begin(Act.STUN, null);
+		Marks.put(this, Mark.STUN, 1, actLeft, null);
 		attackCooldown = Math.max(attackCooldown, actLeft + 20);
 		playSound(SoundEvents.CHAIN_BREAK, 1.0f, 0.6f);
 	}
@@ -1285,7 +1289,11 @@ public class GuardEntity extends PathfinderMob {
 		boolean melee = attacker != null && source.getDirectEntity() == attacker && amount > 0;
 		boolean behind = melee && GuardLogic.isBehind(yBodyRot, attacker.getX() - getX(), attacker.getZ() - getZ());
 		boolean alerted = mood() == SPOTTED || KEvents.alerts.alertAt(level, position()) == Alert.ALARM;
-		if (attacker != null) OutfitInit.reveal(attacker);
+		if (attacker != null) {
+			OutfitInit.reveal(attacker);
+			// 親方は段階の境目の計算が狂うので、闇討ちは人形だけ
+			if (!isBoss()) amount *= OutfitInit.ambush(attacker);
+		}
 		if (entityData.get(DATA_SHIELD) > 0 && act() != Act.STUN && amount > 0 && blocked(source, attacker, melee, amount)) {
 			noticed(level, attacker);
 			return false;

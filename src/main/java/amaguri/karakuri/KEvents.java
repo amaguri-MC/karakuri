@@ -30,6 +30,9 @@ public final class KEvents {
 		/** 抽選で1個渡す（渡した歯車の種類を返す）。 */
 		GearType giveRandom(ServerPlayer player);
 
+		/** 親方を倒したほうび: 暴れ歯車を必ず1個（まだ持っていない物から）。 */
+		default GearType giveWild(ServerPlayer player) { return giveRandom(player); }
+
 		void addOil(ServerPlayer player, int amount);
 
 		void addPower(ServerPlayer player, int amount);
@@ -44,6 +47,8 @@ public final class KEvents {
 		@Override public void onSpotted(ServerLevel level, ServerPlayer player) {}
 		@Override public void onSuspicious(ServerLevel level, Vec3 pos) {}
 	};
+	/** 今の仕事の舞台（仕事中でなければ null）。mission が差し替える。 */
+	public static java.util.function.Supplier<Stage> stage = () -> null;
 	/** mission が差し替える。 */
 	public static AlertSource alerts = (level, pos) -> Alert.CALM;
 	/** gear が差し替える。 */

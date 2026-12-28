@@ -124,7 +124,8 @@ final class Draw {
 
 	/** 盤の上の歯車（cw×ch マス）。 */
 	static void gearPlate(GuiGraphicsExtractor g, GearType kind, int x, int y, int cw, int ch, int cell, float angle) {
-		int c = kind.color.argb;
+		// 合わせ歯車は、片方の輪をもう一つの色にする
+		int c = kind.color.argb, c2 = kind.second == null ? c : kind.second.argb;
 		int w = cw * cell, h = ch * cell;
 		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, darken(c, 0.35f));
 		g.fill(x + 2, y + 2, x + w - 2, y + h - 2, darken(c, 0.5f));
@@ -133,8 +134,8 @@ final class Draw {
 			wheel(g, x + cell, y + cell, r * 2, angle * 0.5f, c);
 		} else {
 			wheel(g, x + cell / 2, y + cell / 2, r, angle, c);
-			if (cw == 2) wheel(g, x + cell * 3 / 2, y + cell / 2, r, -angle + 0.39f, c);
-			if (ch == 2) wheel(g, x + cell / 2, y + cell * 3 / 2, r, -angle + 0.39f, c);
+			if (cw == 2) wheel(g, x + cell * 3 / 2, y + cell / 2, r, -angle + 0.39f, c2);
+			if (ch == 2) wheel(g, x + cell / 2, y + cell * 3 / 2, r, -angle + 0.39f, c2);
 		}
 	}
 

@@ -1,5 +1,6 @@
 package amaguri.karakuri.ui;
 
+import amaguri.karakuri.Loadout;
 import amaguri.karakuri.Outfit;
 import amaguri.karakuri.Realms;
 import amaguri.karakuri.Weapon;
@@ -82,7 +83,7 @@ final class PlayHud implements HudElement {
 		if (mc.gui.hud.isHidden() || amaguri.karakuri.bossclient.Cinema.active()) return;
 		boolean work = ClientState.mission.active() || Realms.training(mc.player.level());
 		life(g, mc, work);
-		if (work) tags(g, mc.font, Outfit.get(mc.player).skills);
+		if (work) tags(g, mc.font, mc.player, Outfit.get(mc.player).skills);
 		weapons(g, mc);
 	}
 
@@ -119,13 +120,14 @@ final class PlayHud implements HudElement {
 		clock(g, mc.font, 18, sh - 18, ClientState.energy);
 	}
 
-	private void tags(GuiGraphicsExtractor g, Font font, Outfit.Skill[] skills) {
+	private void tags(GuiGraphicsExtractor g, Font font, LocalPlayer p, Outfit.Skill[] skills) {
 		int sw = g.guiWidth(), sh = g.guiHeight(), side = side(sw) + 8;
 		int w = Math.max(28, Math.min(56, (sw - side * 2 - 6) / skills.length - 3)), h = 35;
 		int x0 = sw / 2 - (skills.length * (w + 3) - 3) / 2, y = sh - h - 4;
 		for (int i = 0; i < skills.length; i++) {
 			Outfit.Skill a = skills[i];
-			boolean usable = ClientState.energy >= a.cost();
+			int need = Loadout.cost(p, a);
+			boolean usable = ClientState.energy >= need;
 			int x = x0 + i * (w + 3);
 			// 絵馬のように上の角を落とした木札
 			g.fill(x + 3, y - 2, x + w - 3, y, usable ? Draw.BRASS : Draw.WOOD_DARK);
@@ -135,8 +137,8 @@ final class PlayHud implements HudElement {
 			int kw = Math.max(11, font.width(key) + 4);
 			g.fill(x + 1, y + 1, x + 1 + kw, y + 12, usable ? Draw.WOOD : Draw.WOOD_DARK);
 			g.text(font, key, x + 1 + (kw - font.width(key)) / 2, y + 3, usable ? Draw.BRASS_LIGHT : 0xFF80705A, false);
-			String cost = Integer.toString(a.cost());
-			g.text(font, cost, x + w - 3 - font.width(cost), y + 3, usable ? Draw.INK_SOFT : Draw.RED, false);
+			String cost = Integer.toString(need);
+			g.text(font, cost, x + w - 3 - font.width(cost), y + 3, !usable ? Draw.RED : need < a.cost() ? 0xFF3E7A46 : need > a.cost() ? 0xFFB0602A : Draw.INK_SOFT, false);
 			int color = usable ? Draw.INK : 0xFF9A8C74;
 			String name = a.jaName();
 			if (font.width(name) <= w - 4) {
@@ -149,7 +151,7 @@ final class PlayHud implements HudElement {
 			}
 			if (!usable) {
 				// 足りない間は、たまり具合を下に
-				int fill = (int) ((w - 2) * Math.max(0, Math.min(1, ClientState.energy / Math.max(1, a.cost()))));
+				int fill = (int) ((w - 2) * Math.max(0, Math.min(1, ClientState.energy / Math.max(1, need))));
 				g.fill(x + 1, y + h - 3, x + 1 + fill, y + h - 1, Draw.BRASS);
 			}
 		}
@@ -181,7 +183,7 @@ final class PlayHud implements HudElement {
 	/** 懐中時計の形のからくり力。12時から右回りに満ちる。 */
 	private void clock(GuiGraphicsExtractor g, Font font, int cx, int cy, float energy) {
 		int r = 13;
-		double part = Math.max(0, Math.min(100, energy)) / 100.0;
+		double part = Math.max(0, Math.min(1, energy / ClientState.energyMax));
 		g.fill(cx - 2, cy - r - 4, cx + 3, cy - r - 1, Draw.BRASS);
 		Draw.disc(g, cx, cy, r + 2, Draw.WOOD_DARK);
 		Draw.disc(g, cx, cy, r + 1, Draw.BRASS);

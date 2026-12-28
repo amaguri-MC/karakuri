@@ -12,6 +12,21 @@ import net.minecraft.world.phys.Vec3;
  */
 public record ShotPayload(int entity, int weapon, int kind, int arg, Vec3 from, Vec3 to) implements CustomPacketPayload {
 	public static final int TRACER = 0, COMBO = 1, HEAVY = 2, AIR = 3, SLIDE = 4, BLAST = 5, TAKEDOWN = 6;
+	/** 近接の間合いを伸ばした倍率を arg の上の方へ詰める。 */
+	static int longer(int arg, double reach) {
+		return arg & 0xFFFF | (int) Math.round(reach * 100) << 16;
+	}
+
+	/** 近接の arg から、間合いの倍率を除いた分。 */
+	public int stage() {
+		return arg & 0xFFFF;
+	}
+
+	/** 近接の間合いの倍率。 */
+	public double reach() {
+		return arg >> 16 == 0 ? 1 : (arg >> 16) / 100.0;
+	}
+
 	public static final Type<ShotPayload> TYPE = new Type<>(Karakuri.id("shot"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, ShotPayload> CODEC = StreamCodec.of(ShotPayload::write, ShotPayload::read);
 

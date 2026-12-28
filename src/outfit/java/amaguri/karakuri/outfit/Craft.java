@@ -56,6 +56,21 @@ abstract class Craft extends Effect {
 		return id;
 	}
 
+	/** 出した見た目を1つだけ先に終える。 */
+	void hide(int id) {
+		if (shown.remove((Integer) id)) tell(world, new CraftPayload(id, CraftPayload.STOP, -1, -1, 0, 0, List.of()));
+	}
+
+	/** 動いている見た目の位置を知らせる。 */
+	void moved(int id, Vec3 at) {
+		tell(world, new CraftPayload(id, CraftPayload.MOVE, -1, -1, 0, 0, List.of(at)));
+	}
+
+	/** 見た目に手応えを出す（屏風が受けた時）。 */
+	void knocked(int id, Vec3 at) {
+		tell(world, new CraftPayload(id, CraftPayload.KNOCK, -1, -1, 0, 0, List.of(at)));
+	}
+
 	private static void tell(ServerLevel level, CraftPayload payload) {
 		for (ServerPlayer q : level.players()) {
 			if (q.connection != null && ServerPlayNetworking.canSend(q, CraftPayload.TYPE)) ServerPlayNetworking.send(q, payload);
@@ -129,6 +144,7 @@ abstract class Craft extends Effect {
 		if (quiet) g.hurtQuietly(level, source, amount);
 		else g.hurtServer(level, source, amount);
 		g.setDeltaMovement(motion);
+		if (g.getHealth() < before) Marks.struck(p, g);
 		if (p.connection == null || !ServerPlayNetworking.canSend(p, HitPayload.TYPE)) return;
 		float dealt = before - Math.max(0, g.getHealth());
 		Vec3 at = Targets.center(g);
@@ -136,6 +152,23 @@ abstract class Craft extends Effect {
 	}
 
 	// ===== 動けなくする =====
+
+	/** 30秒のうち人形を止めておける長さ（親方は12秒）と、60秒のうち隠れていられる長さ。歯車なしでは届かない。 */
+	private static final Budget GRIP = new Budget(600, 480), GRIP_BOSS = new Budget(600, 240);
+	static final Budget STEALTH = new Budget(1200, 900), DARK = new Budget(600, 480);
+
+	/** 止めてよい長さ。永久には止められない。 */
+	static int grip(GuardEntity g, int ticks) {
+		return (g.isBoss() ? GRIP_BOSS : GRIP).grant(g.getUUID(), g.level().getGameTime(), ticks);
+	}
+
+	static int gripRoom(GuardEntity g) {
+		return (g.isBoss() ? GRIP_BOSS : GRIP).room(g.getUUID(), g.level().getGameTime());
+	}
+
+	static void forgetAll() {
+		for (Budget b : new Budget[] {GRIP, GRIP_BOSS, STEALTH, DARK}) b.clear();
+	}
 
 	/** 人形1体の動きを止める（親方は鈍るだけ）。1体につき1つで、長く残る方が勝つ。 */
 	static final class Hold extends Craft {
@@ -156,10 +189,13 @@ abstract class Craft extends Effect {
 			Hold old = HELD.get(g);
 			if (old != null) {
 				if (old.duration - old.age >= ticks) return;
-				Effects.remove(old);
 			}
+			ticks = grip(g, ticks);
+			if (ticks < 5) return;
+			if (old != null) Effects.remove(old);
 			Hold h = new Hold(p, g, kind, ticks);
 			HELD.put(g, h);
+			Marks.put(g, h.mark(), 1, ticks, p);
 			g.getNavigation().stop();
 			Effects.add(h);
 		}
@@ -169,9 +205,13 @@ abstract class Craft extends Effect {
 			return guard.isAlive() && !guard.isRemoved() && !guard.seized();
 		}
 
+		private Mark mark() {
+			return kind == CraftPayload.COAT ? Mark.CANDY : kind == CraftPayload.COWER ? Mark.COWER : Mark.STAGGER;
+		}
+
 		@Override
 		void end() {
-			HELD.remove(guard, this);
+			if (HELD.remove(guard, this)) Marks.clear(guard, mark());
 			super.end();
 		}
 	}
@@ -186,8 +226,9 @@ abstract class Craft extends Effect {
 		if (!(guard instanceof GuardEntity g)) return 1;
 		float k = 1;
 		Hold h = Hold.HELD.get(g);
-		if (h != null && h.kind == CraftPayload.COAT) k *= g.isBoss() ? CraftMath.COAT_FRAILTY_BOSS : CraftMath.COAT_FRAILTY;
-		if (Kite.marked(g)) k *= g.isBoss() ? CraftMath.EYE_FRAILTY_BOSS : CraftMath.EYE_FRAILTY;
+		if (h != null && h.kind == CraftPayload.COAT) k *= (float) (1 + SkillMath.coatRate(h.tune, g.isBoss()));
+		if (h != null && h.kind == CraftPayload.COWER) k *= (float) SkillMath.frail(h.tune, 0.25, g.isBoss());
+		k *= (float) (1 + Kite.marked(g));
 		return k;
 	}
 }

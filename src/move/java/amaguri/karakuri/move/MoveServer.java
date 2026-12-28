@@ -50,6 +50,8 @@ final class MoveServer {
 		long groundAt = -1000;
 		float energy = 100f;
 		long nextAbility;
+		/** 次に大技を使える時刻。 */
+		long nextBig;
 	}
 
 	private static final Map<UUID, State> STATES = new HashMap<>();
@@ -59,7 +61,11 @@ final class MoveServer {
 	private MoveServer() {}
 
 	static State state(ServerPlayer player) {
-		return STATES.computeIfAbsent(player.getUUID(), k -> new State());
+		return STATES.computeIfAbsent(player.getUUID(), k -> {
+			State s = new State();
+			s.energy = Loadout.energyMax(player);
+			return s;
+		});
 	}
 
 	static boolean isSliding(ServerPlayer player) {
@@ -83,7 +89,10 @@ final class MoveServer {
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer player) clear(player.getUUID());
 		});
-		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> clear(player.getUUID()));
+		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> {
+			clear(player.getUUID());
+			fitHealth(player);
+		});
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			UUID id = handler.getPlayer().getUUID();
 			server.execute(() -> clear(id));
@@ -213,9 +222,22 @@ final class MoveServer {
 				apply(player, Attributes.MOVEMENT_SPEED, "gear_move_speed", Loadout.stat(player, Stat.MOVE_SPEED));
 				apply(player, Attributes.ATTACK_SPEED, "gear_melee_speed", Loadout.stat(player, Stat.MELEE_SPEED));
 				apply(player, Attributes.ATTACK_DAMAGE, "gear_melee_damage", Loadout.stat(player, Stat.MELEE_DAMAGE));
+				fitHealth(player);
 			}
 		}
 		Tools.tick(server);
+	}
+
+	/** 体力の上限は、この MOD の次元の中だけで変える。中で変わった時は、減り具合の割合を保つ（付け替えで回復も損もしない）。 */
+	private static void fitHealth(ServerPlayer player) {
+		AttributeInstance a = player.getAttribute(Attributes.MAX_HEALTH);
+		if (a == null || !player.isAlive()) return;
+		double mult = amaguri.karakuri.Realms.ours(player.level()) ? Loadout.stat(player, Stat.HEALTH) : 1;
+		AttributeModifier now = a.getModifier(Karakuri.id("gear_health"));
+		if (Math.abs((now == null ? 1 : 1 + now.amount()) - mult) < 1.0e-6) return;
+		float part = player.getHealth() / Math.max(1, player.getMaxHealth());
+		apply(player, Attributes.MAX_HEALTH, "gear_health", mult);
+		player.setHealth(Math.max(1, Math.min(1, part) * player.getMaxHealth()));
 	}
 
 	private static void apply(ServerPlayer player, Holder<Attribute> attribute, String name, double mult) {

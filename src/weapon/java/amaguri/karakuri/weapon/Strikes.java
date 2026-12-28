@@ -95,7 +95,7 @@ final class Strikes {
 		Flow f = flow(p);
 		int heat = heat(p);
 		boolean heavy = move == MeleeRules.Move.HEAVY, jackpot = StrikeRules.jackpot(move, stage, heat);
-		Combat.show(p, w, kind, StrikeRules.pack(stage, heat, 0), p.position(), aim);
+		Combat.show(p, w, kind, ShotPayload.longer(StrikeRules.pack(stage, heat, 0), Combat.reach(p)), p.position(), aim);
 		Vec3 front = front(p, yaw);
 		float hot = heat / (float) StrikeRules.HEAT_MAX;
 		play(level, front, SoundEvents.NOTE_BLOCK_BASEDRUM.value(), 0.8f, (stage == 2 ? 0.8f : 0.7f) + 0.6f * hot);
@@ -106,11 +106,11 @@ final class Strikes {
 			play(level, front, SoundEvents.BELL_BLOCK, 0.5f, heavy ? 0.6f : 0.9f);
 		}
 		float damage = base * StrikeRules.heatPower(move, heat);
-		Set<GuardEntity> hit = sweep(p, w, move, yaw, MeleeRules.range(w.range, move), MeleeRules.arc(90, move), damage, aim, move != MeleeRules.Move.SLIDE);
+		Set<GuardEntity> hit = sweep(p, w, move, yaw, MeleeRules.range(w.range, move) * Combat.reach(p), MeleeRules.arc(90, move), damage, aim, move != MeleeRules.Move.SLIDE);
 		if (heavy || jackpot) {
 			// 床を打った響きが、まわりの足元をすくう
 			Vec3 at = p.position().add(Vec3.directionFromRotation(0, yaw).scale(1.8));
-			double r = heavy ? StrikeRules.SLAM_HEAVY_RADIUS : StrikeRules.SLAM_RADIUS;
+			double r = (heavy ? StrikeRules.SLAM_HEAVY_RADIUS : StrikeRules.SLAM_RADIUS) * Combat.reach(p);
 			for (GuardEntity g : around(p, at.add(0, 0.6, 0), r)) {
 				if (Math.abs(g.getY() - p.getY()) > 1.5) continue;
 				if (!hit.contains(g)) hurt(p, g, damage / 2, null, 0);
@@ -141,11 +141,11 @@ final class Strikes {
 		}
 		play(level, front, SoundEvents.PLAYER_ATTACK_SWEEP, 0.6f, heavy ? 0.8f : 1.5f);
 		if (move == MeleeRules.Move.AIR || move == MeleeRules.Move.COMBO && stage == 2) {
-			Combat.show(p, w, kind, StrikeRules.pack(stage, 0, 0), p.position(), aim);
+			Combat.show(p, w, kind, ShotPayload.longer(StrikeRules.pack(stage, 0, 0), Combat.reach(p)), p.position(), aim);
 			// 半ばまで開いて払う
-			return !sweep(p, w, move, yaw, move == MeleeRules.Move.AIR ? 4.5 : 5, move == MeleeRules.Move.AIR ? 360 : 120, damage, aim, false).isEmpty();
+			return !sweep(p, w, move, yaw, (move == MeleeRules.Move.AIR ? 4.5 : 5) * Combat.reach(p), move == MeleeRules.Move.AIR ? 360 : 120, damage, aim, false).isEmpty();
 		}
-		double reach = StrikeRules.reach(kind);
+		double reach = StrikeRules.reach(kind) * Combat.reach(p);
 		Vec3 eye = p.getEyePosition(), end = eye.add(aim.scale(reach));
 		// 箱は突き抜け、壁で止まる
 		for (int i = 0; i < 4; i++) {
@@ -155,7 +155,7 @@ final class Strikes {
 			Vents.hit(level, wall.getBlockPos(), p, damage);
 			if (!Crates.hit(level, wall.getBlockPos(), p, damage) || !level.getBlockState(wall.getBlockPos()).isAir()) break;
 		}
-		Combat.show(p, w, kind, StrikeRules.pack(stage, (int) Math.ceil(end.distanceTo(eye)), 0), p.position(), aim);
+		Combat.show(p, w, kind, ShotPayload.longer(StrikeRules.pack(stage, Math.min(15, (int) Math.ceil(end.distanceTo(eye) / Combat.reach(p))), 0), Combat.reach(p)), p.position(), aim);
 		boolean any = false;
 		double wide = heavy ? 0.7 : 0.5;
 		for (GuardEntity g : Combat.guards(level, new AABB(eye, end).inflate(2))) {
@@ -185,16 +185,16 @@ final class Strikes {
 		ServerLevel level = p.level();
 		Vec3 front = front(p, yaw);
 		boolean heavy = move == MeleeRules.Move.HEAVY;
-		Combat.show(p, w, kind, StrikeRules.pack(stage, 0, 0), p.position(), aim);
+		Combat.show(p, w, kind, ShotPayload.longer(StrikeRules.pack(stage, 0, 0), Combat.reach(p)), p.position(), aim);
 		play(level, front, SoundEvents.BRUSH_GENERIC, 1.0f, heavy ? 0.6f : 0.9f + 0.15f * stage);
 		play(level, front, SoundEvents.INK_SAC_USE, 0.5f, 0.8f);
 		play(level, front, SoundEvents.PLAYER_ATTACK_SWEEP, 0.35f, 0.7f);
 		float first = base * (heavy ? 0.3f : StrikeRules.INK_NOW * MeleeRules.power(move, stage));
-		boolean any = !sweep(p, w, move, yaw, MeleeRules.range(w.range, move), MeleeRules.arc(110, move), first, aim, move != MeleeRules.Move.SLIDE).isEmpty();
+		boolean any = !sweep(p, w, move, yaw, MeleeRules.range(w.range, move) * Combat.reach(p), MeleeRules.arc(110, move), first, aim, move != MeleeRules.Move.SLIDE).isEmpty();
 		// 壁の向こうへ出た所は斬らない
 		Vec3 eye = p.getEyePosition();
 		List<Vec3> points = new ArrayList<>();
-		for (Vec3 v : StrikeRules.ink(kind, stage, p.position(), aim)) if (Combat.clear(p, eye, v)) points.add(v);
+		for (Vec3 v : StrikeRules.ink(kind, stage, p.position(), aim, Combat.reach(p))) if (Combat.clear(p, eye, v)) points.add(v);
 		if (INKS.stream().filter(i -> i.owner.equals(p.getUUID())).count() < INK_LIMIT && !points.isEmpty()) {
 			INKS.add(new Ink(p.getUUID(), level.dimension(), points, level.getGameTime() + StrikeRules.inkDelay(kind),
 				base * StrikeRules.inkLater(move, stage), heavy));
@@ -235,15 +235,15 @@ final class Strikes {
 		int beat = heavy ? time - f.struck <= period + StrikeRules.BEAT_LATE + 20 ? f.beat : 0 : StrikeRules.beat(f.beat, time - f.struck, period);
 		f.beat = heavy ? 0 : beat;
 		f.struck = time;
-		Combat.show(p, w, kind, StrikeRules.pack(stage, beat, period), p.position(), aim);
+		Combat.show(p, w, kind, ShotPayload.longer(StrikeRules.pack(stage, beat, period), Combat.reach(p)), p.position(), aim);
 		Vec3 front = front(p, yaw);
 		play(level, front, SoundEvents.CHERRY_WOOD_HIT, 1.2f, 1.5f);
 		play(level, front, SoundEvents.NOTE_BLOCK_HAT.value(), 1.0f, 0.7f);
 		if (beat > 0) play(level, front, SoundEvents.NOTE_BLOCK_XYLOPHONE.value(), 0.9f, 0.6f + 0.2f * beat);
 		if (heavy || beat >= StrikeRules.BEAT_MAX) play(level, front, SoundEvents.BELL_RESONATE, 0.7f, heavy ? 0.9f : 1.5f);
 		float damage = base * StrikeRules.beatPower(move, beat);
-		Set<GuardEntity> hit = sweep(p, w, move, yaw, MeleeRules.range(w.range, move), MeleeRules.arc(90, move), damage, aim, move != MeleeRules.Move.SLIDE);
-		double echo = StrikeRules.echo(heavy, beat);
+		Set<GuardEntity> hit = sweep(p, w, move, yaw, MeleeRules.range(w.range, move) * Combat.reach(p), MeleeRules.arc(90, move), damage, aim, move != MeleeRules.Move.SLIDE);
+		double echo = StrikeRules.echo(heavy, beat) * Combat.reach(p);
 		if (echo > 0) {
 			Vec3 at = p.position().add(0, 1, 0);
 			for (GuardEntity g : around(p, at, echo)) {
@@ -315,12 +315,12 @@ final class Strikes {
 		boolean head = aimed != null && Combat.head(g, aimed), crit = Combat.crit(p), behind = Combat.behind(p, g);
 		Vec3 at = aimed != null ? aimed : Combat.center(g);
 		if (behind && !g.isBoss() && Combat.flat(p, g) > StrikeRules.NEAR) {
-			Combat.shot(p, g, head ? amount * MeleeRules.HEAD_POWER : amount, false, at, crit, head);
+			Combat.shot(p, g, head ? amount * MeleeRules.HEAD_POWER : amount, false, at, crit, head, Stat.MELEE_DAMAGE);
 			return;
 		}
 		float before = g.getHealth();
 		g.invulnerableTime = 0;
-		g.hurtServer(p.level(), p.level().damageSources().playerAttack(p), MeleeRules.damage(amount, crit, head));
+		g.hurtServer(p.level(), p.level().damageSources().playerAttack(p), MeleeRules.damage(amount * Combat.trim(p, g, Stat.MELEE_DAMAGE), crit, head, Combat.critPower(p, g)));
 		Combat.tell(p, g, before - Math.max(0, g.getHealth()), at,
 			(behind ? Combat.BEHIND : 0) | (crit ? Combat.CRIT : 0) | (head ? Combat.HEAD : 0));
 	}

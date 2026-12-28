@@ -13,6 +13,7 @@ public final class OutfitClientInit {
 
 	public static void init() {
 		TrickFx.init();
+		MarkFx.init();
 		CraftFx.init();
 		for (Outfit outfit : Outfit.values()) {
 			for (int k = 0; k < PuppetMeshes.KINDS.length; k++) {

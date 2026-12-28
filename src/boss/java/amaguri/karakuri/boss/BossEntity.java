@@ -304,6 +304,7 @@ public final class BossEntity extends GuardEntity {
 	@Override
 	public void drowse(int ticks) {
 		drowsy = Math.max(drowsy, ticks);
+		amaguri.karakuri.outfit.Marks.put(this, amaguri.karakuri.outfit.Mark.SLOW, 1, drowsy, null);
 	}
 
 	@Override

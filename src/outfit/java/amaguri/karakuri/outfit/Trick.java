@@ -15,14 +15,14 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** 墨師と奈落番の共通の道具。見た目の知らせと、当て方。サーバースレッド専用。 */
-final class Trick {
+public final class Trick {
 	private static final double FAR = 128;
 	private static int last;
 
 	private Trick() {}
 
 	/** 見た目を始める。戻り値は、動かす時と終わらせる時の番号。 */
-	static int show(ServerLevel level, int kind, int actor, int ticks, Vec3 at, float yaw, double size, int data) {
+	public static int show(ServerLevel level, int kind, int actor, int ticks, Vec3 at, float yaw, double size, int data) {
 		last = last + 1 & 0xFFFFFF;
 		send(level, new TrickPayload(last, kind, actor, ticks, at.x, at.y, at.z, yaw, (float) size, data));
 		return last;
@@ -32,13 +32,13 @@ final class Trick {
 		send(level, new TrickPayload(id, TrickPayload.MOVE, 0, 0, at.x, at.y, at.z, yaw, 0, data));
 	}
 
-	static void end(ServerLevel level, int id, int data) {
+	public static void end(ServerLevel level, int id, int data) {
 		send(level, new TrickPayload(id, TrickPayload.END, 0, 0, 0, 0, 0, 0, 0, data));
 	}
 
 	private static void send(ServerLevel level, TrickPayload payload) {
 		// 動きと終わりは、始まりを見た人に必ず届くよう距離で切らない
-		boolean all = payload.kind() >= TrickPayload.MOVE;
+		boolean all = payload.kind() == TrickPayload.MOVE || payload.kind() == TrickPayload.END;
 		for (ServerPlayer p : level.players()) {
 			if (p.connection == null || !all && p.distanceToSqr(payload.x(), payload.y(), payload.z()) > FAR * FAR) continue;
 			if (ServerPlayNetworking.canSend(p, TrickPayload.TYPE)) ServerPlayNetworking.send(p, payload);
@@ -55,7 +55,13 @@ final class Trick {
 	static void hit(ServerLevel level, ServerPlayer p, GuardEntity g, float amount) {
 		float before = g.getHealth();
 		Targets.hurt(level, p, g, amount);
+		report(p, g, before);
+	}
+
+	/** 与えた傷の数字を本人へ。 */
+	private static void report(ServerPlayer p, GuardEntity g, float before) {
 		float dealt = before - Math.max(0, g.getHealth());
+		if (dealt > 0) Marks.struck(p, g);
 		if (dealt <= 0 || p.connection == null || !ServerPlayNetworking.canSend(p, HitPayload.TYPE)) return;
 		Vec3 at = Targets.center(g);
 		ServerPlayNetworking.send(p, new HitPayload(g.getId(), dealt, g.isAlive() ? 0 : 2, at.x, at.y, at.z));
@@ -68,7 +74,9 @@ final class Trick {
 			hit(level, p, g, amount);
 			return;
 		}
+		float before = g.getHealth();
 		Targets.hurt(level, null, g, amount);
+		report(p, g, before);
 		if (g.isAlive()) g.hear(g.position());
 	}
 

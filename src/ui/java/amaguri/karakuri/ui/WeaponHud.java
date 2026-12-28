@@ -1,10 +1,13 @@
 package amaguri.karakuri.ui;
 
+import amaguri.karakuri.Loadout;
+import amaguri.karakuri.Stat;
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.client.ClientState;
 import amaguri.karakuri.fx.ArtFx;
 import amaguri.karakuri.fx.HitFeed;
 import amaguri.karakuri.net.AmmoPayload;
+import amaguri.karakuri.weapon.GunRules;
 import amaguri.karakuri.weaponclient.WeaponClientInit;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
@@ -37,7 +40,7 @@ final class WeaponHud implements HudElement {
 		// 1人称ではバニラの照準が出る
 		if (!mc.options.getCameraType().isFirstPerson() && mc.gui.screen() == null) {
 			int charging = 0;
-			if (w == Weapon.ENRAI) charging = Math.min(100, WeaponClientInit.heldTicks(w) * 100 / 20);
+			if (w == Weapon.ENRAI) charging = drawn(w);
 			// 近接の長押し（0.6秒）
 			else if (w.slot == Weapon.Slot.MELEE) charging = Math.min(100, WeaponClientInit.heldTicks(w) * 100 / 12);
 			crosshair(g, cx, cy, w, charging, mine && (a.reloadLeft() > 0 || w.mag > 0 && a.ammo() == 0));
@@ -50,6 +53,15 @@ final class WeaponHud implements HudElement {
 		}
 		if (!PlayHud.on(mc)) return;
 		ammo(g, mc.font, w, mine, a, time);
+	}
+
+	private static double stat(Stat s) {
+		return Loadout.stat(Minecraft.getInstance().player, s);
+	}
+
+	/** 遠雷のため（0〜100）。撃つ速さの歯車で早くたまる。 */
+	private static int drawn(Weapon w) {
+		return (int) Math.min(100, WeaponClientInit.heldTicks(w) * stat(Stat.FIRE_RATE) * 100 / 20);
 	}
 
 	/** 右下の大きな札: いま手にしている武器。 */
@@ -73,8 +85,8 @@ final class WeaponHud implements HudElement {
 			Draw.centered(g, held > 0 ? "ため" : "近接", x + 7 + (width - 12) / 2f, y + 16, width - 12, 1f, Draw.WHITE);
 			return;
 		}
-		int ammo = mine ? a.ammo() : w.mag;
-		String count = ammo + "/" + w.mag;
+		int mag = GunRules.mag(w, stat(Stat.MAG)), ammo = mine ? a.ammo() : mag;
+		String count = ammo + "/" + mag;
 		g.text(font, count, x + width - 5 - font.width(count), y + 16, ammo == 0 ? Draw.RED : Draw.INK, false);
 		int barW = width - 16 - font.width(count);
 		if (barW < 8) return;
@@ -82,15 +94,15 @@ final class WeaponHud implements HudElement {
 		int reloadLeft = mine ? (int) Math.max(0, a.reloadLeft() - (time - seenAt)) : 0;
 		int charge = 0;
 		if (w == Weapon.ENRAI && reloadLeft == 0 && ammo > 0) {
-			charge = Math.max(mine ? a.charge() : 0, Math.min(100, WeaponClientInit.heldTicks(w) * 100 / 20));
+			charge = Math.max(mine ? a.charge() : 0, drawn(w));
 		}
 		if (reloadLeft > 0) {
-			bar(g, x + 7, y + 17, barW, 1f - reloadLeft / (float) Math.max(1, w.reload), Draw.BRASS_DARK);
+			bar(g, x + 7, y + 17, barW, 1f - reloadLeft / (float) Math.max(1, GunRules.reload(w, stat(Stat.RELOAD))), Draw.BRASS_DARK);
 			Draw.centered(g, "装填", x + 7 + barW / 2f, y + 16, barW, 1f, Draw.WHITE);
 		} else if (charge > 0) {
 			bar(g, x + 7, y + 17, barW, charge / 100f, charge >= 100 ? Draw.RED : Draw.BRASS);
 		} else {
-			bar(g, x + 7, y + 17, barW, ammo / (float) w.mag, Draw.BRASS);
+			bar(g, x + 7, y + 17, barW, ammo / (float) mag, Draw.BRASS);
 		}
 	}
 

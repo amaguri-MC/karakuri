@@ -4,20 +4,23 @@ package amaguri.karakuri.outfitclient;
  * 墨師と奈落番の技の形（MC非依存）。時刻 t は tick。どれも時刻だけで決まるので、途中で止めても戻しても同じ絵になる。
  * at で置き場所と向きを決め、以後は「前が+z・本人の左が+x・上が+y」の座標で描く。
  */
-final class TrickArt {
+class TrickArt {
 	/** 面の受け取り手。座標はカメラから見た位置、色は RGB。lit は暗い所でも光る面。 */
 	interface Out {
 		void solid(double[] a, double[] b, double[] c, double[] d, int color, boolean lit);
 
 		/** 重ねるほど明るくなる光。色は頂点ごとの ARGB。 */
 		void glow(double[] a, double[] b, double[] c, double[] d, int ca, int cb, int cc, int cd);
+
+		/** 煙など、向こうが透ける面。色は頂点ごとの ARGB。 */
+		default void soft(double[] a, double[] b, double[] c, double[] d, int ca, int cb, int cc, int cd) {}
 	}
 
 	static final int INK = 0x15171F, SHEEN = 0x2C3242, WASH = 0x5C6780, PAPER = 0xE9E4D6, SEAL = 0xC2382B, GOLD = 0xE8B84A, BAMBOO = 0xC7A463;
 	static final int WOOD = 0xB98F58, PLANK = 0x8A6238, LACQUER = 0x2A2230, VIOLET = 0x6A4A7A, BRASS = 0xC4983E, ROPE = 0xD8C49A;
-	private static final double TAU = Math.PI * 2;
+	static final double TAU = Math.PI * 2;
 
-	private final Out out;
+	final Out out;
 	private final double ox, oy, oz;
 	private double px, py, pz, cos = 1, sin, scale = 1;
 	/** 落とし戸の中を描く間の、床から上への重ね順。 */
@@ -65,59 +68,59 @@ final class TrickArt {
 		return r;
 	}
 
-	private static int alpha(int rgb, double a) {
+	static int alpha(int rgb, double a) {
 		return rgb & 0xFFFFFF | (int) (255 * clamp(a)) << 24;
 	}
 
-	private static double[] v(double x, double y, double z) {
+	static double[] v(double x, double y, double z) {
 		return new double[] {x, y, z};
 	}
 
-	private static double[] add(double[] a, double[] b, double k) {
+	static double[] add(double[] a, double[] b, double k) {
 		return new double[] {a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k};
 	}
 
-	private static double[] cross(double[] a, double[] b) {
+	static double[] cross(double[] a, double[] b) {
 		return new double[] {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
 	}
 
-	private static double[] unit(double[] a) {
+	static double[] unit(double[] a) {
 		double n = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
 		return n < 1.0e-9 ? new double[] {0, 1, 0} : new double[] {a[0] / n, a[1] / n, a[2] / n};
 	}
 
-	private static double[] lerp(double[] a, double[] b, double k) {
+	static double[] lerp(double[] a, double[] b, double k) {
 		return new double[] {a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k};
 	}
 
-	private double[] w(double[] p) {
+	double[] w(double[] p) {
 		double x = p[0] * scale, y = p[1] * scale, z = p[2] * scale;
 		return new double[] {px + x * cos - z * sin, py + y, pz + x * sin + z * cos};
 	}
 
 	// ===== 部品 =====
 
-	private void quad(double[] a, double[] b, double[] c, double[] d, int color) {
+	void quad(double[] a, double[] b, double[] c, double[] d, int color) {
 		out.solid(w(a), w(b), w(c), w(d), color, false);
 	}
 
-	private void lit(double[] a, double[] b, double[] c, double[] d, int color) {
+	void lit(double[] a, double[] b, double[] c, double[] d, int color) {
 		out.solid(w(a), w(b), w(c), w(d), color, true);
 	}
 
-	private void light(double[] a, double[] b, double[] c, double[] d, int ca, int cb, int cc, int cd) {
+	void light(double[] a, double[] b, double[] c, double[] d, int ca, int cb, int cc, int cd) {
 		out.glow(w(a), w(b), w(c), w(d), ca, cb, cc, cd);
 	}
 
 	/** 端と端（最小と最大の角）で決める箱。 */
-	private void box(double x0, double y0, double z0, double x1, double y1, double z1, int color) {
+	void box(double x0, double y0, double z0, double x1, double y1, double z1, int color) {
 		if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
 		double[][] p = new double[8][];
 		for (int i = 0; i < 8; i++) p[i] = w(v((i & 1) == 0 ? x0 : x1, (i & 2) == 0 ? y0 : y1, (i & 4) == 0 ? z0 : z1));
 		hull(p, color, false);
 	}
 
-	private void hull(double[][] p, int color, boolean lit) {
+	void hull(double[][] p, int color, boolean lit) {
 		out.solid(p[0], p[2], p[3], p[1], color, lit);
 		out.solid(p[4], p[5], p[7], p[6], color, lit);
 		out.solid(p[0], p[1], p[5], p[4], color, lit);
@@ -127,12 +130,12 @@ final class TrickArt {
 	}
 
 	/** a から b へ伸びる角材。 */
-	private void beam(double[] a, double[] b, double width, int color) {
+	void beam(double[] a, double[] b, double width, int color) {
 		tube(new double[][] {a, b}, new double[] {width * 0.7, width * 0.7}, 4, color, color);
 	}
 
 	/** 太さの変わる管。色は輪ごとに交互。先が 0 なら尖る。 */
-	private void tube(double[][] p, double[] r, int sides, int color, int band) {
+	void tube(double[][] p, double[] r, int sides, int color, int band) {
 		double[][] old = null;
 		double[] side = null;
 		for (int i = 0; i < p.length; i++) {
@@ -153,7 +156,7 @@ final class TrickArt {
 	}
 
 	/** 根元から先へ曲がって尖る毛・しぶき。bend は途中のふくらみ。 */
-	private void spike(double[] a, double[] b, double[] bend, double width, int color) {
+	void spike(double[] a, double[] b, double[] bend, double width, int color) {
 		int n = 5;
 		double[][] p = new double[n + 1][];
 		double[] r = new double[n + 1];
@@ -166,18 +169,18 @@ final class TrickArt {
 	}
 
 	/** 平たい帯（表裏どちらからも見える）。side は幅の向き。 */
-	private void ribbon(double[][] p, double[] side, double[] width, int color) {
+	void ribbon(double[][] p, double[] side, double[] width, int color) {
 		for (int i = 1; i < p.length; i++) {
 			quad(add(p[i - 1], side, -width[i - 1]), add(p[i - 1], side, width[i - 1]), add(p[i], side, width[i]), add(p[i], side, -width[i]), color);
 		}
 	}
 
-	private interface Edge {
+	interface Edge {
 		double r(double angle);
 	}
 
 	/** 床の墨だまり。中ほどが盛り上がる。 */
-	private void blob(double x, double y, double z, Edge edge, double high, int n, int core, int rim) {
+	void blob(double x, double y, double z, Edge edge, double high, int n, int core, int rim) {
 		double[] top = v(x, y + high, z), pm = null, pe = null;
 		for (int i = 0; i <= n; i++) {
 			double a = TAU * i / n, r = edge.r(a);
@@ -193,7 +196,7 @@ final class TrickArt {
 	}
 
 	/** 床に寝た輪。 */
-	private void hoop(double y, double r, double thick, int n, int color) {
+	void hoop(double y, double r, double thick, int n, int color) {
 		for (int i = 0; i < n; i++) {
 			double a = TAU * i / n, b = TAU * (i + 1) / n;
 			quad(v(Math.cos(a) * (r - thick), y, Math.sin(a) * (r - thick)), v(Math.cos(a) * r, y, Math.sin(a) * r),
@@ -201,7 +204,7 @@ final class TrickArt {
 		}
 	}
 
-	private void ball(double x, double y, double z, double r, double long_, int color, int shine) {
+	void ball(double x, double y, double z, double r, double long_, int color, int shine) {
 		int rows = 5, cols = 8;
 		for (int i = 0; i < rows; i++) for (int k = 0; k < cols; k++) {
 			double a = Math.PI * i / rows, b = Math.PI * (i + 1) / rows, c = TAU * k / cols, d = TAU * (k + 1) / cols;
@@ -225,16 +228,41 @@ final class TrickArt {
 	}
 
 	/** 光る点。いつもカメラを向く。 */
-	private void star(double x, double y, double z, double size, int rgb, double a) {
+	void star(double x, double y, double z, double size, int rgb, double a) {
 		double[] c = w(v(x, y, z));
 		double[] right = unit(cross(c, v(0, 1, 0)));
 		double[] up = unit(cross(right, c));
 		int edge = alpha(rgb, 0), mid = alpha(rgb, a);
-		for (int i = 0; i < 4; i++) {
-			double[] p = i % 2 == 0 ? right : up, q = i % 2 == 0 ? up : right;
-			double s = i < 2 ? size : -size, t = i == 0 || i == 3 ? size : -size;
-			out.glow(c, add(c, p, s), add(c, q, t), c, mid, edge, edge, mid);
+		// 大きな光は丸く、小さな光は菱形で足りる
+		int n = size > 0.35 ? 16 : 4;
+		double[][] p = new double[n + 1][];
+		for (int i = 0; i <= n; i++) {
+			double w = TAU * i / n;
+			p[i] = add(add(c, right, Math.cos(w) * size), up, Math.sin(w) * size);
 		}
+		for (int i = 0; i < n; i += 2) out.glow(c, p[i], p[i + 1], p[i + 2], mid, edge, edge, edge);
+	}
+
+	/** 目を向く、ふちの消える丸い煙。 */
+	void puff(double x, double y, double z, double size, int rgb, double a, double turn) {
+		double[] c = w(v(x, y, z)), right = unit(cross(c, v(0, 1, 0))), up = unit(cross(right, c));
+		int edge = alpha(rgb, 0), mid = alpha(rgb, a), half = alpha(rgb, a * 0.72);
+		int n = 12;
+		double[][] p = new double[n + 1][], q = new double[n + 1][];
+		for (int i = 0; i <= n; i++) {
+			double w = TAU * i / n, r = size * (1 + 0.13 * Math.sin(3 * w + turn) + 0.08 * Math.sin(5 * w - turn * 2));
+			p[i] = add(add(c, right, Math.cos(w) * r), up, Math.sin(w) * r);
+			q[i] = lerp(c, p[i], 0.55);
+		}
+		for (int i = 0; i < n; i++) {
+			out.soft(c, q[i], q[i + 1], c, mid, half, half, mid);
+			out.soft(q[i], p[i], p[i + 1], q[i + 1], half, edge, edge, half);
+		}
+	}
+
+	/** 目の位置（置き場所から見た座標）。 */
+	double[] eye() {
+		return v(-(px * cos + pz * sin) / scale, -py / scale, -(-px * sin + pz * cos) / scale);
 	}
 
 	// ===== 墨師 =====
@@ -547,7 +575,7 @@ final class TrickArt {
 	}
 
 	/** 昇り龍。front は頭が進んだ長さ。total を過ぎた体は天井で墨に戻る。 */
-	void dragon(double t, double front, double length, double rise, double pitch) {
+	void dragon(double t, double front, double length, double rise, double pitch, double fat) {
 		double total = length + rise, body = 11, step = 0.36;
 		int n = (int) (body / step), sides = 8;
 		double[][] old = null;
@@ -559,7 +587,7 @@ final class TrickArt {
 			}
 			if (s < 0) break;
 			double[][] f = spot(s, t, length, rise, pitch, back);
-			double q = back / body, r = (q < 0.12 ? 0.3 + 1.2 * q : 0.44) * Math.pow(1 - q, 0.55) + 0.02;
+			double q = back / body, r = ((q < 0.12 ? 0.3 + 1.2 * q : 0.44) * Math.pow(1 - q, 0.55) + 0.02) * fat;
 			double[][] ring = new double[sides][];
 			for (int k = 0; k < sides; k++) {
 				double a = TAU * (k + 0.5) / sides - Math.PI / 2;
@@ -583,7 +611,11 @@ final class TrickArt {
 			if (i == 7 || i == 17) for (int e = -1; e <= 1; e += 2) leg(f, e, r, t + i);
 			old = ring;
 		}
-		if (front <= total) skull(spot(front, t, length, rise, pitch, 0), t);
+		if (front <= total) {
+			double[][] f = spot(front, t, length, rise, pitch, 0);
+			for (int k = 1; k < 4; k++) f[k] = v(f[k][0] * fat, f[k][1] * fat, f[k][2] * fat);
+			skull(f, t);
+		}
 		// 尾の後ろに残る、かすれた筆の筋
 		for (int j = 0; j < 6; j++) {
 			double[][] p = new double[8][];
@@ -608,7 +640,7 @@ final class TrickArt {
 			if (age > 1) continue;
 			double[] p = way(s, length, rise, pitch), d = unit(add(way(s + 0.05, length, rise, pitch), p, -1)), side = v(1, 0, 0), up = cross(d, side);
 			for (int i = 0; i < 12; i++) {
-				double a = TAU * i / 12 + s, r = 0.6 + 1.3 * Math.sqrt(age), c = Math.cos(a) * r, h = Math.sin(a) * r;
+				double a = TAU * i / 12 + s, r = (0.6 + 1.3 * Math.sqrt(age)) * fat, c = Math.cos(a) * r, h = Math.sin(a) * r;
 				double[] at = add(add(p, side, c), up, h);
 				at[1] -= 1.2 * age * age;
 				spike(at, add(at, d, -0.5 * (1 - age)), v(0, 0, 0), 0.07 * (1 - age) + 0.004, i % 3 == 0 ? WASH : INK);
@@ -942,8 +974,8 @@ final class TrickArt {
 		if (lift < 1) for (int i = 0; i <= FOLDS; i++) {
 			// i=0 が真後ろ。前（FOLDS/2）へ向かって両側から来る
 			double from = Math.min(i, FOLDS - i) / (FOLDS / 2.0);
-			boolean here = from <= shut + 1.0e-6 && shut > 0;
 			double a = Math.PI + TAU * i / FOLDS;
+			boolean here = from <= shut + 1.0e-6 && shut > 0 && !between(a, reach[Math.floorMod(i + FOLDS / 2, FOLDS)]);
 			double r = reach[Math.floorMod(i + FOLDS / 2, FOLDS)], lead = shut < 1 ? Math.exp(-(shut - from) * 14) : 0;
 			// ひだ。動いている端ほど大きく波打つ
 			double fold = (i % 2 == 0 ? 0.2 : -0.06) + lead * 0.5 * Math.sin(t * 0.9 + i), flap = 0.12 * Math.sin(t * 0.35 + i * 0.7) * (1 + 3 * lead) + (open >= 0 ? 0.7 * Math.sin(open * 0.6 + i * 0.3) : 0);
@@ -994,7 +1026,13 @@ final class TrickArt {
 		}
 	}
 
-	private static double[] ray(double a, double r, double y) {
+	/** 目が幕の外にある時、目の前をふさぐ所か。そこだけ描かずに中を見せる。 */
+	private boolean between(double a, double r) {
+		double ex = -(px * cos + pz * sin) / scale, ez = -(-px * sin + pz * cos) / scale, far = Math.hypot(ex, ez);
+		return far > r - 0.7 && (ex * Math.sin(a) + ez * Math.cos(a)) / far > 0.55;
+	}
+
+	static double[] ray(double a, double r, double y) {
 		return v(Math.sin(a) * r, y, Math.cos(a) * r);
 	}
 

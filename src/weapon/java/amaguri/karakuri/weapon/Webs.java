@@ -2,6 +2,8 @@ package amaguri.karakuri.weapon;
 
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.guard.GuardEntity;
+import amaguri.karakuri.outfit.Mark;
+import amaguri.karakuri.outfit.Marks;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -53,10 +55,10 @@ final class Webs {
 	static void fire(ServerPlayer p, Weapon w, Vec3 from, Vec3 look, long now) {
 		Combat.Hit hit = Combat.ray(p, from, look, w.range + 1);
 		Combat.tracer(p, w, from, hit);
-		Combat.vent(p, hit, w.damage);
+		Combat.vent(p, hit, Combat.gun(p, w.damage));
 		GuardEntity g = hit.guard();
 		if (g == null) return;
-		Combat.strike(p, g, w.damage, false, hit.end());
+		Combat.strike(p, g, Combat.gun(p, w.damage), false, hit.end());
 		Combat.ping(p, 1.2f);
 		if (g.isAlive()) tie(p, g, now);
 	}
@@ -69,7 +71,8 @@ final class Webs {
 			web.ties.clear();
 			web.level = level.dimension();
 		}
-		web.until = now + GunRules.WEB_TICKS;
+		int ticks = Combat.status(p, null, GunRules.WEB_TICKS);
+		web.until = now + ticks;
 		boolean known = web.members.containsKey(g);
 		boolean knot = false;
 		if (!known) {
@@ -88,6 +91,7 @@ final class Webs {
 				remove(web, old);
 			}
 			web.members.put(g, g.getHealth());
+			Marks.put(g, Mark.WEB, 1, ticks, p);
 			if (mate != null) knot = knot(level, web, mate, g);
 		}
 		// 近くにいる、まだ糸の付いていない相手を1体引き込む
@@ -104,7 +108,7 @@ final class Webs {
 			Combat.sound(level, Combat.center(g), SoundEvents.TRIPWIRE_ATTACH, 1f, 1.3f);
 			Combat.sound(level, Combat.center(g), SoundEvents.CROSSBOW_LOADING_MIDDLE.value(), 0.6f, 1.6f);
 		}
-		show(level, web);
+		show(level, web, ticks);
 	}
 
 	private static GuardEntity nearest(ServerPlayer p, GuardEntity g, Iterable<GuardEntity> all, double max) {
@@ -136,13 +140,14 @@ final class Webs {
 		if (!g.isBoss() && !g.isLeader() && !g.seized() && !g.isNoGravity()) g.push(d.x, 0.12, d.z);
 	}
 
-	private static void show(ServerLevel level, Web web) {
+	private static void show(ServerLevel level, Web web, int ticks) {
 		for (GuardEntity g : web.members.keySet()) {
 			boolean tied = false;
 			for (Tie t : web.ties) tied |= t.has(g);
-			if (!tied) send(level, g, null, GunRules.WEB_TICKS);
+			if (!tied) send(level, g, null, ticks);
+			Marks.put(g, Mark.WEB, 1, ticks, null);
 		}
-		for (Tie t : web.ties) send(level, t.a, t.b, GunRules.WEB_TICKS);
+		for (Tie t : web.ties) send(level, t.a, t.b, ticks);
 	}
 
 	private static void send(ServerLevel level, GuardEntity a, GuardEntity b, int ticks) {
@@ -151,6 +156,7 @@ final class Webs {
 
 	private static void remove(Web web, GuardEntity g) {
 		web.members.remove(g);
+		Marks.clear(g, Mark.WEB);
 		for (Tie t : List.copyOf(web.ties)) {
 			if (!t.has(g)) continue;
 			web.ties.remove(t);

@@ -195,8 +195,9 @@ final class MoveController {
 			} else {
 				rollLeft--;
 				Vec3 input = inputAcceleration(p, shift);
-				p.setDeltaMovement(rollDir.x * MoveMath.ROLL_SPEED - input.x, p.getDeltaMovement().y,
-					rollDir.z * MoveMath.ROLL_SPEED - input.z);
+				// 転がる時間はそのままで、歯車の分だけ速く遠くへ
+				double speed = MoveMath.ROLL_SPEED * Loadout.stat(p, Stat.ROLL_DISTANCE);
+				p.setDeltaMovement(rollDir.x * speed - input.x, p.getDeltaMovement().y, rollDir.z * speed - input.z);
 			}
 		}
 

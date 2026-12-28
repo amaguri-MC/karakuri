@@ -117,8 +117,10 @@ final class Effects {
 	}
 
 	static void ring(ServerLevel level, ParticleOptions type, Vec3 center, double radius) {
-		for (int i = 0; i < 28; i++) {
-			double a = Math.PI * 2 * i / 28;
+		// 広い輪でも途切れて見えないように
+		int n = (int) Math.max(28, Math.min(90, radius * 5));
+		for (int i = 0; i < n; i++) {
+			double a = Math.PI * 2 * i / n;
 			level.sendParticles(type, center.x + Math.cos(a) * radius, center.y + 0.2, center.z + Math.sin(a) * radius, 1, 0, 0, 0, 0);
 		}
 	}

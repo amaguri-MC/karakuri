@@ -1,6 +1,8 @@
 package amaguri.karakuri.ui;
 
+import amaguri.karakuri.GearText;
 import amaguri.karakuri.GearType;
+import amaguri.karakuri.Loadout;
 import amaguri.karakuri.net.ChoicePayload;
 import amaguri.karakuri.net.GearActionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -42,6 +44,11 @@ final class ChoiceScreen extends Screen {
 		return false;
 	}
 
+	private static boolean owned(GearType k) {
+		var p = Minecraft.getInstance().player;
+		return p != null && Loadout.get(p).gears().stream().anyMatch(g -> g.kind() == k);
+	}
+
 	private int cardAt(double mx, double my) {
 		for (int i = 0; i < 3; i++) {
 			int cx = x + i * (cw + 4);
@@ -78,9 +85,11 @@ final class ChoiceScreen extends Screen {
 			Draw.paper(g, cx, y, cw, ch);
 			if (i == hover) g.outline(cx - 2, y - 2, cw + 4, ch + 4, Draw.WHITE);
 			Draw.wheel(g, cx + cw / 2, y + 24, 14, i == hover ? Draw.spin() : 0f, k.color.argb);
+			if (k.second != null) Draw.wheel(g, cx + cw / 2 + 15, y + 32, 7, i == hover ? -Draw.spin() : 0f, k.second.argb);
 			Draw.centered(g, k.jaName, cx + cw / 2f, y + 45, cw - 8, 1.2f, Draw.INK);
-			Draw.centered(g, k.w + "×" + k.h + " 動力" + k.cost, cx + cw / 2f, y + 58, cw - 8, 1f, Draw.INK_SOFT);
-			Draw.wrapped(g, k.text, cx + 6, y + 72, cw - 12, Math.max(1, (ch - 76) / 10), Draw.INK);
+			Draw.centered(g, GearText.colors(k) + " " + k.w + "×" + k.h + " 動力" + k.cost + (owned(k) ? "" : " 初めて"), cx + cw / 2f, y + 58, cw - 8, 1f, Draw.INK_SOFT);
+			int next = Draw.wrapped(g, GearText.line(k, 1, 0).replace('／', '\n'), cx + 6, y + 72, cw - 12, Math.max(1, (ch - 76) / 10), Draw.INK);
+			Draw.wrapped(g, k.note, cx + 6, next + 3, cw - 12, Math.max(0, (y + ch - next - 6) / 10), Draw.INK_SOFT);
 		}
 		super.extractRenderState(g, mx, my, partial);
 	}

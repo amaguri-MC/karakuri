@@ -93,6 +93,10 @@ public final class ViewCam {
 
 	/** 撮影テスト用。視点と狙いを変えずに、カメラだけを横へ回す角度。遊ぶ時は常に0。 */
 	public static double peek;
+	/** 撮影テスト用。peek の間、カメラを右へずらす長さ。 */
+	public static double peekSide;
+	/** peek の間の、傀儡までの長さ。 */
+	public static double peekFar = 3.6;
 
 	/** prey は人形の足元、gap は二人の間。 */
 	static void beginFinish(double base, Vec3 prey, double gap) {
@@ -207,8 +211,8 @@ public final class ViewCam {
 		double sideways = side * mix(mix(mix(free ? freeSide : 0.85, 0.2, rest), 1.0, aim), 0.34, tight);
 		double up = mix(mix(mix(free ? freeUp : 0.4, -0.2, rest) - 0.3 * (look.sliding() ? wide : 0), 0.16, aim), -0.25, tight) + smoothY - feet.y - dip;
 		if (peek != 0) {
-			goal = 3.6;
-			sideways = 0;
+			goal = peekFar;
+			sideways = peekSide;
 			up = -0.55;
 		}
 		dist = CameraMath.ease(dist, goal, 12, dt);

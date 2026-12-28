@@ -52,6 +52,7 @@ public class Shots implements FabricClientGameTest {
 			c.setScreen(BoardScreen::new);
 			c.waitTicks(5);
 			c.takeScreenshot("ui_board");
+			gears(c, s);
 			// 屋敷4つと鋳造所1つを成功させた状態
 			s.runOnServer(m -> player(m).setAttached(amaguri.karakuri.Progress.TYPE, 0b11111));
 			c.waitTicks(5);
@@ -298,6 +299,7 @@ public class Shots implements FabricClientGameTest {
 				if (left != 0) throw new IllegalStateException("不意打ちで倒れない " + melee);
 			}
 			tricks(c, s);
+			nights(c, s);
 			// 練習人形を実際に撃つ・斬る
 			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 38.0, java.util.Set.of(), 0f, 4f, true));
 			for (int slot = 0; slot < 3; slot++) {
@@ -431,34 +433,87 @@ public class Shots implements FabricClientGameTest {
 		}
 	}
 
-	/** 飴細工師・凧師・獅子舞の道具12種を、動かない人形の前で実際に使う。 */
+	/** 花火師・棟梁・飴細工師・凧師・獅子舞の道具20種を、動かない人形の前で実際に使う。 */
+	/** 全種類を持ち、盤を埋めた歯車盤。説明・合計・道具の3つの見方。撮った後は最初の持ち物へ戻す。 */
+	private static void gears(ClientGameTestContext c, TestServerContext s) {
+		s.runCommand("execute as @p run karakuri_gear all");
+		s.runCommand("execute as @p run karakuri_gear oil 140");
+		s.runCommand("execute as @p run karakuri_gear power 20");
+		GearType[] kinds = {GearType.PARQUET, GearType.SAND_BARREL, GearType.SPARE_SPRING, GearType.LONG_WICK, GearType.BIG_CLOTH, GearType.HOT_TEMPER, GearType.HAND_PUMP};
+		int[][] spots = {{0, 0}, {0, 1}, {2, 0}, {2, 1}, {4, 0}, {2, 2}, {0, 3}};
+		int[] picked = s.computeOnServer(m -> {
+			ServerPlayer p = player(m);
+			amaguri.karakuri.Loadout l = amaguri.karakuri.Loadout.get(p);
+			int[] uids = new int[2];
+			for (amaguri.karakuri.Gear g : l.gears()) if (g.kind() == GearType.FLASH_BLOOM) uids[1] = g.uid();
+			for (int i = 0; i < kinds.length; i++) for (amaguri.karakuri.Gear g : l.gears()) {
+				if (g.kind() != kinds[i] || g.placed()) continue;
+				amaguri.karakuri.Loadout next = amaguri.karakuri.gear.GearLogic.place(l, g.uid(), spots[i][0], spots[i][1], false);
+				if (next == null) throw new IllegalStateException("歯車を置けない " + kinds[i]);
+				if (i == 1) uids[0] = g.uid();
+				l = next;
+				break;
+			}
+			amaguri.karakuri.Loadout.set(p, l);
+			p.setAttached(Outfit.TYPE, Outfit.CANDY.ordinal());
+			return uids;
+		});
+		c.waitTicks(5);
+		int[][] looks = {{0, 0, picked[0]}, {8, 1, picked[1]}, {1, 2, picked[1]}};
+		for (int i = 0; i < looks.length; i++) {
+			int[] v = looks[i];
+			c.setScreen(() -> BoardScreen.showing(v[0], v[1], v[2]));
+			c.waitTicks(5);
+			c.takeScreenshot("ui_board_" + (i == 0 ? "info" : i == 1 ? "total" : "skill"));
+		}
+		c.setScreen(() -> BoardScreen.showing(0, 0, -1));
+		c.setScreen(() -> null);
+		s.runCommand("execute as @p run karakuri_gear reset");
+		s.runOnServer(m -> player(m).setAttached(Outfit.TYPE, 0));
+		c.waitTicks(5);
+	}
+
 	private static void crafts(ClientGameTestContext c, TestServerContext s) {
-		int[][] wait = {{34, 14, 26, 34}, {40, 34, 24, 34}, {4, 14, 10, 34}};
-		for (int o = 5; o < 8; o++) for (int k = 0; k < 4; k++) {
+		int[][] wait = {{}, {8, 20, 26, 48}, {26, 40, 24, 22}, {}, {}, {34, 14, 26, 44}, {40, 34, 24, 34}, {4, 14, 10, 34}};
+		for (int o : new int[] {1, 2, 5, 6, 7}) for (int k = 0; k < 4; k++) {
 			int outfit = o, skill = k;
 			s.runOnServer(m -> {
 				ServerPlayer p = player(m);
 				p.setAttached(Outfit.TYPE, outfit);
-				p.teleportTo(p.level(), 0.5, p.getY(), 24.5, java.util.Set.of(), 0f, skill == 0 && outfit == 5 ? 20f : 5f, true);
+				// 飴の橋は、甲板から手すりを越えて空へ架ける
+				boolean span = outfit == 5 && skill == 2;
+				p.teleportTo(p.level(), span ? -3.5 : 0.5, p.getY(), span ? 38.5 : 24.5, java.util.Set.of(), span ? -90f : 0f, span ? -12f : skill == 0 && outfit == 5 ? 20f : 5f, true);
 				amaguri.karakuri.move.MoveInit.addEnergy(p, 100);
-				for (double x : new double[] {0.5, -0.9}) {
-					GuardEntity g = Guards.spawn(p.level(), new Vec3(x, p.getY(), x > 0 ? 27.6 : 28.6), false, List.of());
-					g.setNoAi(true);
-					g.addTag("shots_prey");
-				}
+				prey(p, 0.5, 27.6);
+				prey(p, -0.9, 28.6);
 			});
 			c.waitTicks(14);
+			// 火薬の道は駆け抜けるので、振り返って見る
+			int turn = o == 1 && k == 2 ? 170 : 0;
+			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = turn);
 			String name = "skill_" + Outfit.byIndex(o).name().toLowerCase() + "_" + (k + 1);
 			double y0 = c.computeOnClient(mc -> mc.player.getY());
 			c.getInput().pressKey(amaguri.karakuri.moveclient.MoveClientInit.ABILITY_KEYS[k]);
-			c.waitTicks(wait[o - 5][k] / 2);
+			c.waitTicks(wait[o][k] / 2);
 			c.takeScreenshot(name + "_a");
-			c.waitTicks(wait[o - 5][k] - wait[o - 5][k] / 2);
+			c.waitTicks(wait[o][k] - wait[o][k] / 2);
 			// 狙いは変えずに、カメラだけ横へ回す
-			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 60);
+			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = turn == 0 ? 60 : turn);
 			c.waitTicks(6);
 			c.takeScreenshot(name + "_b");
 			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 0);
+			if (o == 5 && k == 2) {
+				int planks = s.computeOnServer(m -> {
+					int n = 0;
+					var mid = player(m).blockPosition();
+					for (var at : net.minecraft.core.BlockPos.betweenClosed(mid.offset(-16, -8, -16), mid.offset(16, 10, 16))) {
+						if (player(m).level().getBlockState(at).getBlock() instanceof amaguri.karakuri.outfit.CandyBridgeBlock) n++;
+					}
+					return n;
+				});
+				amaguri.karakuri.Karakuri.LOGGER.info("SHOTS candy bridge planks={}", planks);
+				if (planks == 0) throw new IllegalStateException("飴の橋が架からない");
+			}
 			if (o == 6 && k == 0) {
 				double y1 = c.computeOnClient(mc -> mc.player.getY());
 				amaguri.karakuri.Karakuri.LOGGER.info("SHOTS kite ride dy={}", y1 - y0);
@@ -466,7 +521,10 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks(4);
 				c.getInput().pressKey(amaguri.karakuri.moveclient.MoveClientInit.ABILITY_KEYS[0]);
 			}
-			c.waitTicks(o == 5 && k == 3 ? 190 : o == 7 && k == 3 ? 160 : 70);
+			c.waitTicks(20);
+			// 着替えると、続いている道具が片付く
+			c.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new amaguri.karakuri.net.OutfitPayload(0)));
+			c.waitTicks(14);
 			s.runOnServer(m -> player(m).level().getEntitiesOfClass(GuardEntity.class, player(m).getBoundingBox().inflate(60), e -> e.entityTags().contains("shots_prey"))
 				.forEach(net.minecraft.world.entity.Entity::discard));
 		}
@@ -474,9 +532,17 @@ public class Shots implements FabricClientGameTest {
 		c.waitTicks(10);
 	}
 
-	/** 0.7.0 の撃つ武器8種を、練習人形へ実際に撃つ。 */
+	/** 撮影用の、倒れない・動かない人形。 */
+	private static void prey(ServerPlayer p, double x, double z) {
+		GuardEntity g = Guards.spawn(p.level(), new Vec3(x, p.getY(), z), false, List.of());
+		g.setNoAi(true);
+		g.addTag("shots_prey");
+		g.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1000);
+		g.setHealth(1000);
+	}
+
+	/** 0.7.0 の撃つ武器8種。横から見て、人形に当たっている所を撮る（本人は左、人形は右に写る）。 */
 	private static void guns(ClientGameTestContext c, TestServerContext s) {
-		s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 38.0, java.util.Set.of(), 0f, 4f, true));
 		for (int i = 12; i < 20; i++) {
 			var gun = amaguri.karakuri.Weapon.values()[i];
 			String name = "shot_" + gun.name().toLowerCase();
@@ -486,72 +552,202 @@ public class Shots implements FabricClientGameTest {
 				l.set(gun.slot.ordinal(), gun.ordinal());
 				p.setAttached(amaguri.karakuri.Weapon.TYPE, java.util.List.copyOf(l));
 				amaguri.karakuri.weapon.WeaponInit.equip(p);
+				p.teleportTo(p.level(), 0.5, p.getY(), 32.0, java.util.Set.of(), 0f, 6f, true);
+				prey(p, 0.5, 36.2);
+				if (gun != amaguri.karakuri.Weapon.ORIZURU) prey(p, 1.9, 37.4);
+				if (gun == amaguri.karakuri.Weapon.KUMODE) prey(p, 0.2, 39.4);
 			});
-			c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(gun.slot.ordinal()));
-			c.waitTicks(20);
-			// 帯は少し横から見る。狙いは変わらない
+			c.runOnClient(mc -> {
+				mc.player.getInventory().setSelectedSlot(gun.slot.ordinal());
+				amaguri.karakuri.view.ViewCam.peek = -72;
+				amaguri.karakuri.view.ViewCam.peekSide = 1.9;
+			});
+			c.waitTicks(24);
 			boolean band = amaguri.karakuri.weapon.GunRules.stream(gun);
-			if (band) c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 50);
 			c.getInput().holdKey(o -> o.keyAttack);
-			c.waitTicks(gun == amaguri.karakuri.Weapon.SOMATO ? 56 : gun == amaguri.karakuri.Weapon.FUKUWA ? 44 : band ? 24 : gun == amaguri.karakuri.Weapon.KENKA ? 7 : gun == amaguri.karakuri.Weapon.KUMODE ? 9 : 5);
+			switch (gun) {
+				case RYUTO, HINOKO -> c.waitTicks(24);
+				case SOMATO -> {
+					c.waitTicks(16);
+					c.takeScreenshot(name + "_dim");
+					c.waitTicks(46);
+				}
+				case FUKUWA -> c.waitTicks(44);
+				case KENKA -> c.waitTicks(11);
+				case KUMODE -> c.waitTicks(8);
+				default -> c.waitTicks(4);
+			}
 			c.takeScreenshot(name);
 			c.getInput().releaseKey(o -> o.keyAttack);
 			if (gun == amaguri.karakuri.Weapon.FUKUWA) {
 				c.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new amaguri.karakuri.net.TriggerPayload(2)));
 				c.waitTicks(4);
 				c.takeScreenshot(name + "_pop");
-			}
-			if (gun == amaguri.karakuri.Weapon.ICHIBAN) {
+			} else if (gun == amaguri.karakuri.Weapon.KUMODE) {
+				// もう一度当てて、傷が糸を伝わる所
+				c.waitTicks(10);
+				c.getInput().holdKeyFor(o -> o.keyAttack, 2);
+				c.waitTicks(1);
+				c.takeScreenshot(name + "_thrum");
+			} else if (gun == amaguri.karakuri.Weapon.ICHIBAN) {
 				// 戻って来る所と、拍子の輪
 				c.waitTicks(4);
 				c.takeScreenshot(name + "_back");
+			} else if (gun == amaguri.karakuri.Weapon.KENKA) {
+				c.waitTicks(10);
+				c.takeScreenshot(name + "_floor");
 			}
-			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 0);
-			c.waitTicks(50);
+			c.runOnClient(mc -> {
+				amaguri.karakuri.view.ViewCam.peek = 0;
+				amaguri.karakuri.view.ViewCam.peekSide = 0;
+			});
+			if (band) {
+				// 遊ぶ時のカメラからも
+				c.runOnClient(mc -> {
+					mc.player.setYRot(-6f);
+					mc.player.setXRot(9f);
+				});
+				c.waitTicks(45);
+				c.getInput().holdKey(o -> o.keyAttack);
+				c.waitTicks(22);
+				c.takeScreenshot(name + "_play");
+				c.getInput().releaseKey(o -> o.keyAttack);
+			}
+			s.runOnServer(m -> player(m).level().getEntitiesOfClass(GuardEntity.class, player(m).getBoundingBox().inflate(40),
+				e -> e.entityTags().contains("shots_prey")).forEach(net.minecraft.world.entity.Entity::discard));
+			c.waitTicks(30);
 		}
 	}
 
-	/** 墨師と奈落番の道具を、甲板で人形を相手に1つずつ使う。 */
-	private static void tricks(ClientGameTestContext c, TestServerContext s) {
-		int[][][] at = {{{3, 16}, {6, 30}, {5, 14}, {8, 20, 30}}, {{5, 14}, {8, 13}, {3, 9}, {14, 34, 52}}};
-		for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) {
-			Outfit o = k == 0 ? Outfit.INK : Outfit.STAGE;
-			int skill = i;
+	/** 見習い怪盗・影絵師・時計職人の道具と、頭の上の印・照準のそばの文。 */
+	private static void nights(ClientGameTestContext c, TestServerContext s) {
+		int[] who = {0, 3, 4};
+		int[][][] at = {{{4, 14, 50}, {5, 30}, {3, 8}, {5, 14, 60}}, {{3, 8, 15}, {5, 12, 30}, {4, 9, 40}, {5, 12, 50}}, {{3, 7, 20}, {4, 10}, {5, 24}, {16, 27, 34}}};
+		for (int k = 0; k < who.length; k++) for (int i = 0; i < 4; i++) {
+			Outfit o = Outfit.byIndex(who[k]);
+			String name = "night_" + o.name().toLowerCase() + "_" + (i + 1);
+			// 影渡りは床を、かぎ縄は奥の壁の上を狙う
+			float pitch = k == 1 && i == 0 ? 26 : k == 0 && i == 2 ? -14 : 6;
 			s.runOnServer(m -> {
 				ServerPlayer p = player(m);
 				p.setAttached(Outfit.TYPE, o.ordinal());
-				p.teleportTo(p.level(), 0.5, p.getY(), 33.5, java.util.Set.of(), 0f, 8f, true);
-				for (int n = -1; n <= 1; n++) {
-					GuardEntity prey = Guards.spawn(p.level(), new Vec3(0.5 + n * 1.6, p.getY(), 38.5 + Math.abs(n)), false, List.of());
+				p.teleportTo(p.level(), 0.5, p.getY(), 25.5, java.util.Set.of(), 0f, pitch, true);
+				for (double[] v : new double[][] {{0.5, 29.2}, {-1.1, 30}, {2.1, 30}}) {
+					GuardEntity prey = Guards.spawn(p.level(), new Vec3(v[0], p.getY(), v[1]), false, List.of());
+					prey.setYRot(180f);
+					prey.setYHeadRot(180f);
+					prey.setYBodyRot(180f);
 					prey.setNoAi(true);
 					prey.addTag("shots_prey");
 				}
 				amaguri.karakuri.move.MoveInit.addEnergy(p, 100);
 			});
-			c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 35);
+			// 巻き戻しは、3秒前の場所を覚えるまで待ってから動く
+			c.waitTicks(k == 2 && i == 1 ? 66 : 20);
+			if (k == 2 && i == 1) c.getInput().holdKeyFor(x -> x.keyUp, 8);
+			Vec3 from = c.computeOnClient(mc -> mc.player.position());
+			int times = k == 2 && i == 0 ? 3 : 1;
+			for (int n = 1; n <= times; n++) {
+				c.getInput().pressKey(amaguri.karakuri.moveclient.MoveClientInit.ABILITY_KEYS[i]);
+				int now = 0;
+				for (int t : at[k][i]) {
+					c.waitTicks(t - now);
+					now = t;
+					c.takeScreenshot(name + (times > 1 ? "_x" + n : "") + "_" + t);
+					// 1枚目は背中から。その後は横へ回して技と人形を見る（狙いの要る連打の間は戻す）
+					c.runOnClient(mc -> {
+						amaguri.karakuri.view.ViewCam.peekFar = 5;
+						amaguri.karakuri.view.ViewCam.peek = times > 1 ? 0 : 55;
+					});
+				}
+			}
+			Vec3 moved = c.computeOnClient(mc -> mc.player.position()).subtract(from);
+			amaguri.karakuri.Karakuri.LOGGER.info("SHOTS {} moved={}", name, moved);
+			if (k == 1 && i == 0 && moved.horizontalDistance() < 2) throw new IllegalStateException("影渡りで動かない " + moved);
+			c.runOnClient(mc -> {
+				amaguri.karakuri.view.ViewCam.peek = 0;
+				amaguri.karakuri.view.ViewCam.peekFar = 3.6;
+			});
+			if (i == 0) {
+				// 誰もいない方へ使った時の、不発の知らせ
+				s.runOnServer(m -> player(m).teleportTo(player(m).level(), 0.5, player(m).getY(), 25.5, java.util.Set.of(), 0f, -80f, true));
+				c.waitTicks(12);
+				c.getInput().pressKey(amaguri.karakuri.moveclient.MoveClientInit.ABILITY_KEYS[k == 0 ? 2 : 0]);
+				c.waitTicks(5);
+				if (k > 0) c.takeScreenshot(name + "_miss");
+			}
+			s.runOnServer(m -> player(m).level().getEntitiesOfClass(GuardEntity.class, player(m).getBoundingBox().inflate(60),
+				e -> e.entityTags().contains("shots_prey")).forEach(net.minecraft.world.entity.Entity::discard));
+			// 着替えで、続いている効果を全部片付ける
+			s.runOnServer(m -> amaguri.karakuri.outfit.OutfitInit.tidy(player(m)));
+			c.waitTicks(30);
+		}
+		s.runOnServer(m -> player(m).setAttached(Outfit.TYPE, 0));
+		c.waitTicks(10);
+	}
+
+	/** 墨師と奈落番の道具を、船の広間で動かない人形を相手に1つずつ使う。 */
+	private static void tricks(ClientGameTestContext c, TestServerContext s) {
+		int[][][] at = {{{3, 8, 15}, {6, 24, 34}, {5, 12, 24}, {9, 17, 26}}, {{5, 9, 30}, {5, 12, 20}, {4, 8, 13}, {14, 34, 47, 60}}};
+		// 技の大きさに合わせて、カメラを引く
+		double[][] far = {{4, 4, 4, 5.5}, {5.5, 4.5, 4.5, 5}};
+		for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) {
+			Outfit o = k == 0 ? Outfit.INK : Outfit.STAGE;
+			String name = "trick_" + o.name().toLowerCase() + "_" + (i + 1);
+			double back = far[k][i];
+			s.runOnServer(m -> {
+				ServerPlayer p = player(m);
+				p.setAttached(Outfit.TYPE, o.ordinal());
+				p.teleportTo(p.level(), 0.5, p.getY(), 25.5, java.util.Set.of(), 0f, 5f, true);
+				for (double[] v : new double[][] {{0.5, 29.2}, {-1.1, 30}, {2.1, 30}}) {
+					GuardEntity prey = Guards.spawn(p.level(), new Vec3(v[0], p.getY(), v[1]), false, List.of());
+					prey.setYRot(180f);
+					prey.setYHeadRot(180f);
+					prey.setYBodyRot(180f);
+					prey.setNoAi(true);
+					prey.addTag("shots_prey");
+				}
+				amaguri.karakuri.move.MoveInit.addEnergy(p, 100);
+			});
 			c.waitTicks(20);
-			double y = c.computeOnClient(mc -> mc.player.getY());
-			c.runOnClient(mc -> net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new amaguri.karakuri.net.AbilityPayload(skill)));
+			Vec3 from = c.computeOnClient(mc -> mc.player.position());
+			c.getInput().pressKey(amaguri.karakuri.moveclient.MoveClientInit.ABILITY_KEYS[i]);
 			if (k == 0 && i == 0) c.getInput().holdKey(x -> x.keyUp);
-			int old = 0;
+			// カメラを回すと狙いも変わる。狙いが決まってから横へ回す（龍は描き終えた時に決まる）
+			int turn = k == 0 && i == 3 ? 14 : 2, now = 0;
 			for (int t : at[k][i]) {
-				c.waitTicks(t - old);
-				old = t;
-				c.takeScreenshot("trick_" + o.name().toLowerCase() + "_" + i + "_" + t);
+				if (now < turn && t > turn) {
+					c.waitTicks(turn - now);
+					now = turn;
+					c.runOnClient(mc -> {
+						amaguri.karakuri.view.ViewCam.peekFar = back;
+						amaguri.karakuri.view.ViewCam.peek = 60;
+					});
+				}
+				c.waitTicks(t - now);
+				now = t;
+				c.takeScreenshot(name + "_" + t);
 			}
 			if (k == 0 && i == 0) c.getInput().releaseKey(x -> x.keyUp);
-			if (k == 1 && i == 0) {
-				c.waitTicks(12);
-				double up = c.computeOnClient(mc -> mc.player.getY()) - y;
-				c.takeScreenshot("trick_stage_0_top");
-				amaguri.karakuri.Karakuri.LOGGER.info("SHOTS riser up={}", up);
-			}
-			s.runOnServer(m -> player(m).level().getEntitiesOfClass(GuardEntity.class, player(m).getBoundingBox().inflate(30),
+			Vec3 moved = c.computeOnClient(mc -> mc.player.position()).subtract(from);
+			amaguri.karakuri.Karakuri.LOGGER.info("SHOTS {} moved={}", name, moved);
+			if (k == 1 && i == 0 && (moved.y < 2.8 || moved.y > 3.2)) throw new IllegalStateException("せり上がりに乗っていない " + moved.y);
+			if (k == 1 && i == 2 && moved.z < 3) throw new IllegalStateException("人形と入れ替わらない " + moved.z);
+			c.runOnClient(mc -> {
+				amaguri.karakuri.view.ViewCam.peek = 0;
+				amaguri.karakuri.view.ViewCam.peekFar = 3.6;
+			});
+			s.runOnServer(m -> player(m).level().getEntitiesOfClass(GuardEntity.class, player(m).getBoundingBox().inflate(60),
 				e -> e.entityTags().contains("shots_prey")).forEach(net.minecraft.world.entity.Entity::discard));
-			c.waitTicks(k == 1 && i == 0 ? 170 : 60);
+			// 犬とせりは、消えるまで待つ
+			c.waitTicks(k == 0 && i == 1 || k == 1 && i == 0 ? 170 : 70);
+			if (k == 1 && i == 0) {
+				double left = c.computeOnClient(mc -> mc.player.getY()) - from.y;
+				if (Math.abs(left) > 0.1) throw new IllegalStateException("せりが下がらない " + left);
+			}
 		}
-		c.runOnClient(mc -> amaguri.karakuri.view.ViewCam.peek = 0);
 		s.runOnServer(m -> player(m).setAttached(Outfit.TYPE, 0));
+		c.waitTicks(10);
 	}
 
 	/** 打出・十尺・一筆・幕引き: 連撃とためを、硬い人形へ実際に当てて横から撮る。 */

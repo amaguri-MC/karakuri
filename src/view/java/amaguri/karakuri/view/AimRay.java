@@ -28,6 +28,11 @@ public final class AimRay {
 
 	/** 照準が指す点。本人と仲間は素通りする。 */
 	static Vec3 target(LocalPlayer p) {
+		if (ViewCam.peek != 0) {
+			// 撮影でカメラだけ横へ回している間は、目からまっすぐ狙う
+			Vec3 eye = p.getEyePosition();
+			return block(p, eye, eye.add(p.getLookAngle().scale(RANGE)));
+		}
 		Vec3 cam = ViewCam.position();
 		double[] f = ViewCam.forward();
 		Vec3 dir = new Vec3(f[0], f[1], f[2]);

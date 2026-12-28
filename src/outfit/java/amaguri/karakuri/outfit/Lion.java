@@ -3,6 +3,7 @@ package amaguri.karakuri.outfit;
 import amaguri.karakuri.Aim;
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.Realms;
+import amaguri.karakuri.Tune;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.loot.Crates;
 import java.util.ArrayList;
@@ -35,7 +36,7 @@ final class Lion {
 	}
 
 	static boolean use(ServerPlayer p, int skill) {
-		if (!Realms.ours(p.level())) return false;
+		if (!Realms.ours(p.level())) return Marks.no("ここでは使えない");
 		return switch (skill) {
 			case 0 -> bite(p);
 			case 1 -> shake(p);
@@ -46,7 +47,9 @@ final class Lion {
 
 	/** 連獅子の間に受ける傷の割合。 */
 	static float ward(ServerPlayer p) {
-		return Effects.has(Twin.class, p.getUUID()) ? CraftMath.TWIN_WARD : 1;
+		float ward = 1;
+		for (Twin t : Effects.all(Twin.class)) if (t.owner.equals(p.getUUID())) ward = (float) SkillMath.twinWard(t.tune);
+		return ward;
 	}
 
 	private static float yaw(Vec3 dir) {
@@ -56,7 +59,7 @@ final class Lion {
 	// ===== 噛みつき =====
 
 	private static boolean bite(ServerPlayer p) {
-		if (Effects.has(Bite.class, p.getUUID())) return false;
+		if (Effects.has(Bite.class, p.getUUID())) return Marks.no("");
 		Vec3 dir = Aim.dir(p), flat = dir.multiply(1, 0, 1);
 		flat = flat.lengthSqr() < 1.0e-4 ? Vec3.directionFromRotation(0, p.getYRot()) : flat.normalize();
 		// 踏み込み。着く先に床が無ければ、その場で噛む
@@ -74,11 +77,13 @@ final class Lion {
 	/** 獅子頭が飛び出して噛む。盾ごとくわえ、噛めた分だけ体力が戻る。 */
 	private static final class Bite extends Craft {
 		private final Vec3 dir;
+		private final double reach;
 
 		Bite(ServerPlayer p, Vec3 dir) {
 			super(p, CraftMath.BITE_TICKS);
 			this.dir = dir;
-			show(CraftPayload.BITE, p, null, duration, CraftMath.BITE_REACH, dir);
+			reach = SkillMath.biteReach(tune);
+			show(CraftPayload.BITE, p, null, duration, reach, dir);
 		}
 
 		@Override
@@ -86,9 +91,9 @@ final class Lion {
 			if (age != CraftMath.BITE_AT) return true;
 			Vec3 eye = p.getEyePosition().add(0, -0.3, 0);
 			List<GuardEntity> near = new ArrayList<>();
-			for (GuardEntity g : Targets.around(level, eye, CraftMath.BITE_REACH + 4)) {
+			for (GuardEntity g : Targets.around(level, eye, reach + 4)) {
 				double gap = Math.sqrt(g.getBoundingBox().distanceToSqr(eye));
-				if (gap > CraftMath.BITE_REACH || !Craft.fair(g) || !CraftMath.facing(yaw(dir), g.getX() - p.getX(), g.getZ() - p.getZ(), gap < 0.8 ? 90 : 50) || !p.hasLineOfSight(g)) continue;
+				if (gap > reach || !Craft.fair(g) || !CraftMath.facing(yaw(dir), g.getX() - p.getX(), g.getZ() - p.getZ(), gap < 0.8 ? 90 : 50) || !p.hasLineOfSight(g)) continue;
 				near.add(g);
 			}
 			near.sort(Comparator.comparingDouble(g -> g.distanceToSqr(p)));
@@ -99,17 +104,20 @@ final class Lion {
 			for (int i = 0; i < Math.min(CraftMath.BITE_TARGETS, near.size()); i++) {
 				GuardEntity g = near.get(i);
 				float before = g.getHealth();
-				Craft.blast(level, p, g, CraftMath.BITE_DAMAGE);
+				Craft.blast(level, p, g, tune.hit(CraftMath.BITE_DAMAGE, g.isBoss()));
 				if (g.getHealth() >= before) continue;
+				int daze = SkillMath.biteDaze(tune);
+				if (daze > 0 && !g.isBoss()) Craft.Hold.on(p, g, CraftPayload.STAGGER, daze);
 				bit = true;
 				boss |= g.isBoss();
 			}
+			if (!bit) Marks.miss(p, "空を噛んだ");
 			if (bit) {
-				p.heal(boss ? CraftMath.BITE_HEAL_BOSS : CraftMath.BITE_HEAL);
+				p.heal(SkillMath.biteHeal(tune, boss));
 				Effects.sound(level, p.position(), SoundEvents.GENERIC_EAT.value(), 0.8f, 0.8f);
 				Effects.particles(level, ParticleTypes.HEART, p.position().add(0, 1.9, 0), 2, 0.3, 0);
 			}
-			Crates.sweep(level, p, yaw(dir), CraftMath.BITE_REACH, 100, CraftMath.BITE_DAMAGE);
+			Crates.sweep(level, p, yaw(dir), reach, 100, tune.hit(CraftMath.BITE_DAMAGE));
 			Targets.noise(level, p.position(), 10);
 			return true;
 		}
@@ -131,13 +139,13 @@ final class Lion {
 		private final List<GuardEntity> answer = new ArrayList<>();
 
 		Shake(ServerPlayer p) {
-			super(p, CraftMath.SHAKE_TICKS);
+			super(p, SkillMath.shakeTicks(Tune.of(p)));
 			player = p;
-			show(CraftPayload.SHAKE, p, null, duration, 1);
+			show(CraftPayload.SHAKE, p, null, duration, SkillMath.shakeAngle(tune));
 		}
 
 		boolean takes(ServerPlayer p, GuardEntity g) {
-			if (dead || p.level() != world || !CraftMath.facing(yaw(Aim.dir(p)), g.getX() - p.getX(), g.getZ() - p.getZ(), CraftMath.SHAKE_ANGLE)) return false;
+			if (dead || p.level() != world || !CraftMath.facing(yaw(Aim.dir(p)), g.getX() - p.getX(), g.getZ() - p.getZ(), SkillMath.shakeAngle(tune))) return false;
 			if (age >= next.getOrDefault(g, 0) && !answer.contains(g)) answer.add(g);
 			return true;
 		}
@@ -151,7 +159,7 @@ final class Lion {
 				next.put(g, age + 20);
 				if (!g.isAlive()) continue;
 				Craft.send(level, CraftPayload.COUNTER, p, g, 10, 1, p.getEyePosition(), Targets.center(g));
-				Craft.blast(level, p, g, CraftMath.SHAKE_DAMAGE);
+				Craft.blast(level, p, g, tune.hit(CraftMath.SHAKE_DAMAGE, g.isBoss()));
 				if (!g.isBoss()) Craft.Hold.on(p, g, CraftPayload.STAGGER, CraftMath.STAGGER_TICKS);
 				Effects.sound(level, p.position(), SoundEvents.SHIELD_BLOCK.value(), 1.4f, 0.6f);
 				Effects.sound(level, g.position(), SoundEvents.BAMBOO_WOOD_BREAK, 1.6f, 0.6f);
@@ -172,13 +180,14 @@ final class Lion {
 
 	private static boolean roar(ServerPlayer p) {
 		ServerLevel level = p.level();
+		Tune tune = Tune.of(p);
 		List<GuardEntity> near = new ArrayList<>();
-		for (GuardEntity g : Targets.around(level, p.position().add(0, 1, 0), CraftMath.ROAR_RADIUS)) {
+		for (GuardEntity g : Targets.around(level, p.position().add(0, 1, 0), SkillMath.roarRadius(tune))) {
 			if (Craft.fair(g) && p.hasLineOfSight(g)) near.add(g);
 		}
-		if (near.isEmpty()) return false;
-		Craft.send(level, CraftPayload.ROAR, p, null, 26, CraftMath.ROAR_RADIUS, p.position());
-		for (GuardEntity g : near) Craft.Hold.on(p, g, CraftPayload.COWER, CraftMath.ROAR_TICKS);
+		if (near.isEmpty()) return Marks.no("近くに人形がいない");
+		Craft.send(level, CraftPayload.ROAR, p, null, 26, SkillMath.roarRadius(tune), p.position());
+		for (GuardEntity g : near) Craft.Hold.on(p, g, CraftPayload.COWER, SkillMath.roarTicks(tune));
 		Effects.sound(level, p.position(), SoundEvents.RAVAGER_ROAR, 2.2f, 0.7f);
 		Effects.sound(level, p.position(), SoundEvents.NOTE_BLOCK_BASEDRUM.value(), 2.5f, 0.5f);
 		Effects.sound(level, p.position(), SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.5f, 0.6f);
@@ -189,7 +198,7 @@ final class Lion {
 	// ===== 連獅子 =====
 
 	private static boolean twin(ServerPlayer p) {
-		if (Effects.has(Twin.class, p.getUUID())) return false;
+		if (Effects.has(Twin.class, p.getUUID())) return Marks.no("まだ続いている");
 		Effects.add(new Twin(p));
 		Effects.sound(p.level(), p.position(), SoundEvents.NOTE_BLOCK_BASEDRUM.value(), 2.5f, 0.6f);
 		Effects.sound(p.level(), p.position(), SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.8f, 1.2f);
@@ -205,15 +214,15 @@ final class Lion {
 		private int count;
 
 		Twin(ServerPlayer p) {
-			super(p, CraftMath.TWIN_TICKS);
+			super(p, SkillMath.twinTicks(Tune.of(p)));
 			player = p;
 			AttributeInstance a = p.getAttribute(Attributes.MOVEMENT_SPEED);
 			if (a != null) a.addOrUpdateTransientModifier(new AttributeModifier(Karakuri.id("lion_twin"), 0.15, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 			show(CraftPayload.TWIN, p, null, duration, 1, p.position());
 		}
 
-		private static float power(GuardEntity g, float amount) {
-			return g.isBoss() ? amount * CraftMath.BOSS_RATE : amount;
+		private float power(GuardEntity g, float amount) {
+			return tune.hit(amount, g.isBoss()) * (g.isBoss() ? CraftMath.BOSS_RATE : 1);
 		}
 
 		@Override
@@ -221,7 +230,7 @@ final class Lion {
 			int whirl = duration - CraftMath.TWIN_WHIRL;
 			if (age % 20 == 0) Effects.sound(level, p.position(), SoundEvents.NOTE_BLOCK_BASEDRUM.value(), 1.2f, age % 40 == 0 ? 0.7f : 0.9f);
 			if (age == whirl) {
-				Craft.send(level, CraftPayload.WHIRL, p, null, CraftMath.TWIN_WHIRL, CraftMath.WHIRL_RADIUS);
+				Craft.send(level, CraftPayload.WHIRL, p, null, CraftMath.TWIN_WHIRL, SkillMath.whirlRadius(tune));
 				Effects.sound(level, p.position(), SoundEvents.NOTE_BLOCK_FLUTE.value(), 1.8f, 1.6f);
 			}
 			if (age > whirl && age % 6 == 0) Effects.sound(level, p.position(), SoundEvents.PLAYER_ATTACK_SWEEP, 1.2f, 0.5f);
@@ -234,7 +243,7 @@ final class Lion {
 				GuardEntity old = prey;
 				prey = null;
 				double best = Double.MAX_VALUE;
-				for (GuardEntity g : Targets.around(level, p.position().add(0, 1, 0), CraftMath.TWIN_RANGE)) {
+				for (GuardEntity g : Targets.around(level, p.position().add(0, 1, 0), SkillMath.twinRange(tune))) {
 					// 同じ相手ばかり噛まない
 					double d = g.distanceToSqr(p) + (g == old ? 30 : 0);
 					if (d < best && Craft.fair(g) && p.hasLineOfSight(g)) {
@@ -253,10 +262,11 @@ final class Lion {
 		@Override
 		void finish(ServerLevel level, ServerPlayer p) {
 			Vec3 at = p.position().add(0, 1, 0);
-			for (GuardEntity g : Targets.around(level, at, CraftMath.WHIRL_RADIUS + 1.5)) {
-				if (g.getBoundingBox().distanceToSqr(at) <= CraftMath.WHIRL_RADIUS * CraftMath.WHIRL_RADIUS && p.hasLineOfSight(g)) Craft.blast(level, p, g, power(g, CraftMath.WHIRL_DAMAGE));
+			double r = SkillMath.whirlRadius(tune);
+			for (GuardEntity g : Targets.around(level, at, r + 1.5)) {
+				if (g.getBoundingBox().distanceToSqr(at) <= r * r && p.hasLineOfSight(g)) Craft.blast(level, p, g, power(g, CraftMath.WHIRL_DAMAGE));
 			}
-			Crates.blast(level, at, CraftMath.WHIRL_RADIUS, p, CraftMath.WHIRL_DAMAGE);
+			Crates.blast(level, at, r, p, tune.hit(CraftMath.WHIRL_DAMAGE));
 			Effects.sound(level, at, SoundEvents.RAVAGER_ROAR, 1.6f, 0.9f);
 			Effects.sound(level, at, SoundEvents.MACE_SMASH_GROUND_HEAVY, 1.2f, 0.9f);
 			Targets.noise(level, at, 24);

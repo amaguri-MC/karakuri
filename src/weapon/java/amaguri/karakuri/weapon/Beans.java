@@ -2,6 +2,8 @@ package amaguri.karakuri.weapon;
 
 import amaguri.karakuri.Weapon;
 import amaguri.karakuri.guard.GuardEntity;
+import amaguri.karakuri.outfit.Mark;
+import amaguri.karakuri.outfit.Marks;
 import amaguri.karakuri.loot.Crates;
 import amaguri.karakuri.mission.Vents;
 import java.util.ArrayList;
@@ -57,7 +59,7 @@ final class Beans {
 		}
 		if (g != null) {
 			// 貼る時は静か。弾けるまで居場所はばれない
-			Combat.shot(p, g, GunRules.BEAN_STICK, true, hit.end(), Combat.crit(p), false);
+			Combat.shot(p, g, Combat.gun(p, GunRules.BEAN_STICK), true, hit.end(), Combat.crit(p), false);
 			Combat.ping(p, 1.9f);
 			if (!g.isAlive()) return;
 			trim(level, bag, g);
@@ -65,11 +67,21 @@ final class Beans {
 		while (bag.beans.size() >= GunRules.BEAN_MAX) drop(level, bag.beans.remove(0));
 		Vec3 at = hit.end().subtract(look.scale(g == null ? 0.04 : 0));
 		if (g != null) at = Beams.nearest(g.getBoundingBox(), at).subtract(g.position()).yRot((float) Math.toRadians(g.yBodyRot));
-		Bean bean = new Bean(Arts.id(), g, at, hit.block(), now + GunRules.BEAN_TICKS);
+		int ticks = Combat.status(p, null, GunRules.BEAN_TICKS);
+		Bean bean = new Bean(Arts.id(), g, at, hit.block(), now + ticks);
 		bag.beans.add(bean);
-		Arts.send(level, hit.end(), w, ArtPayload.BEAN, bean.id, g == null ? -1 : g.getId(), GunRules.BEAN_TICKS, at, look);
+		if (g != null) stuck(bag, g, ticks);
+		Arts.send(level, hit.end(), w, ArtPayload.BEAN, bean.id, g == null ? -1 : g.getId(), ticks, at, look);
 		Combat.sound(level, hit.end(), SoundEvents.SLIME_BLOCK_HIT, 0.35f, 1.9f);
 		tell(p, bag);
+	}
+
+	/** 頭の上の印。貼ってある数を見せる。 */
+	private static void stuck(Bag bag, GuardEntity g, int ticks) {
+		int n = 0;
+		for (Bean b : bag.beans) if (b.guard == g) n++;
+		if (n == 0) Marks.clear(g, Mark.BEAN);
+		else Marks.put(g, Mark.BEAN, n, ticks, null);
 	}
 
 	/** 1体に貼れる数を超えた分は、古い豆から落ちる。 */
@@ -99,7 +111,7 @@ final class Beans {
 		Bag bag = BAGS.get(p.getUUID());
 		if (bag == null || bag.beans.isEmpty() || !p.level().dimension().equals(bag.level)) return false;
 		ServerLevel level = p.level();
-		float each = Weapon.FUKUWA.damage;
+		float each = Combat.gun(p, Weapon.FUKUWA.damage);
 		List<Bean> beans = List.copyOf(bag.beans);
 		bag.beans.clear();
 		Map<GuardEntity, Float> total = new LinkedHashMap<>();
@@ -108,6 +120,7 @@ final class Beans {
 		int n = 0;
 		for (Bean b : beans) {
 			Vec3 at = b.where();
+			if (b.guard != null) Marks.clear(b.guard, Mark.BEAN);
 			Arts.send(level, at, Weapon.FUKUWA, ArtPayload.POP, b.id, n, b.guard == null ? -1 : b.guard.getId(), at, Vec3.ZERO);
 			for (GuardEntity g : Combat.guards(level, new AABB(at, at).inflate(GunRules.BEAN_RADIUS + 0.5))) {
 				if (g != b.guard && (g.getBoundingBox().distanceToSqr(at) > GunRules.BEAN_RADIUS * GunRules.BEAN_RADIUS

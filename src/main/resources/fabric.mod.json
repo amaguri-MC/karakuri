@@ -16,6 +16,8 @@
 			"amaguri.karakuri.boss.BossTests",
 			"amaguri.karakuri.mission.MissionTests",
 			"amaguri.karakuri.gear.GearTests",
+			"amaguri.karakuri.outfit.TuneTests",
+			"amaguri.karakuri.weapon.TunedGunTests",
 			"amaguri.karakuri.outfit.OutfitTests",
 			"amaguri.karakuri.outfit.CraftTests",
 			"amaguri.karakuri.outfit.InkTests",

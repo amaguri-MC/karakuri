@@ -122,6 +122,18 @@ final class ArtShapes {
 		for (int i = 1; i < p.length; i++) ribbon(out, glow, p[i - 1], p[i], s[i - 1], s[i], w[i - 1], w[i], c[i - 1], c[i]);
 	}
 
+	/** ふちのぼけた、透ける色の帯。明るい空の前では光だけだと消えるので、下地に敷く。 */
+	private static void mist(Out out, V[] p, double[] w, int[] c, double strength) {
+		V[] s = new V[p.length];
+		for (int i = 0; i < p.length; i++) s[i] = side(p[Math.max(0, i - 1)], p[Math.min(p.length - 1, i + 1)]);
+		for (int i = 1; i < p.length; i++) if (s[i].dot(s[i - 1]) < 0) s[i] = s[i].mul(-1);
+		for (int i = 1; i < p.length; i++) {
+			V a = p[i - 1], b = p[i];
+			int ca = alpha(c[i - 1], (c[i - 1] >>> 24) / 255.0 * strength), cb = alpha(c[i], (c[i] >>> 24) / 255.0 * strength), na = ca & 0xFFFFFF, nb = cb & 0xFFFFFF;
+			for (int k = -1; k <= 1; k += 2) out.veil(a, b, b.add(s[i].mul(w[i] * k)), a.add(s[i - 1].mul(w[i - 1] * k)), ca, cb, nb, na);
+		}
+	}
+
 	/** カメラを向いた、ふちのぼけた丸い光。 */
 	static void bloom(Out out, V at, double size, int color) {
 		V r = at.cross(V.UP), right = r.len() < 1.0e-6 ? new V(1, 0, 0) : r.unit(), up = right.cross(at).unit();
@@ -152,7 +164,7 @@ final class ArtShapes {
 			// 進む向きへ流れるうねり。先ほど太く、ちぎれ気味に
 			double flow = Math.sin(d * 3.1 - t * 46) * 0.5 + Math.sin(d * 5.3 - t * 71 + 1.7) * 0.5;
 			double tip = splash && k1 >= 1 ? 1 : clamp((k1 - k) * length / 0.8), tail = clamp((k - k0) * length / 0.5 + (k0 <= 0 ? 1 : 0));
-			double w = (0.06 + 0.012 * d) * (1 + 0.28 * flow * clamp(d / 3)) * Math.max(0.2, tip) * tail;
+			double w = (0.085 + 0.013 * d) * (1 + 0.28 * flow * clamp(d / 3)) * Math.max(0.2, tip) * tail;
 			wide[i] = w;
 			skin[i] = w * 1.5;
 			thin[i] = w * 0.4;
@@ -220,14 +232,18 @@ final class ArtShapes {
 		double length = dir.len();
 		if (length < 0.05) return;
 		Frame a = Frame.facing(from, dir, 0, 1), b = Frame.facing(to, dir, 0, 1);
-		double r0 = 0.05, r1 = 0.16 + 0.02 * length + 0.12 * heat;
+		double r0 = 0.07, r1 = 0.22 + 0.02 * length + 0.12 * heat;
 		// 6枚の色ガラスを通った光の面が、筒ごと回る
 		for (int i = 0; i < 6; i++) {
 			double a0 = turn + TAU * i / 6, a1 = a0 + TAU / 6 * 0.62;
 			int near = alpha(PANES[i], (0.30 + 0.32 * heat) * on), far = alpha(PANES[i], (0.10 + 0.2 * heat) * on);
+			int tint = alpha(PANES[i], (0.34 + 0.3 * heat) * on), edge = alpha(PANES[i], (0.16 + 0.24 * heat) * on);
+			out.veil(a.put(Math.cos(a0) * r0, Math.sin(a0) * r0, 0), b.put(Math.cos(a0) * r1, Math.sin(a0) * r1, 0),
+				b.put(Math.cos(a1) * r1, Math.sin(a1) * r1, 0), a.put(Math.cos(a1) * r0, Math.sin(a1) * r0, 0), tint, edge, edge, tint);
 			out.glow(a.put(Math.cos(a0) * r0, Math.sin(a0) * r0, 0), b.put(Math.cos(a0) * r1, Math.sin(a0) * r1, 0),
 				b.put(Math.cos(a1) * r1, Math.sin(a1) * r1, 0), a.put(Math.cos(a1) * r0, Math.sin(a1) * r0, 0), near, far, far, near);
 		}
+		mist(out, new V[] {from, to}, new double[] {0.1 + 0.08 * heat, 0.18 + 0.2 * heat}, new int[] {alpha(0xFFB040, 0.9 * on), alpha(0xFFA038, 0.7 * on)}, 1);
 		// 芯。強まるほど太く白い
 		V s = side(from, to);
 		ribbon(out, true, from, to, s, s, 0.1 + 0.08 * heat, 0.16 + 0.18 * heat, alpha(0xFFC060, 0.55 * on), alpha(0xFFB050, 0.4 * on));
@@ -335,12 +351,13 @@ final class ArtShapes {
 				double curl = a + d * 0.5 * (i % 2 == 0 ? 1 : -1) + Math.sin(d * 1.7 - t * 15 + i) * 0.35;
 				p[s] = f.put(Math.cos(curl) * r, Math.sin(curl) * r + 0.012 * d * d, d);
 				double belly = Math.sin(Math.PI * Math.pow(0.06 + 0.94 * k, 0.75));
-				wide[s] = (0.07 + 0.09 * d) * Math.max(0.02, belly) * (1 + 0.25 * Math.sin(d * 5 - t * 31 + i));
+				wide[s] = (0.09 + 0.11 * d) * Math.max(0.02, belly) * (1 + 0.25 * Math.sin(d * 5 - t * 31 + i));
 				thin[s] = wide[s] * 0.5 * (1 - k * 0.7);
 				double fade = (1 - 0.6 * life) * on, heat = d / length;
 				red[s] = alpha(blend(0xFF9A28, 0xD02A10, heat * 1.2), 0.62 * fade * (1 - 0.75 * k));
 				hot[s] = alpha(blend(0xFFF6C8, 0xFFB030, heat * 1.6), 0.8 * fade * (1 - k));
 			}
+			mist(out, p, wide, red, 1.15);
 			strip(out, true, p, wide, red);
 			strip(out, true, p, thin, hot);
 		}
@@ -374,6 +391,7 @@ final class ArtShapes {
 				red[s] = alpha(blend(0xFFA030, 0xD03010, k), 0.7 * (1 - 0.7 * k));
 				hot[s] = alpha(0xFFF0B0, 0.75 * (1 - k));
 			}
+			mist(out, p, wide, red, 1.15);
 			strip(out, true, p, wide, red);
 			strip(out, true, p, thin, hot);
 		}
@@ -445,6 +463,7 @@ final class ArtShapes {
 			w[i] = width * k * (1.4 - 0.7 * k);
 			c[i] = alpha(color, strength * k * k * (k > 0.85 ? 0.8 : 1));
 		}
+		mist(out, p, w, c, 0.8);
 		strip(out, true, p, w, c);
 	}
 
@@ -552,16 +571,16 @@ final class ArtShapes {
 	static void web(Out out, V a, V b, double t, double left, double hum, double bead) {
 		double sag = 0.22 * clamp(1.4 - hum);
 		int c = alpha(0xF4F0FF, 0.9 * left), shine = alpha(0xD8C0FF, 0.9 * left);
-		thread(out, a, b, sag, 0.1 * hum, t, 0.016, c, shine);
-		thread(out, a.add(0, 0.12, 0), b.add(0, 0.1, 0), sag * 1.5, 0.08 * hum, t + 0.4, 0.009, c, shine);
+		thread(out, a, b, sag, 0.1 * hum, t, 0.028, c, shine);
+		thread(out, a.add(0, 0.12, 0), b.add(0, 0.1, 0), sag * 1.5, 0.08 * hum, t + 0.4, 0.016, c, shine);
 		int n = Math.max(3, (int) (b.sub(a).len() / 0.9));
 		for (int i = 1; i < n; i++) {
 			double k = i / (double) n, arch = 4 * k * (1 - k);
 			V p = a.mix(b, k).add(0, -sag * arch - 0.01, 0);
 			// 2本を結ぶ短い横糸
 			V q = a.mix(b, k + 0.02).add(0, 0.11 - sag * 1.5 * arch, 0), s = side(p, q);
-			ribbon(out, false, p, q, s, s, 0.007, 0.007, c, c);
-			bloom(out, p, 0.03 + 0.012 * Math.sin(t * 6 + i), alpha(0xE8DCFF, 0.85 * left));
+			ribbon(out, false, p, q, s, s, 0.012, 0.012, c, c);
+			bloom(out, p, 0.06 + 0.02 * Math.sin(t * 6 + i), alpha(0xE8DCFF, 0.85 * left));
 		}
 		if (bead < 0 || bead > 1) return;
 		for (int i = 0; i < 6; i++) {
@@ -579,7 +598,7 @@ final class ArtShapes {
 			int n = 14;
 			for (int j = 0; j < n; j++) {
 				double a = TAU * j / n, b = TAU * (j + 1) / n;
-				V p = feet.add(Math.cos(a) * r, y + lean * Math.cos(a), Math.sin(a) * r), q = feet.add(Math.cos(b) * r, y + lean * Math.cos(b), Math.sin(b) * r), h = V.UP.mul(0.012 + 0.004 * height);
+				V p = feet.add(Math.cos(a) * r, y + lean * Math.cos(a), Math.sin(a) * r), q = feet.add(Math.cos(b) * r, y + lean * Math.cos(b), Math.sin(b) * r), h = V.UP.mul(0.024 + 0.006 * height);
 				int c = alpha(0xF4F0FF, 0.92 * left);
 				out.veil(p.sub(h), q.sub(h), q.add(h), p.add(h), c, c, c, c);
 				int g = alpha(0xC8A0FF, 0.6 * left * Math.pow(Math.max(0, Math.sin(a + t * 3 + i)), 4));
@@ -592,7 +611,7 @@ final class ArtShapes {
 
 	/** 貼り付いた煎り豆。normal は貼った面の外向き。 */
 	static void bean(Out out, V at, V normal, double turn, double t, boolean urgent) {
-		Frame f = Frame.facing(at, normal, turn, 0.085);
+		Frame f = Frame.facing(at, normal, turn, 0.12);
 		int n = 7;
 		for (int i = 0; i < 4; i++) for (int j = 0; j < n; j++) {
 			double a = Math.PI * i / 4 - Math.PI / 2, b = Math.PI * (i + 1) / 4 - Math.PI / 2, u = TAU * j / n, v = TAU * (j + 1) / n;

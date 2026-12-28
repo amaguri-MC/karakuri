@@ -478,7 +478,7 @@ public final class ArtFx {
 			ArtShapes.trail(out, path, 0.17, 0xFFB040, 0.65);
 			ArtShapes.top(out, rel(at, cam), t * 34 + id, f.floor ? 0.1 + 0.07 * Math.sin(t * 7 + id) : 0.35, 1.15, t + id * 0.37);
 		} else {
-			ArtShapes.trail(out, path, 0.09, 0xFFE8C0, 0.75);
+			ArtShapes.trail(out, path, 0.13, 0xFFE8C0, 0.75);
 			V dir = new V(f.vel.x, f.vel.y, f.vel.z);
 			// 曲がる方へ体を傾ける
 			double bank = 0;
@@ -486,7 +486,7 @@ public final class ArtFx {
 				V a = path[Math.max(0, i - 3)], turn = path[i].sub(path[i - 1]).unit().cross(path[i - 1].sub(a).unit());
 				bank = Math.max(-0.8, Math.min(0.8, turn.y() * 3));
 			}
-			ArtShapes.crane(out, Frame.facing(rel(at, cam), dir, bank, 0.62), 0.25 + 0.6 * Math.sin(t * 26 + id));
+			ArtShapes.crane(out, Frame.facing(rel(at, cam), dir, bank, 0.95), 0.25 + 0.6 * Math.sin(t * 26 + id));
 		}
 	}
 
@@ -517,8 +517,8 @@ public final class ArtFx {
 			for (int i = 0; i < 6; i++) tail[i] = rel(at.add(back.scale(1 - i / 5.0)), cam);
 			ArtShapes.trail(out, tail, 0.1 + 0.05 * b.level, 0xFFC040, 0.9);
 		}
-		ArtShapes.thread(out, rel(hand, cam), p, sag, 0, t, 0.008, 0xFFF0E2C0, 0x90FFFFFF);
-		ArtShapes.ball(out, p, 0.17, t * 14, b.level, t);
+		ArtShapes.thread(out, rel(hand, cam), p, sag, 0, t, 0.014, 0xFFF0E2C0, 0x90FFFFFF);
+		ArtShapes.ball(out, p, 0.23, t * 14, b.level, t);
 	}
 
 	private static V middle(Entity e, Vec3 cam, float partial) {
@@ -537,7 +537,7 @@ public final class ArtFx {
 			if (b == null) {
 				// 片端はまだ宙に揺れている
 				V end = p.add(Math.sin(t * 2.1) * 0.5 + 0.4, -0.35 + 0.1 * Math.sin(t * 3), Math.cos(t * 1.7) * 0.5);
-				ArtShapes.thread(out, p, end, -0.12, 0.02, t, 0.014, ArtShapes.alpha(0xF4F0FF, 0.9 * left), ArtShapes.alpha(0xD8C0FF, 0.9 * left));
+				ArtShapes.thread(out, p, end, -0.12, 0.02, t, 0.024, ArtShapes.alpha(0xF4F0FF, 0.9 * left), ArtShapes.alpha(0xD8C0FF, 0.9 * left));
 				continue;
 			}
 			bound.merge(tie.b, left, Math::max);

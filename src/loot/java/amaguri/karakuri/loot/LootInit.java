@@ -65,6 +65,7 @@ public final class LootInit {
 		KEvents.GearDrops base = KEvents.drops;
 		KEvents.drops = new KEvents.GearDrops() {
 			@Override public GearType giveRandom(ServerPlayer player) { return base.giveRandom(player); }
+			@Override public GearType giveWild(ServerPlayer player) { return base.giveWild(player); }
 			@Override public void addOil(ServerPlayer player, int amount) { base.addOil(player, amount); }
 			@Override public void addPower(ServerPlayer player, int amount) { base.addPower(player, amount); }
 			@Override public void offerChoice(ServerPlayer player) {

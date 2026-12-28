@@ -11,6 +11,8 @@ public final class ClientState {
 	private static final MissionSyncPayload IDLE = new MissionSyncPayload(false, 0, 0, 0, 0, -1, "", false, 0f, 0f, 0f, 0);
 	public static MissionSyncPayload mission = IDLE;
 	public static float energy = 100f;
+	/** 歯車込みのからくり力の上限。 */
+	public static float energyMax = 100f;
 	private static final LessonPayload NO_LESSON = new LessonPayload(-1, 0, "", "", "", 0, 0);
 	public static LessonPayload lesson = NO_LESSON;
 	public static AmmoPayload ammo = new AmmoPayload(-1, 0, 0, 0);
@@ -26,7 +28,10 @@ public final class ClientState {
 
 	public static void register() {
 		ClientPlayNetworking.registerGlobalReceiver(MissionSyncPayload.TYPE, (p, c) -> mission = p);
-		ClientPlayNetworking.registerGlobalReceiver(EnergyPayload.TYPE, (p, c) -> energy = p.energy());
+		ClientPlayNetworking.registerGlobalReceiver(EnergyPayload.TYPE, (p, c) -> {
+			energy = p.energy();
+			energyMax = Math.max(1, p.max());
+		});
 		ClientPlayNetworking.registerGlobalReceiver(AmmoPayload.TYPE, (p, c) -> ammo = p);
 		ClientPlayNetworking.registerGlobalReceiver(LessonPayload.TYPE, (p, c) -> lesson = p);
 		ClientPlayNetworking.registerGlobalReceiver(TelopPayload.TYPE, (p, c) -> {
@@ -40,7 +45,7 @@ public final class ClientState {
 		ClientPlayNetworking.registerGlobalReceiver(OpenBoardPayload.TYPE, (p, c) -> open = p);
 		ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> mc.execute(() -> {
 			mission = IDLE;
-			energy = 100f;
+			energy = energyMax = 100f;
 			lesson = NO_LESSON;
 			ammo = new AmmoPayload(-1, 0, 0, 0);
 			TELOPS.clear();

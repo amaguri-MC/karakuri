@@ -171,6 +171,10 @@ final class Job {
 		}
 	}
 
+	Stage stage() {
+		return stage;
+	}
+
 	private static CompletableFuture<Blueprint> draw(MissionType type, Stage stage, long seed, int variant, int slot) {
 		return CompletableFuture.supplyAsync(() -> {
 			MansionPlan p = new MansionPlan(seed, type, stage, variant);
@@ -898,7 +902,7 @@ final class Job {
 		level.sendParticles(ParticleTypes.LAVA, p.getX(), p.getY(), p.getZ(), 10, 0.3, 0.1, 0.3, 0);
 		back(p, m);
 		sound(p.position(), SoundEvents.FIRE_EXTINGUISH, 1.2f);
-		p.hurtServer(level, level.damageSources().generic(), 4f);
+		p.hurtServer(level, level.damageSources().generic(), 4f * (float) amaguri.karakuri.Loadout.stat(p, amaguri.karakuri.Stat.DAMAGE_TAKEN));
 		telop(p, "あつい！ 溶けた真鍮に触れた", 2);
 		return true;
 	}
@@ -1209,7 +1213,7 @@ final class Job {
 					Vec3 push = machines.touchesBlade(p, room);
 					if (push != null && age - members.get(p.getUUID()).lastTrap >= 15) {
 						members.get(p.getUUID()).lastTrap = age;
-						p.hurtServer(level, level.damageSources().generic(), 4f);
+						p.hurtServer(level, level.damageSources().generic(), 4f * (float) amaguri.karakuri.Loadout.stat(p, amaguri.karakuri.Stat.DAMAGE_TAKEN));
 						p.setDeltaMovement(push);
 						p.hurtMarked = true;
 						sound(p.position(), SoundEvents.GRINDSTONE_USE, 1.6f);
@@ -1500,6 +1504,11 @@ final class Job {
 					int found = own == null ? 0 : own.gears;
 					// お宝の歯車は成功した時だけまとめて渡す（途中でやめて稼げないように）
 					for (int i = 0; i < (type == MissionType.HEIST ? goals : 0) + bonusGears + found; i++) KEvents.drops.giveRandom(p);
+					if (type == MissionType.BOSS) {
+						// 親方を倒したほうび。暴れ歯車を必ず1個
+						var wild = KEvents.drops.giveWild(p);
+						p.sendSystemMessage(net.minecraft.network.chat.Component.literal("親方の体から、暴れ歯車「" + wild.jaName + "」が転がり出た"));
+					}
 					KEvents.drops.offerChoice(p);
 				}
 			}

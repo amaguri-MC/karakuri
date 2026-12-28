@@ -59,7 +59,7 @@ public final class MoveClientInit {
 			if (outfit == Outfit.NOVICE && i == 2 || outfit == Outfit.FIREWORK && i == 2) MoveController.cancel();
 			if (outfit == Outfit.STAGE && (i == 0 || i == 2)) MoveController.cancel();
 			ClientPlayNetworking.send(new AbilityPayload(i));
-			if (skillWait <= 0 && ClientState.energy >= outfit.skills[i].cost()) {
+			if (skillWait <= 0 && ClientState.energy >= amaguri.karakuri.Loadout.cost(mc.player, outfit.skills[i])) {
 				skillWait = 10;
 				Anims.local(Anim.SKILL, MoveMath.skillTicks(outfit.ordinal(), i), MoveMath.skillClip(outfit.ordinal(), i));
 			}

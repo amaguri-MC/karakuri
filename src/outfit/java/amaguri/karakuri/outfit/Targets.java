@@ -34,7 +34,17 @@ final class Targets {
 				bestDist = d;
 			}
 		}
+		if (best == null) Marks.no(why(p, eye, look, range));
 		return best;
+	}
+
+	/** 照準で選べなかった理由。 */
+	private static String why(ServerPlayer p, Vec3 eye, Vec3 look, double range) {
+		for (GuardEntity g : around(p.level(), eye, range + 24)) {
+			double d = OutfitMath.aimDistance(eye, look, center(g), range + 24, 0.7 + g.getBbWidth());
+			if (d >= 0) return d <= range ? "壁の向こう" : "遠くて届かない";
+		}
+		return "照準の先に人形がいない";
 	}
 
 	/**

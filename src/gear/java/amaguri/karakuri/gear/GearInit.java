@@ -37,7 +37,14 @@ public final class GearInit {
 		KEvents.drops = new KEvents.GearDrops() {
 			@Override
 			public GearType giveRandom(ServerPlayer player) {
-				GearType kind = GearLogic.roll(player.getRandom().nextDouble(), java.util.Set.of());
+				GearType kind = GearLogic.roll(player.getRandom().nextDouble(), java.util.Set.of(), odds(player));
+				Loadout.set(player, GearLogic.add(Loadout.get(player), kind, 1));
+				return kind;
+			}
+
+			@Override
+			public GearType giveWild(ServerPlayer player) {
+				GearType kind = GearLogic.wild(player.getRandom().nextDouble(), GearLogic.kinds(Loadout.get(player)));
 				Loadout.set(player, GearLogic.add(Loadout.get(player), kind, 1));
 				return kind;
 			}
@@ -56,7 +63,7 @@ public final class GearInit {
 			public void offerChoice(ServerPlayer player) {
 				// 前の3択が残っていたら、先頭の歯車を渡してから新しい3択にする
 				if (CHOICES.containsKey(player.getUUID())) choose(player, 0);
-				List<GearType> three = GearLogic.pickThree(player.getRandom()::nextDouble);
+				List<GearType> three = GearLogic.pickThree(player.getRandom()::nextDouble, odds(player));
 				CHOICES.put(player.getUUID(), three);
 				ServerPlayNetworking.send(player, new ChoicePayload(three.get(0).ordinal(), three.get(1).ordinal(), three.get(2).ordinal()));
 			}
@@ -79,6 +86,11 @@ public final class GearInit {
 		});
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(buildCommand()));
+	}
+
+	/** 今の持ち物と舞台での出やすさ。 */
+	private static double[] odds(ServerPlayer player) {
+		return GearLogic.weights(GearLogic.kinds(Loadout.get(player)), KEvents.stage.get());
 	}
 
 	/** 付け替えできる場所か。仕事中（屋敷の次元）は作業台のそばだけ。 */
@@ -145,6 +157,12 @@ public final class GearInit {
 					.executes(ctx -> run(ctx, done, (p, c) -> Loadout.set(p, GearLogic.add(Loadout.get(p), kind, IntegerArgumentType.getInteger(c, "level")))))));
 		}
 		root.then(give);
+		root.then(Commands.literal("all").executes(ctx -> run(ctx, "歯車を全種類1つずつ渡した", (p, c) -> {
+			// 確認・撮影用
+			Loadout l = Loadout.get(p);
+			for (GearType kind : GearType.values()) l = GearLogic.add(l, kind, 1);
+			Loadout.set(p, l);
+		})));
 		root.then(Commands.literal("oil").then(Commands.argument("amount", IntegerArgumentType.integer(0))
 			.executes(ctx -> run(ctx, "油を足した", (p, c) -> KEvents.drops.addOil(p, IntegerArgumentType.getInteger(c, "amount"))))));
 		root.then(Commands.literal("power").then(Commands.argument("amount", IntegerArgumentType.integer(0))

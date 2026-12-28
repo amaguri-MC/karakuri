@@ -3,6 +3,7 @@ package amaguri.karakuri.outfit;
 import amaguri.karakuri.Aim;
 import amaguri.karakuri.Karakuri;
 import amaguri.karakuri.Realms;
+import amaguri.karakuri.Tune;
 import amaguri.karakuri.boss.BossEntity;
 import amaguri.karakuri.guard.GuardEntity;
 import amaguri.karakuri.loot.CrateBlock;
@@ -42,7 +43,7 @@ final class Candy {
 	private Candy() {}
 
 	static boolean use(ServerPlayer p, int skill) {
-		if (!Realms.ours(p.level())) return false;
+		if (!Realms.ours(p.level())) return Marks.no("ここでは使えない");
 		return switch (skill) {
 			case 0 -> pool(p);
 			case 1 -> birds(p);
@@ -103,6 +104,7 @@ final class Candy {
 				// 実速度は属性の2乗に比例する
 				if (a != null) a.addOrUpdateTransientModifier(new AttributeModifier(mark, Math.sqrt(speed) - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 				slowed.put(g.getUUID(), g);
+				Marks.put(g, Mark.SLOW, 1, 20, null);
 				sunk.merge(g.getUUID(), 2, Integer::sum);
 			}
 			return inside;
@@ -127,8 +129,8 @@ final class Candy {
 	// ===== 練り飴 =====
 
 	private static boolean pool(ServerPlayer p) {
-		Vec3 at = Craft.floorAhead(p, CraftMath.POOL_RANGE);
-		if (at == null) return false;
+		Vec3 at = Craft.floorAhead(p, SkillMath.poolThrow(Tune.of(p)));
+		if (at == null) return Marks.no("床がない");
 		Effects.replace(new Pool(p, at), Pool.class);
 		Effects.sound(p.level(), p.position(), SoundEvents.HONEY_BLOCK_SLIDE, 1.2f, 1.3f);
 		return true;
@@ -136,9 +138,12 @@ final class Candy {
 
 	/** 練った飴を放り、落ちた所に絡む床を作る。踏み続けた人形は足を取られて止まる。 */
 	private static final class Pool extends Sticky {
+		private final double radius;
+
 		Pool(ServerPlayer p, Vec3 at) {
-			super(p, CraftMath.GLOB_TICKS + CraftMath.POOL_TICKS, at, CraftMath.POOL_RADIUS, CraftMath.POOL_SPEED, "candy_pool");
-			show(CraftPayload.POOL, p, null, duration, CraftMath.POOL_RADIUS, at, p.getEyePosition().add(0, -0.35, 0));
+			super(p, CraftMath.GLOB_TICKS + SkillMath.poolTicks(Tune.of(p)), at, SkillMath.poolRadius(Tune.of(p)), SkillMath.stickySpeed(Tune.of(p)), "candy_pool");
+			radius = SkillMath.poolRadius(tune);
+			show(CraftPayload.POOL, p, null, duration, radius, at, p.getEyePosition().add(0, -0.35, 0));
 		}
 
 		@Override
@@ -146,7 +151,7 @@ final class Candy {
 			int t = age - CraftMath.GLOB_TICKS;
 			if (t < 0) return true;
 			if (t == 0) {
-				cells = CandyFloor.spread(level, center, CraftMath.POOL_RADIUS);
+				cells = CandyFloor.spread(level, center, radius);
 				Effects.sound(level, center, SoundEvents.HONEY_BLOCK_FALL, 1.6f, 0.7f);
 				Effects.sound(level, center, SoundEvents.SLIME_BLOCK_PLACE, 0.8f, 0.6f);
 				crumbs(level, center.add(0, 0.2, 0), 10, 0.5);
@@ -154,7 +159,7 @@ final class Candy {
 			if (age % 2 != 0) return true;
 			for (GuardEntity g : stick(level, 0.8 + t * 0.35)) {
 				if (g.isBoss() || sunk(g) % 100 != CraftMath.POOL_STICK) continue;
-				Craft.Hold.on(p, g, CraftPayload.STAGGER, CraftMath.POOL_ROOT);
+				Craft.Hold.on(p, g, CraftPayload.STAGGER, SkillMath.poolRoot(tune));
 				Effects.sound(level, g.position(), SoundEvents.HONEY_BLOCK_SLIDE, 1f, 0.6f);
 			}
 			if (age % 30 == 0) Effects.sound(level, center, SoundEvents.HONEY_BLOCK_STEP, 0.5f, 0.6f);
@@ -168,10 +173,10 @@ final class Candy {
 		ServerLevel level = p.level();
 		Vec3 eye = p.getEyePosition(), look = Aim.dir(p);
 		List<GuardEntity> found = new ArrayList<>();
-		for (GuardEntity g : Targets.around(level, eye, CraftMath.BIRD_RANGE)) {
+		for (GuardEntity g : Targets.around(level, eye, SkillMath.birdRange(Tune.of(p)))) {
 			if (Craft.fair(g) && Targets.center(g).subtract(eye).normalize().dot(look) > 0.1 && p.hasLineOfSight(g)) found.add(g);
 		}
-		if (found.isEmpty()) return false;
+		if (found.isEmpty()) return Marks.no("見える所に人形がいない");
 		// 照準に近い順。1羽ずつ別の人形へ向かい、余った鳥は先頭から重ねて飛ぶ
 		found.sort(Comparator.comparingDouble(g -> -Targets.center(g).subtract(eye).normalize().dot(look) + eye.distanceTo(g.position()) * 0.01));
 		for (int i = 0; i < CraftMath.BIRDS; i++) Effects.add(new Bird(p, found.get(i % found.size()), i));
@@ -217,9 +222,9 @@ final class Candy {
 			Craft.send(level, CraftPayload.SHATTER, p, null, 12, 0.7, burst);
 			Effects.sound(level, burst, SoundEvents.AMETHYST_CLUSTER_BREAK, 1f, 1.5f);
 			if (!reached) return;
-			Craft.strike(level, p, guard, CraftMath.BIRD_DAMAGE, true);
+			Craft.strike(level, p, guard, tune.hit(CraftMath.BIRD_DAMAGE, guard.isBoss()), true);
 			if (!guard.isAlive()) return;
-			Craft.Hold.on(p, guard, CraftPayload.COAT, CraftMath.COAT_TICKS);
+			Craft.Hold.on(p, guard, CraftPayload.COAT, SkillMath.coatTicks(tune));
 			Effects.sound(level, at, SoundEvents.HONEY_BLOCK_PLACE, 1.4f, 0.8f);
 		}
 	}
@@ -232,27 +237,38 @@ final class Candy {
 		Vec3 flat = dir.multiply(1, 0, 1);
 		if (flat.lengthSqr() < 0.01) flat = Vec3.directionFromRotation(0, p.getYRot());
 		flat = flat.normalize();
-		BlockHitResult hit = Craft.clip(p, eye, eye.add(dir.scale(CraftMath.BRIDGE_LENGTH + 2)));
+		double most = SkillMath.bridgeLength(Tune.of(p));
+		BlockHitResult hit = Craft.clip(p, eye, eye.add(dir.scale(most + 2)));
 		boolean ledge = hit.getType() != HitResult.Type.MISS && hit.getDirection() == Direction.UP;
-		double length = Math.min(CraftMath.BRIDGE_LENGTH, hit.getLocation().subtract(eye).multiply(1, 0, 1).length() + (ledge ? 0.5 : -0.1));
-		if (length < 2) return false;
+		double length = Math.min(most, hit.getLocation().subtract(eye).multiply(1, 0, 1).length() + (ledge ? 0.5 : -0.1));
+		if (length < 2) return Marks.no("壁が近すぎる");
 		// 床の上を狙えばその高さへ、壁や空を狙えば視線の傾きのとおりに
 		double goal = ledge ? hit.getLocation().y : hit.getLocation().y - p.getEyeHeight();
 		double y = p.onGround() ? p.getY() : p.getY() - 0.1;
+		List<CraftMath.Plank> planks = lay(level, p, y, flat, length, CraftMath.slope(goal - y, length - 1));
+		if (planks.isEmpty()) {
+			// 平らな床では橋が床に埋まってしまうので、照準の方へ上がる坂にする
+			planks = lay(level, p, y, flat, length, CraftMath.BRIDGE_RAMP);
+		}
+		if (planks.isEmpty()) return Marks.no("橋を架ける空きがない");
+		Effects.replace(new Bridge(p, planks, new Vec3(p.getX(), y, p.getZ()), flat, length), Bridge.class);
+		Effects.sound(level, p.position(), SoundEvents.HONEY_BLOCK_SLIDE, 1.4f, 1.6f);
+		return true;
+	}
+
+	/** 架けられる板。 */
+	private static List<CraftMath.Plank> lay(ServerLevel level, ServerPlayer p, double y, Vec3 flat, double length, double slope) {
 		List<CraftMath.Plank> planks = new ArrayList<>();
 		// 眠っている親方のまわりには掛けない（起きる時に床を調べるため）
 		List<BossEntity> asleep = level.getEntitiesOfClass(BossEntity.class, p.getBoundingBox().inflate(48), b -> b.state() == BossEntity.SLEEP);
-		for (CraftMath.Plank k : CraftMath.planks(p.getX(), y, p.getZ(), flat.x, flat.z, length, CraftMath.slope(goal - y, length))) {
+		for (CraftMath.Plank k : CraftMath.planks(p.getX(), y, p.getZ(), flat.x, flat.z, length, slope)) {
 			BlockPos at = new BlockPos(k.x(), k.y(), k.z());
 			if (!free(level, at)) continue;
 			boolean near = false;
 			for (BossEntity b : asleep) near |= Math.abs(b.getX() - k.x()) < 22 && Math.abs(b.getZ() - k.z()) < 22;
 			if (!near) planks.add(k);
 		}
-		if (planks.isEmpty()) return false;
-		Effects.replace(new Bridge(p, planks, new Vec3(p.getX(), y, p.getZ()), flat, length), Bridge.class);
-		Effects.sound(level, p.position(), SoundEvents.HONEY_BLOCK_SLIDE, 1.4f, 1.6f);
-		return true;
+		return planks;
 	}
 
 	/** 板を置いてよい空気か。扉・錠・箱・風の通り道に接する所は避ける。 */
@@ -273,9 +289,9 @@ final class Candy {
 		private int next;
 
 		Bridge(ServerPlayer p, List<CraftMath.Plank> planks, Vec3 from, Vec3 dir, double length) {
-			super(p, CraftMath.BRIDGE_TICKS, from.add(dir.scale(length / 2)), length / 2 + 2, CraftMath.POOL_SPEED, "candy_bridge");
+			super(p, SkillMath.bridgeTicks(Tune.of(p)), from.add(dir.scale(length / 2)), length / 2 + 2, SkillMath.stickySpeed(Tune.of(p)), "candy_bridge");
 			this.planks = planks;
-			Vec3[] points = new Vec3[Math.min(120, planks.size())];
+			Vec3[] points = new Vec3[Math.min(220, planks.size())];
 			for (int i = 0; i < points.length; i++) {
 				CraftMath.Plank k = planks.get(i);
 				points[i] = new Vec3(k.x(), k.y() + k.step() / 4.0, k.z());
@@ -314,9 +330,9 @@ final class Candy {
 	// ===== 大鍋返し =====
 
 	private static boolean pot(ServerPlayer p) {
-		if (Effects.has(Pot.class, p.getUUID()) || Effects.has(Sea.class, p.getUUID())) return false;
+		if (Effects.has(Pot.class, p.getUUID()) || Effects.has(Sea.class, p.getUUID())) return Marks.no("まだ続いている");
 		Vec3 at = Craft.floorBelow(p, p.position().add(0, 0.3, 0), 10);
-		if (at == null) return false;
+		if (at == null) return Marks.no("床がない");
 		Effects.add(new Pot(p, at));
 		Effects.sound(p.level(), at, SoundEvents.CHAIN_PLACE, 1.6f, 0.6f);
 		return true;
@@ -350,18 +366,20 @@ final class Candy {
 	/** 飴の海。触れた人形を一度くるみ、鈍らせながら傷め、最後に固まって割れる。 */
 	private static final class Sea extends Sticky {
 		private final Set<UUID> met = new HashSet<>();
+		private final double radius;
 
 		Sea(ServerPlayer p, Vec3 at) {
-			super(p, CraftMath.SEA_TICKS, at, CraftMath.SEA_RADIUS, CraftMath.SEA_SPEED, "candy_sea");
-			cells = CandyFloor.spread(world, at, CraftMath.SEA_RADIUS);
-			show(CraftPayload.POOL, null, null, duration, CraftMath.SEA_RADIUS, at);
+			super(p, SkillMath.seaTicks(Tune.of(p)), at, SkillMath.seaRadius(Tune.of(p)), SkillMath.seaSpeed(Tune.of(p)), "candy_sea");
+			radius = SkillMath.seaRadius(tune);
+			cells = CandyFloor.spread(world, at, radius);
+			show(CraftPayload.POOL, null, null, duration, radius, at);
 			Effects.sound(world, at, SoundEvents.BUCKET_EMPTY_LAVA, 2.5f, 0.6f);
 			Effects.sound(world, at, SoundEvents.HONEY_BLOCK_FALL, 3f, 0.5f);
 			Targets.noise(world, at, 20);
 		}
 
-		private static float power(GuardEntity g, float amount) {
-			return g.isBoss() ? amount * CraftMath.BOSS_RATE : amount;
+		private float power(GuardEntity g, float amount) {
+			return tune.hit(amount, g.isBoss()) * (g.isBoss() ? CraftMath.BOSS_RATE : 1);
 		}
 
 		@Override
@@ -387,9 +405,9 @@ final class Candy {
 			Effects.sound(level, center, SoundEvents.GLASS_BREAK, 3f, 0.6f);
 			Effects.sound(level, center, SoundEvents.AMETHYST_CLUSTER_BREAK, 3f, 0.7f);
 			Effects.sound(level, center, SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 1.4f);
-			Craft.send(level, CraftPayload.SHATTER, p, null, 26, CraftMath.SEA_RADIUS, center);
-			for (GuardEntity g : stick(level, CraftMath.SEA_RADIUS)) Craft.blast(level, p, g, power(g, CraftMath.SEA_BURST));
-			Crates.blast(level, center.add(0, 1, 0), CraftMath.SEA_RADIUS, p, CraftMath.SEA_BURST);
+			Craft.send(level, CraftPayload.SHATTER, p, null, 26, radius, center);
+			for (GuardEntity g : stick(level, radius)) Craft.blast(level, p, g, power(g, CraftMath.SEA_BURST));
+			Crates.blast(level, center.add(0, 1, 0), radius, p, tune.hit(CraftMath.SEA_BURST));
 			Targets.noise(level, center, 28);
 		}
 	}
