@@ -25,6 +25,12 @@ public final class WeaponClientInit {
 	private static KeyMapping reloadKey;
 	/** 短く押すと主武器⇔副武器、長く押すと近接。 */
 	public static KeyMapping SWAP_KEY;
+	/** 持ち替えずに近接を振る。押している間だけ近接を抜き、振り終わると元の武器へ戻る。 */
+	public static KeyMapping MELEE_KEY;
+	/** 近接を振った後に戻る枠。-1 なら使っていない。 */
+	private static int quickBack = -1;
+	private static int quickIdle;
+	private static boolean quickClick;
 	private static final int SWAP_HOLD = 6;
 	private static int swapHeld = -1;
 	/** 最後に持っていた飛び道具の枠。 */
@@ -52,6 +58,8 @@ public final class WeaponClientInit {
 			"key.karakuri.reload", InputConstants.Type.KEYSYM, InputConstants.KEY_R, MoveClientInit.BOARD_KEY.getCategory()));
 		SWAP_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 			"key.karakuri.swap", InputConstants.Type.KEYSYM, InputConstants.KEY_F, MoveClientInit.BOARD_KEY.getCategory()));
+		MELEE_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+			"key.karakuri.melee", InputConstants.Type.KEYSYM, InputConstants.KEY_E, MoveClientInit.BOARD_KEY.getCategory()));
 		ClientTickEvents.START_CLIENT_TICK.register(WeaponClientInit::swap);
 		// 武器を持つ間はバニラの攻撃と採掘を止める
 		ClientPreAttackCallback.EVENT.register((mc, player, clicks) -> {
@@ -66,14 +74,17 @@ public final class WeaponClientInit {
 	private static void swap(Minecraft mc) {
 		LocalPlayer p = mc.player;
 		if (p == null || mc.level == null || !amaguri.karakuri.Realms.ours(mc.level) || p.isSpectator() || p.isCreative()) {
-			swapHeld = -1;
+			swapHeld = quickBack = -1;
+			quickClick = false;
 			while (SWAP_KEY.consumeClick()) {}
+			while (MELEE_KEY.consumeClick()) {}
 			return;
 		}
 		// 左手への持ち替えと、数字での枠選びは使わない
 		while (mc.options.keySwapOffhand.consumeClick()) {}
 		for (KeyMapping slot : mc.options.keyHotbarSlots) while (slot.consumeClick()) {}
 		int now = p.getInventory().getSelectedSlot();
+		now = quick(mc, p, now);
 		// ホイールは3つの武器の間だけを回る
 		if (now > 2) p.getInventory().setSelectedSlot(now = now > 5 ? 2 : 0);
 		if (now < 2) gun = now;
@@ -91,6 +102,36 @@ public final class WeaponClientInit {
 			if (swapHeld < SWAP_HOLD) p.getInventory().setSelectedSlot(now == 2 ? gun : 1 - now);
 			swapHeld = -1;
 		}
+	}
+
+	/** クイック近接。戻り値は今の枠。 */
+	private static int quick(Minecraft mc, LocalPlayer p, int now) {
+		boolean press = false;
+		while (MELEE_KEY.consumeClick()) press = true;
+		if (mc.gui.screen() != null || !p.isAlive()) press = false;
+		if (press) {
+			if (now != 2 && now <= 2) {
+				quickBack = now;
+				p.getInventory().setSelectedSlot(now = 2);
+			}
+			quickClick = true;
+			quickIdle = 0;
+		}
+		if (quickBack < 0) return now;
+		if (now != 2) {
+			// 自分で持ち替えた
+			quickBack = -1;
+			return now;
+		}
+		boolean busy = MELEE_KEY.isDown() || pulled != null || quickClick || amaguri.karakuri.view.Finisher.busy();
+		quickIdle = busy ? 0 : quickIdle + 1;
+		Weapon w = held(p);
+		// 引き金を引いたらすぐ、何もしなければ振り終わってから、元の武器へ
+		if (!busy && (mc.options.keyAttack.isDown() || quickIdle > (w == null ? 8 : w.interval))) {
+			p.getInventory().setSelectedSlot(now = quickBack);
+			quickBack = -1;
+		}
+		return now;
 	}
 
 	/** 手に持っている武器。無ければ null。 */
@@ -139,7 +180,19 @@ public final class WeaponClientInit {
 		if (p == null) return;
 
 		Weapon w = held(p);
-		boolean key = mc.options.keyAttack.isDown();
+		boolean melee = w != null && w.slot == Weapon.Slot.MELEE;
+		boolean key = mc.options.keyAttack.isDown() && quickBack < 0 || melee && MELEE_KEY.isDown();
+		if (quickClick && melee) {
+			// 銃を撃ちながらでも、すぐ振れるように
+			click = true;
+			if (pulled != null && pulled != w) {
+				send(CANCEL);
+				send(RELEASE);
+				pulled = null;
+			}
+			blocked = false;
+		}
+		quickClick = false;
 		boolean usable = w != null && mc.gui.screen() == null && p.isAlive() && !p.isSpectator();
 
 		if (pulled != null && (!usable || w != pulled)) {

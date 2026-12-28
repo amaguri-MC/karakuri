@@ -57,5 +57,6 @@
 	"key.karakuri.ability3": "道具3",
 	"key.karakuri.ability4": "道具4",
 	"key.karakuri.roll": "受け身",
+	"key.karakuri.melee": "クイック近接",
 	"key.karakuri.swap": "武器の持ち替え（長押しで近接）"
 }

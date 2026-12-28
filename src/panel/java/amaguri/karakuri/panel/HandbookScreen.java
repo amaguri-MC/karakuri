@@ -16,7 +16,7 @@ import net.minecraft.world.entity.Pose;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** 怪盗手帳。左に今の人形、右にタブ付きの説明。世界は止めない。 */
+/** 怪盗手帳。左に今の人形、右にタブ付きの説明。Escで開き、左上のボタンからゲームメニューへ行ける。 */
 final class HandbookScreen extends Screen {
 	private static final String[] TABS = {"道具", "武器", "歯車", "操作"};
 	private static final int TAB_H = 15;
@@ -38,9 +38,11 @@ final class HandbookScreen extends Screen {
 	@Override
 	protected void init() {
 		bw = Math.min(width - 8, 430);
-		bh = Math.min(height - 8, 260);
+		bh = Math.min(height - 28, 260);
 		bx = (width - bw) / 2;
-		by = (height - bh) / 2;
+		by = Math.max(24, (height - bh) / 2);
+		addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("≡ ゲームメニュー"),
+			b -> Minecraft.getInstance().gui.setScreen(new net.minecraft.client.gui.screens.PauseScreen(true))).bounds(4, 3, 96, 18).build());
 		spine = bx + Math.max(94, Math.min(144, bw * 33 / 100));
 		cx = spine + 8;
 		cy = by + 8 + TAB_H + 3;
@@ -50,7 +52,8 @@ final class HandbookScreen extends Screen {
 
 	@Override
 	public boolean isPauseScreen() {
-		return false;
+		// 1人の時はバニラのメニューと同じく世界が止まる
+		return true;
 	}
 
 	@Override

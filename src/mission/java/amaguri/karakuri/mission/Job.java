@@ -109,6 +109,8 @@ final class Job {
 	private GuardEntity runner;
 	private Vec3 runnerTo;
 	private int runnerSince;
+	/** 時間内に着けなかった走者。同じ所で詰まるので、次は別の人形に任せる。 */
+	private final java.util.Set<UUID> slowRunners = new java.util.HashSet<>();
 	private int nextRunner;
 	private int nextHelp;
 
@@ -965,16 +967,18 @@ final class Job {
 				nextHelp = age + 5 * 20;
 				telopAll("半鐘が鳴った！ 錠で止めるまで増援が来る", 2);
 				for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.BELL_BLOCK, 0.6f);
-			} else if (alert != Alert.ALARM || age - runnerSince > 50 * 20) {
+			} else if (alert != Alert.ALARM || age - runnerSince > 35 * 20) {
+				if (alert == Alert.ALARM) slowRunners.add(runner.getUUID());
+				boolean late = alert == Alert.ALARM;
 				stopRunner();
-				nextRunner = age + 10 * 20;
+				nextRunner = age + (late ? 2 : 10) * 20;
 			}
 			return;
 		}
 		if (alert != Alert.ALARM || age < nextRunner) return;
 		double best = 90;
 		for (Mob g : guards) {
-			if (!(g instanceof GuardEntity e) || !g.isAlive()) continue;
+			if (!(g instanceof GuardEntity e) || !g.isAlive() || slowRunners.contains(g.getUUID())) continue;
 			Vec3 to = nearestBell(g.position());
 			if (to == null) return;
 			double d = g.position().distanceTo(to);

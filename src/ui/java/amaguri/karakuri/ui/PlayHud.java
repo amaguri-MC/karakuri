@@ -167,7 +167,7 @@ final class PlayHud implements HudElement {
 			if (o == null) continue;
 			g.fill(x, y, x + w, y + 12, Draw.WOOD_DARK);
 			g.fill(x + 1, y + 1, x + w - 1, y + 11, 0xE8DCCBA2);
-			String tag = slot == Weapon.Slot.MELEE ? key + "長押し" : slot.ordinal() == WeaponClientInit.nextGun(now) ? key : "";
+			String tag = slot == Weapon.Slot.MELEE ? mc.font.plainSubstrByWidth(WeaponClientInit.MELEE_KEY.getTranslatedKeyMessage().getString(), 24) : slot.ordinal() == WeaponClientInit.nextGun(now) ? key : "";
 			int tw = tag.isEmpty() ? 0 : mc.font.width(tag) + 4;
 			if (tw > 0) {
 				g.fill(x + 1, y + 1, x + 1 + tw, y + 11, Draw.WOOD);

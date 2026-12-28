@@ -122,12 +122,33 @@ public class Shots implements FabricClientGameTest {
 				});
 				c.waitTicks(15);
 				c.takeScreenshot("puppet_" + o.name().toLowerCase());
-				c.getInput().pressKey(k -> k.keyInventory);
+				c.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
 				c.waitTicks(8);
 				c.takeScreenshot("book_" + o.name().toLowerCase());
 				c.setScreen(() -> null);
 			}
 			s.runOnServer(m -> player(m).setAttached(Outfit.TYPE, 0));
+			// クイック近接: 銃のまま E で斬り、銃へ戻る
+			s.runOnServer(m -> {
+				ServerPlayer p = player(m);
+				GuardEntity g = Guards.spawn(p.level(), p.position().add(0, 0, 2.2), false, List.of(p.position()));
+				g.setNoAi(true);
+				g.addTag("quick");
+				g.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, p.getEyePosition());
+			});
+			c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(0));
+			c.waitTicks(10);
+			c.getInput().pressKey(amaguri.karakuri.weaponclient.WeaponClientInit.MELEE_KEY);
+			c.waitTicks(4);
+			c.takeScreenshot("quick_melee");
+			c.waitTicks(40);
+			int back = c.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
+			float hp = s.computeOnServer(m -> {
+				for (var e : player(m).level().getAllEntities()) if (e instanceof GuardEntity g && g.entityTags().contains("quick")) return g.getHealth();
+				return -1f;
+			});
+			amaguri.karakuri.Karakuri.LOGGER.info("SHOTS quick slot={} hp={}", back, hp);
+			s.runCommand("kill @e[tag=quick]");
 			// 部屋の中（傀儡部屋・武器庫・歯車工房）
 			float[][] rooms = {{-1.6f, 14.6f, 100, 10}, {2.6f, 16.4f, -100, 10}, {1.5f, 21.5f, 24, 4}};
 			for (int i = 0; i < rooms.length; i++) {

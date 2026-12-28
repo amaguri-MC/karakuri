@@ -9,7 +9,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
-/** 担当: panel の入口。Eキーの怪盗手帳と操作の設定。 */
+/** 担当: panel の入口。Escの怪盗手帳と操作の設定。 */
 public final class PanelInit {
 	private PanelInit() {}
 
@@ -44,9 +44,14 @@ public final class PanelInit {
 		LocalPlayer p = mc.player;
 		if (p == null || mc.level == null || !Realms.ours(mc.level) || p.isCreative() || p.isSpectator()
 			|| mc.gui.screen() != null || mc.gui.overlay() != null) return;
-		// バニラの持ち物画面より先に押下を引き取る
-		boolean open = false;
-		while (mc.options.keyInventory.consumeClick()) open = true;
-		if (open) mc.gui.setScreen(new HandbookScreen());
+		// 持ち物画面は使わない（Eはクイック近接）
+		while (mc.options.keyInventory.consumeClick()) {}
+	}
+
+	/** Esc を押した時、ゲームメニューの代わりに手帳を開く。開いたら true。 */
+	public static boolean pause(Minecraft mc) {
+		if (mc.player == null || mc.level == null || !Realms.ours(mc.level) || mc.gui.screen() != null || !mc.player.isAlive()) return false;
+		mc.gui.setScreen(new HandbookScreen());
+		return true;
 	}
 }

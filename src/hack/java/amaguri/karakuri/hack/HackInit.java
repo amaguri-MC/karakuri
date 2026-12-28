@@ -137,7 +137,8 @@ public final class HackInit {
 			float health = p.getHealth() + p.getAbsorptionAmount();
 			boolean lost = health < s.health - 0.01f;
 			s.health = health;
-			if (s.hurt || lost || !p.isAlive() || p.isRemoved() || p.isSpectator()
+			// 傷を受けても続けられる（倒れたら終わり）
+			if (lost || !p.isAlive() || p.isRemoved() || p.isSpectator()
 				|| !p.level().dimension().equals(s.dimension) || p.position().distanceToSqr(s.at) > LEASH * LEASH) {
 				finish(s, ABORT);
 			} else if (now > s.deadline) {

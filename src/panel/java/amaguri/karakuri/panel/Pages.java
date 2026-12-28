@@ -291,7 +291,8 @@ final class Pages {
 			key("道具" + (i + 1), PanelInit.keyName(MoveClientInit.ABILITY_KEYS[i]));
 		}
 		key("受け身", PanelInit.keyName(MoveClientInit.ROLL_KEY));
-		key("手帳", PanelInit.keyName(o.keyInventory));
+		key("クイック近接（持ち替えずに振る）", PanelInit.keyName(amaguri.karakuri.weaponclient.WeaponClientInit.MELEE_KEY));
+		key("手帳・ゲームメニュー", "Esc");
 		key("歯車盤", PanelInit.keyName(MoveClientInit.BOARD_KEY));
 		named("肩の切り替え", "key.karakuri.shoulder");
 		named("画面の揺れ", "key.karakuri.shake");
