@@ -24,6 +24,27 @@ public final class SkillMath {
 	/** 煙・とばりの中の怪盗が受ける傷の割合。 */
 	public static double veiled(Tune t) { return Math.max(0.5, Math.min(1.25, 1 / t.power())); }
 
+	/**
+	 * 姿を隠す・防ぐ・止める・引きつける類いの道具を、どれだけ途切れずに続けられるか（1以上で常時）。それ以外の道具は -1。
+	 * 素では6割前後までにしておき、時間・消費・回復の歯車を積むと1を超える。
+	 */
+	public static double upkeep(amaguri.karakuri.Outfit o, int skill, java.util.function.ToDoubleFunction<amaguri.karakuri.Stat> stat) {
+		Tune t = Tune.of(stat);
+		int ticks = switch (o) {
+			case NOVICE -> skill == 0 ? smokeTicks(t, stat.applyAsDouble(amaguri.karakuri.Stat.SMOKE_TIME)) : skill == 1 ? decoyTicks(t) : skill == 3 ? slowTicks(t) : -1;
+			case SHADOW -> skill == 2 ? bindTicks(t, false) : skill == 3 ? veilTicks(t) : -1;
+			case CLOCKMAKER -> skill == 2 ? hasteTicks(t) : -1;
+			case KITE -> skill == 0 ? rideTicks(t) : -1;
+			case LION -> skill == 1 ? shakeTicks(t) : skill == 2 ? roarTicks(t) : -1;
+			case INK -> skill == 0 ? diveTicks(t) : skill == 2 ? blindTicks(t) : -1;
+			default -> -1;
+		};
+		if (ticks < 0) return -1;
+		double max = amaguri.karakuri.Loadout.ENERGY * stat.applyAsDouble(amaguri.karakuri.Stat.ENERGY_MAX);
+		int cost = amaguri.karakuri.GearMath.cost(o.skills[skill].cost(), stat.applyAsDouble(amaguri.karakuri.Stat.SKILL_COST), max);
+		return ticks / (cost * 20 / (3 * stat.applyAsDouble(amaguri.karakuri.Stat.ENERGY_REGEN)));
+	}
+
 	public static int decoyTicks(Tune t) { return t.ticks(DECOY, 560); }
 
 	public static double decoyLure(Tune t) { return t.far(15, 28); }

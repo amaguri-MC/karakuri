@@ -52,8 +52,16 @@ public final class Guide {
 		return extra(SkillMath.embers(t) >= 10, "跡に" + sec(SkillMath.embers(t)) + "火が残り毎秒" + num(t.hit(2)));
 	}
 
-	/** 道具の {何が起きるか, 使いどころ, 数値}。 */
+	/** 道具の {何が起きるか, 使いどころ, 数値}。続けて使う類いには、途切れないかも添える。 */
 	public static String[] skill(Outfit o, int i, ToDoubleFunction<Stat> stat) {
+		String[] d = facts(o, i, stat);
+		double keep = SkillMath.upkeep(o, i, stat);
+		if (keep >= 1) d[2] += "／途切れず続く！";
+		else if (keep > 0) d[2] += "／続けられる割合" + (int) (keep * 100) + "%";
+		return d;
+	}
+
+	private static String[] facts(Outfit o, int i, ToDoubleFunction<Stat> stat) {
 		Tune t = Tune.of(stat);
 		return switch (o) {
 			case NOVICE -> switch (i) {

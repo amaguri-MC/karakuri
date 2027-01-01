@@ -15,8 +15,8 @@ public class OutfitTests {
 
 	@GameTest
 	public void costs(GameTestHelper h) {
-		int[][] expected = {{25, 25, 10, 50}, {15, 25, 25, 60}, {25, 20, 35, 60}, {20, 20, 25, 60}, {15, 35, 30, 70},
-			{20, 25, 15, 65}, {25, 20, 25, 65}, {15, 25, 30, 70}, {20, 30, 20, 65}, {15, 35, 20, 70}};
+		int[][] expected = {{45, 60, 10, 50}, {15, 25, 25, 60}, {25, 20, 35, 60}, {20, 20, 45, 60}, {15, 35, 50, 70},
+			{20, 25, 15, 65}, {45, 20, 25, 65}, {15, 25, 30, 70}, {40, 30, 45, 65}, {15, 35, 20, 70}};
 		for (Outfit o : Outfit.values()) {
 			int[] actual = Arrays.stream(o.skills).mapToInt(Outfit.Skill::cost).toArray();
 			check(h, Arrays.equals(actual, expected[o.ordinal()]), "費用 " + o.jaName);

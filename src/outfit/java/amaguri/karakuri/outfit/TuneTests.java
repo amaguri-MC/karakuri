@@ -71,6 +71,24 @@ public class TuneTests {
 		h.succeed();
 	}
 
+	/** 常時の型: 素では途切れ、歯車を積めば途切れなくなる。 */
+	@GameTest
+	public void upkeep(GameTestHelper h) {
+		int n = 0;
+		for (Outfit o : Outfit.values()) for (int i = 0; i < 4; i++) {
+			double plain = upkeep(o, i, s -> 1);
+			if (plain < 0) continue;
+			n++;
+			check(h, plain <= 0.7, o.skills[i].jaName() + " が素で続きすぎ " + plain);
+			double small = upkeep(o, i, s -> s == amaguri.karakuri.Stat.SKILL_TIME ? 1.1 : 1);
+			check(h, small < 1, o.skills[i].jaName() + " が小さな歯車1つで常時 " + small);
+			double built = upkeep(o, i, s -> s == amaguri.karakuri.Stat.SKILL_TIME ? 1.9 : s == amaguri.karakuri.Stat.SKILL_COST ? 0.6 : s == amaguri.karakuri.Stat.ENERGY_REGEN ? 1.3 : 1);
+			check(h, built >= 1, o.skills[i].jaName() + " が歯車を積んでも途切れる " + built);
+		}
+		check(h, n == 11, "数 " + n);
+		h.succeed();
+	}
+
 	/** 守り・鈍らせ・弱点は、最大でも残る分がある。大きな範囲も決めた広さまで。 */
 	@GameTest
 	public void caps(GameTestHelper h) {

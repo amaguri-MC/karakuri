@@ -48,13 +48,15 @@ final class Kite {
 
 	/** 乗っている間にもう一度使うと降りる（力は減らない）。 */
 	static boolean dismount(ServerPlayer p) {
-		if (!Effects.has(Ride.class, p.getUUID())) return false;
+		// 切れる3秒前からは、降りずに揚げ直す
+		if (Effects.all(Ride.class).stream().noneMatch(r -> r.owner.equals(p.getUUID()) && r.duration - r.age > InkMath.DIVE_AGAIN)) return false;
 		Effects.drop(Ride.class, p.getUUID());
 		return true;
 	}
 
 	private static boolean ride(ServerPlayer p) {
 		if (p.isPassenger() || p.isInWater() || p.getAbilities().flying) return Marks.no("ここでは揚がらない");
+		Effects.drop(Ride.class, p.getUUID());
 		Effects.add(new Ride(p));
 		Effects.sound(p.level(), p.position(), SoundEvents.ENDER_DRAGON_FLAP, 0.7f, 1.5f);
 		Effects.sound(p.level(), p.position(), SoundEvents.LEAD_TIED, 1f, 0.9f);
