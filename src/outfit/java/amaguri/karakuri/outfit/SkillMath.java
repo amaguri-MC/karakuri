@@ -27,11 +27,13 @@ public final class SkillMath {
 	/**
 	 * 姿を隠す・防ぐ・止める・引きつける類いの道具を、どれだけ途切れずに続けられるか（1以上で常時）。それ以外の道具は -1。
 	 * 素では6割前後までにしておき、時間・消費・回復の歯車を積むと1を超える。
+	 * 置いた場所でしか効かない罠（練り飴・まきびし・太鼓）と、索敵・足場・攻撃は除く。
 	 */
 	public static double upkeep(amaguri.karakuri.Outfit o, int skill, java.util.function.ToDoubleFunction<amaguri.karakuri.Stat> stat) {
 		Tune t = Tune.of(stat);
 		int ticks = switch (o) {
 			case NOVICE -> skill == 0 ? smokeTicks(t, stat.applyAsDouble(amaguri.karakuri.Stat.SMOKE_TIME)) : skill == 1 ? decoyTicks(t) : skill == 3 ? slowTicks(t) : -1;
+			case CARPENTER -> skill == 0 ? screenTicks(t) : skill == 3 ? pillarTicks(t) : -1;
 			case SHADOW -> skill == 2 ? bindTicks(t, false) : skill == 3 ? veilTicks(t) : -1;
 			case CLOCKMAKER -> skill == 2 ? hasteTicks(t) : -1;
 			case KITE -> skill == 0 ? rideTicks(t) : -1;
@@ -106,7 +108,7 @@ public final class SkillMath {
 	/** 太鼓の打つ間。 */
 	public static final int DRUM_GAP = 30;
 
-	public static int screenTicks(Tune t) { return t.ticks(300, 700); }
+	public static int screenTicks(Tune t) { return t.ticks(200, 560); }
 
 	/** 屏風の片側の枚数（幅は 2n+1）。 */
 	public static int screenSide(Tune t) { return (int) Math.max(1, Math.min(5, Math.round(3 * t.range()))); }
@@ -125,7 +127,7 @@ public final class SkillMath {
 
 	public static double drumPush(Tune t) { return t.bonus(0.75, 1.3); }
 
-	public static int pillarTicks(Tune t) { return t.ticks(300, 620); }
+	public static int pillarTicks(Tune t) { return t.ticks(270, 620); }
 
 	public static double pillarRadius(Tune t) { return t.far(7.5, 13); }
 

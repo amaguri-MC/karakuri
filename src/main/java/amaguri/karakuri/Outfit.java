@@ -16,7 +16,7 @@ public enum Outfit {
 		new Skill("かんしゃく玉", 15, "投げて小さく爆発"), new Skill("ねずみ花火", 25, "5つが人形を追い回す"),
 		new Skill("火薬の道", 25, "駆け抜けた跡が爆発"), new Skill("大玉打ち上げ", 60, "部屋じゅうに花が咲く")),
 	CARPENTER("棟梁", "守って固める", 0xFF3F5E73, 0xFFD9C39A, MissionType.WIND,
-		new Skill("組み屏風", 25, "人形を通さない壁"), new Skill("まきびし床", 20, "踏んだ人形が鈍る"),
+		new Skill("組み屏風", 45, "人形を通さない壁"), new Skill("まきびし床", 20, "踏んだ人形が鈍る"),
 		new Skill("からくり太鼓", 35, "音で押し返す太鼓を置く"), new Skill("大黒柱", 60, "仲間を守り少しずつ治す")),
 	SHADOW("影絵師", "誰にも気づかれない", 0xFF2E2A3F, 0xFFA9B4D6, MissionType.HEIST,
 		new Skill("影渡り", 20, "見える床へ音もなく移る"), new Skill("透かし絵", 20, "壁の向こうの人形が見える"),

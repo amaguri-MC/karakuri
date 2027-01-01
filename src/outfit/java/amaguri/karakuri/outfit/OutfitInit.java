@@ -139,6 +139,11 @@ public final class OutfitInit {
 		return Kite.dismount(player);
 	}
 
+	/** 墨潜りから浮き上がる。潜っていないか、切れかけなら false。 */
+	public static boolean rise(ServerPlayer player) {
+		return Ink.rise(player);
+	}
+
 	/** 夜のとばりか墨潜りで見えないか。 */
 	public static boolean hidden(ServerPlayer player) {
 		if (submerged(player) || Effects.has(Shadow.Slip.class, player.getUUID())) return true;

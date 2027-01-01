@@ -138,6 +138,7 @@ final class Tools {
 		if (MoveServer.now < s.nextAbility) return;
 		s.nextAbility = MoveServer.now + 10;
 		if (outfit == Outfit.KITE && index == 0 && OutfitInit.dismount(player)) return;
+		if (outfit == Outfit.INK && index == 0 && OutfitInit.rise(player)) return;
 		int cost = Loadout.cost(player, outfit.skills[index]);
 		if (s.energy < cost) {
 			Marks.miss(player, "からくり力が足りない");

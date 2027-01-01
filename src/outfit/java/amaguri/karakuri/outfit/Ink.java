@@ -40,16 +40,16 @@ final class Ink {
 
 	// ===== 墨潜り =====
 
+	/** 潜っている時にもう一度使うと浮き上がる（力は要らない）。切れる3秒前からは浮き上がらず、潜り直しになる。 */
+	static boolean rise(ServerPlayer p) {
+		if (Effects.all(Dive.class).stream().noneMatch(d -> d.owner.equals(p.getUUID()) && d.duration - d.age > InkMath.DIVE_AGAIN)) return false;
+		Effects.drop(Dive.class, p.getUUID());
+		return true;
+	}
+
 	private static boolean dive(ServerPlayer p) {
-		// 潜っている時にもう一度使うと浮き上がる（力は減らない）。切れる3秒前からは、浮き上がらずに潜り直す
-		Dive old = null;
-		for (Dive d : Effects.all(Dive.class)) if (d.owner.equals(p.getUUID())) old = d;
-		if (old != null && old.duration - old.age > InkMath.DIVE_AGAIN) {
-			Effects.drop(Dive.class, p.getUUID());
-			return Marks.no("");
-		}
 		if (p.isPassenger() || Trick.floor(p.level(), p.position(), 1.2, p) == null) return Marks.no("足元に床がない");
-		if (old != null) Effects.drop(Dive.class, p.getUUID());
+		Effects.drop(Dive.class, p.getUUID());
 		Effects.add(new Dive(p, SkillMath.diveTicks(Tune.of(p))));
 		Effects.sound(p.level(), p.position(), SoundEvents.BUCKET_FILL, 0.5f, 0.6f);
 		return true;

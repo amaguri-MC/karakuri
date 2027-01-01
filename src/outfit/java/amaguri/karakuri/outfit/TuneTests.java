@@ -85,7 +85,7 @@ public class TuneTests {
 			double built = upkeep(o, i, s -> s == amaguri.karakuri.Stat.SKILL_TIME ? 1.9 : s == amaguri.karakuri.Stat.SKILL_COST ? 0.6 : s == amaguri.karakuri.Stat.ENERGY_REGEN ? 1.3 : 1);
 			check(h, built >= 1, o.skills[i].jaName() + " が歯車を積んでも途切れる " + built);
 		}
-		check(h, n == 11, "数 " + n);
+		check(h, n == 13, "数 " + n);
 		h.succeed();
 	}
 

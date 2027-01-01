@@ -249,6 +249,8 @@ final class Shadow {
 
 		void show(UUID id) {
 			if (!hidden.remove(id)) return;
+			// ほかの影絵師のとばりの中にもいるなら、姿は消したまま
+			for (Veil v : Effects.all(Veil.class)) if (v != this && v.hidden.contains(id)) return;
 			if (level.getServer().getPlayerList().getPlayer(id) instanceof ServerPlayer q) q.removeEffect(MobEffects.INVISIBILITY);
 		}
 
