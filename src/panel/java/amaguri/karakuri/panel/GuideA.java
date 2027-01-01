@@ -44,7 +44,7 @@ final class GuideA {
 						+ "（親方は" + pct(CraftMath.BOSS_RATE * t.might(true) / t.power()) + "）／移動の速さ" + pct(SkillMath.seaSpeed(t))};
 			};
 			case KITE -> switch (i) {
-				case 0 -> new String[] {"大凧に吊られて宙を動く。ジャンプで昇り、しゃがみで降りる。乗ったまま撃てる。もう一度使うと、力を使わずに降りる。",
+				case 0 -> new String[] {"大凧に吊られて宙を動く。ジャンプで昇り、しゃがみで降りる。乗ったまま撃てる。もう一度使うと、力を使わずに降りる。残り3秒を切ってから使うと揚げ直す。",
 					"盾の頭の上や、親方の弱点の高さから撃つ。", sec(SkillMath.rideTicks(t)) + "／床から" + m(SkillMath.rideCeiling(t)) + "まで／毎秒 約" + m(Math.round(SkillMath.rideSpeed(t) * 200) / 10.0)};
 				case 1 -> new String[] {"頭の上に目付け凧を揚げる。凧から見えている人形に印が付き、壁の向こうでも光って見え、受ける傷が増える。仲間にも効く。揚げられるのは1つ。",
 					"広間に入ったら、まず一つ。", "半径" + m(SkillMath.eyeRadius(t)) + "／" + sec(SkillMath.eyeTicks(t)) + "／受ける傷+" + pct(SkillMath.eyeRate(t, false)) + "（親方は+" + pct(SkillMath.eyeRate(t, true)) + "）"};

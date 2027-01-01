@@ -73,7 +73,7 @@ public class TuneTests {
 
 	/** 常時の型: 素では途切れ、歯車を積めば途切れなくなる。 */
 	@GameTest
-	public void upkeep(GameTestHelper h) {
+	public void keepsGoing(GameTestHelper h) {
 		int n = 0;
 		for (Outfit o : Outfit.values()) for (int i = 0; i < 4; i++) {
 			double plain = upkeep(o, i, s -> 1);
