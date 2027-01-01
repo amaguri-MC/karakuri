@@ -162,7 +162,6 @@ final class Kite {
 		GuardEntity g = Targets.aimed(p, SkillMath.fightRange(Tune.of(p)));
 		if (g == null) return false;
 		if (!Craft.fair(g) || TOWED.containsKey(g)) return Marks.no("今は掛けられない");
-		if (!g.isBoss() && !g.isLeader() && Craft.gripRoom(g) < CraftMath.FIGHT_SPIN) return Marks.no("糸に慣れてしまった");
 		Effects.replace(new Fight(p, g), Fight.class);
 		Effects.sound(p.level(), p.position(), SoundEvents.FISHING_BOBBER_THROW, 1f, 0.6f);
 		Effects.sound(p.level(), p.position(), SoundEvents.PHANTOM_FLAP, 0.8f, 1.6f);
@@ -185,7 +184,6 @@ final class Kite {
 			guard = g;
 			heavy = g.isBoss() || g.isLeader();
 			spin = duration - CraftMath.FIGHT_REACH - CraftMath.FIGHT_THROW;
-			if (!heavy) Craft.grip(g, duration);
 			show(CraftPayload.FIGHT, p, g, duration, heavy ? 1 : 0, p.getEyePosition());
 		}
 

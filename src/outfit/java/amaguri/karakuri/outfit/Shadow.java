@@ -169,7 +169,7 @@ final class Shadow {
 			if (sewn >= SkillMath.BIND_COUNT) break;
 			if (!Trick.fair(g)) continue;
 			int want = SkillMath.bindTicks(tune, g.isBoss());
-			int ticks = Craft.grip(g, g.isLeader() ? (int) (want * 0.6) : want);
+			int ticks = g.isLeader() ? (int) (want * 0.6) : want;
 			if (ticks < 10) continue;
 			for (Bind old : Effects.all(Bind.class)) if (old.guard == g) Effects.remove(old);
 			Effects.add(new Bind(p, g, ticks));
@@ -215,9 +215,7 @@ final class Shadow {
 		ServerLevel level = p.level();
 		// 前のとばりを先に解かないと、掛け直した透明化まで消える
 		Effects.drop(Veil.class, p.getUUID());
-		long now = level.getGameTime();
-		if (Craft.STEALTH.room(p.getUUID(), now) < 40) return Marks.no("隠れ続けすぎた");
-		Veil veil = new Veil(p, Craft.STEALTH.grant(p.getUUID(), now, SkillMath.veilTicks(Tune.of(p))));
+		Veil veil = new Veil(p, SkillMath.veilTicks(Tune.of(p)));
 		int friends = 0;
 		for (ServerPlayer q : level.players()) {
 			if (!q.isAlive() || q.isSpectator() || !OutfitMath.within(p.position(), q.position(), veil.radius)) continue;
@@ -264,7 +262,6 @@ final class Shadow {
 		@Override
 		void end() {
 			for (UUID id : List.copyOf(hidden)) show(id);
-			Craft.STEALTH.cut(owner, level.getGameTime());
 			Trick.end(level, id, 1);
 		}
 	}

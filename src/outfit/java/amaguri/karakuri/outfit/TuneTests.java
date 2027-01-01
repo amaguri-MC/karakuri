@@ -5,7 +5,6 @@ import static amaguri.karakuri.outfit.SkillMath.*;
 import amaguri.karakuri.Outfit;
 import amaguri.karakuri.Tune;
 import java.util.List;
-import java.util.UUID;
 import java.util.function.ToDoubleFunction;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -78,33 +77,11 @@ public class TuneTests {
 		Tune top = new Tune(2.75, 2.25, 3);
 		for (double v : new double[] {pillarWard(top), twinWard(top), veiled(top), caltropSpeed(top), stickySpeed(top), seaSpeed(top), houndSlow(top)}) check(h, v >= 0.1 && v < 1, "残る割合 " + v);
 		check(h, OutfitInit.WARD_FLOOR > 0.1, "無敵にならない");
+		check(h, shakeAngle(Tune.PLAIN) < 90 && shakeAngle(new Tune(1, 2, 1)) == 180 && CraftMath.facing(0, 0.01, -3, 180), "範囲を広げきった頭振りは背中も守る");
 		check(h, bindTicks(top, true) == OutfitMath.bindTicks(true) && CraftMath.holdTicks(coatTicks(top), false, true) <= 60, "親方は長く止まらない");
 		check(h, top.hit(100, true) == 200 && top.hit(100, false) == 300, "親方には増えた分の半分");
 		check(h, seaRadius(top) <= 22 && finaleRadius(top) <= 24 && shellRadius(top) <= 25, "大技の広さ");
 		check(h, poolRadius(top) <= 6 && seaRadius(new Tune(1, 0.4, 1)) > 6, "練り飴と飴の海の絵が入れ替わらない");
-		h.succeed();
-	}
-
-	/** 掛け続けても、決めた割合より長くは止められない。 */
-	@GameTest
-	public void budget(GameTestHelper h) {
-		Budget b = new Budget(600, 480);
-		UUID id = new UUID(1, 2);
-		boolean[] held = new boolean[3000];
-		for (int now = 0; now < 2400; now += 7) {
-			int n = b.grant(id, now, 280);
-			for (int i = now; i < now + n; i++) held[i] = true;
-		}
-		for (int from = 0; from + 600 <= 2400; from += 50) {
-			int n = 0;
-			for (int i = from; i < from + 600; i++) if (held[i]) n++;
-			check(h, n <= 480, "止めすぎ " + from + " " + n);
-			check(h, n >= 300, "短すぎ " + from + " " + n);
-		}
-		Budget c = new Budget(1200, 900);
-		check(h, c.grant(id, 0, 200) == 200, "認める");
-		c.cut(id, 50);
-		check(h, c.room(id, 50) == 850, "やめた分は戻る " + c.room(id, 50));
 		h.succeed();
 	}
 }

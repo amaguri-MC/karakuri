@@ -41,15 +41,16 @@ final class Ink {
 	// ===== 墨潜り =====
 
 	private static boolean dive(ServerPlayer p) {
-		// 潜っている時にもう一度使うと浮き上がる（力は減らない）
-		if (Effects.has(Dive.class, p.getUUID())) {
+		// 潜っている時にもう一度使うと浮き上がる（力は減らない）。切れる3秒前からは、浮き上がらずに潜り直す
+		Dive old = null;
+		for (Dive d : Effects.all(Dive.class)) if (d.owner.equals(p.getUUID())) old = d;
+		if (old != null && old.duration - old.age > InkMath.DIVE_AGAIN) {
 			Effects.drop(Dive.class, p.getUUID());
 			return Marks.no("");
 		}
 		if (p.isPassenger() || Trick.floor(p.level(), p.position(), 1.2, p) == null) return Marks.no("足元に床がない");
-		long now = p.level().getGameTime();
-		if (Craft.STEALTH.room(p.getUUID(), now) < 40) return Marks.no("隠れ続けすぎた");
-		Effects.add(new Dive(p, Craft.STEALTH.grant(p.getUUID(), now, SkillMath.diveTicks(Tune.of(p)))));
+		if (old != null) Effects.drop(Dive.class, p.getUUID());
+		Effects.add(new Dive(p, SkillMath.diveTicks(Tune.of(p))));
 		Effects.sound(p.level(), p.position(), SoundEvents.BUCKET_FILL, 0.5f, 0.6f);
 		return true;
 	}
@@ -118,7 +119,6 @@ final class Ink {
 				AttributeInstance a = player.getAttribute(attribute);
 				if (a != null) a.removeModifier(Karakuri.id("ink_dive"));
 			}
-			Craft.STEALTH.cut(owner, level.getGameTime());
 			boolean here = !player.hasDisconnected() && player.isAlive() && player.level() == level;
 			Trick.end(level, id, here ? 1 : 0);
 			if (!here) return;
@@ -306,8 +306,6 @@ final class Ink {
 			if (b.duration - b.age >= length) return;
 			Effects.remove(b);
 		}
-		// 30秒のうち24秒まで。ずっとふさいではおけない
-		length = Craft.DARK.grant(g.getUUID(), g.level().getGameTime(), length);
 		if (length < 5) return;
 		Effects.add(new Blind(p, g, length));
 		Marks.put(g, Mark.INK, 1, length, p);

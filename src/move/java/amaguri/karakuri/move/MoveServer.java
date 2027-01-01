@@ -51,7 +51,6 @@ final class MoveServer {
 		float energy = 100f;
 		long nextAbility;
 		/** 次に大技を使える時刻。 */
-		long nextBig;
 	}
 
 	private static final Map<UUID, State> STATES = new HashMap<>();

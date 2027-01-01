@@ -4,6 +4,9 @@ import net.minecraft.world.phys.Vec3;
 
 /** 墨師と奈落番の数値と計算（純粋関数）。手帳の説明もここを見る。 */
 public final class InkMath {
+	/** 残りがこれ以下なら、もう一度使うと潜り直す。 */
+	public static final int DIVE_AGAIN = 60;
+
 	public static final int DIVE_TICKS = 150;
 	public static final double DIVE_SPEED = 1.6;
 	public static final double SURFACE_RADIUS = 4;

@@ -126,12 +126,7 @@ final class Lion {
 	// ===== 頭振り =====
 
 	private static boolean shake(ServerPlayer p) {
-		// 1分のうち30秒まで。掛け直す時は、前の残りを使わなかったことにして数える
-		long now = p.level().getServer().getTickCount();
-		Effects.drop(Shake.class, p.getUUID());
-		Craft.SHAKE.cut(p.getUUID(), now);
-		if (Craft.SHAKE.room(p.getUUID(), now) < 30) return Marks.no("構え疲れた");
-		Effects.replace(new Shake(p, Craft.SHAKE.grant(p.getUUID(), now, SkillMath.shakeTicks(Tune.of(p)))), Shake.class);
+		Effects.replace(new Shake(p, SkillMath.shakeTicks(Tune.of(p))), Shake.class);
 		Effects.sound(p.level(), p.position(), SoundEvents.BAMBOO_WOOD_HIT, 1.6f, 0.7f);
 		Effects.sound(p.level(), p.position(), SoundEvents.NOTE_BLOCK_BELL.value(), 1.2f, 0.9f);
 		return true;

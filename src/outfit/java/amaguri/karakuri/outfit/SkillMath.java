@@ -159,7 +159,7 @@ public final class SkillMath {
 	public static final float AMBUSH = 2.5f;
 	public static final int VEIL_BLIND = 60;
 
-	public static int veilTicks(Tune t) { return t.ticks(240, 440); }
+	public static int veilTicks(Tune t) { return t.ticks(240, 660); }
 
 	// ===== 時計職人 =====
 	public static double rustRange(Tune t) { return t.far(32, 52); }
@@ -280,10 +280,13 @@ public final class SkillMath {
 		return (float) t.bonus(boss ? CraftMath.BITE_HEAL_BOSS : CraftMath.BITE_HEAL, boss ? 5 : 9);
 	}
 
-	public static int shakeTicks(Tune t) { return t.ticks(CraftMath.SHAKE_TICKS, 130); }
+	public static int shakeTicks(Tune t) { return t.ticks(CraftMath.SHAKE_TICKS, 330); }
 
-	/** 受けられる向き（正面から片側の度）。 */
-	public static double shakeAngle(Tune t) { return t.far(CraftMath.SHAKE_ANGLE, 110); }
+	/** 受けられる向き（正面から片側の度）。範囲の歯車で広がり、およそ2倍で背中まで守る。 */
+	public static double shakeAngle(Tune t) {
+		double half = t.far(CraftMath.SHAKE_ANGLE, 180);
+		return half >= 125 ? 180 : half;
+	}
 
 	public static int roarTicks(Tune t) { return t.ticks(CraftMath.ROAR_TICKS, 165); }
 
@@ -298,7 +301,7 @@ public final class SkillMath {
 	public static double twinWard(Tune t) { return t.keep(CraftMath.TWIN_WARD, 0.35); }
 
 	// ===== 墨師 =====
-	public static int diveTicks(Tune t) { return t.ticks(InkMath.DIVE_TICKS, 300); }
+	public static int diveTicks(Tune t) { return t.ticks(InkMath.DIVE_TICKS, 480); }
 
 	public static double diveSplash(Tune t) { return t.far(InkMath.SURFACE_RADIUS, 7); }
 

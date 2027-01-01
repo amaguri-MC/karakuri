@@ -75,7 +75,6 @@ public final class OutfitInit {
 			Effects.clearAll();
 			Clockmaker.forgetAll();
 			Marks.forgetAll();
-			Craft.forgetAll();
 		});
 	}
 

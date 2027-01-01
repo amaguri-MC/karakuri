@@ -57,11 +57,11 @@ public final class Guide {
 		Tune t = Tune.of(stat);
 		return switch (o) {
 			case NOVICE -> switch (i) {
-				case 0 -> new String[] {"煙玉を割って足元に煙を張る。煙の中の怪盗は人形の目に映らない。開いた瞬間、まわりの人形は目がふさがり、相手を見失う。足音は聞かれる。張れるのは1分のうち45秒まで。",
+				case 0 -> new String[] {"煙玉を割って足元に煙を張る。煙の中の怪盗は人形の目に映らない。開いた瞬間、まわりの人形は目がふさがり、相手を見失う。足音は聞かれる。",
 					"見つかりかけた時や、追われて姿を消したい時に。",
 					"半径" + m(SkillMath.smokeRadius(t)) + "／" + sec(SkillMath.smokeTicks(t, stat.applyAsDouble(Stat.SMOKE_TIME))) + "／目つぶし" + sec(SkillMath.SMOKE_BLIND)
 						+ extra(Math.abs(SkillMath.veiled(t) - 1) >= 0.005, "煙の中で受ける傷" + pct(SkillMath.veiled(t)))};
-				case 1 -> new String[] {"びっくり箱のおとりを置く。提灯を振って踊り、近くの人形を呼び寄せ、最後に弾けて傷を与える。置けるのは1体で、置き直すと前の物は消える。1分のうち45秒まで。",
+				case 1 -> new String[] {"びっくり箱のおとりを置く。提灯を振って踊り、近くの人形を呼び寄せ、最後に弾けて傷を与える。置けるのは1体で、置き直すと前の物は消える。",
 					"見張りの背中をこちらに向けさせる。集めてまとめて弾く。",
 					"引き寄せ" + m(SkillMath.decoyLure(t)) + "／" + sec(SkillMath.decoyTicks(t)) + "／弾ける威力" + num(SkillMath.decoyBurst(t)) + "、" + m(SkillMath.DECOY_BLAST)};
 				case 2 -> new String[] {"照準の先の壁や床へかぎ縄を掛けて飛ぶ。かぎの刺さった所のそばの人形は傷を負う。飛び出しは攻撃が当たらない。当たる物が無ければ不発。",
@@ -97,10 +97,10 @@ public final class Guide {
 						+ "／影の威力" + hit(t, 26) + "、" + m(SkillMath.stepBlast(t))};
 				case 1 -> new String[] {"幻灯の光が走り、近くの人形が壁の向こうでも光って見える。見えている間、その人形の受ける傷が増える。仲間にも見える。人形がいないと不発。",
 					"部屋へ入る前の下見と、戦いの始まりに。", "半径" + m(SkillMath.seeRange(t)) + "／" + sec(SkillMath.seeTicks(t)) + "／受ける傷+" + pct(SkillMath.seeFrail(t, false) - 1) + "（親方+" + pct(SkillMath.seeFrail(t, true) - 1) + "）"};
-				case 2 -> new String[] {"大針が降り、照準の先の人形とそばの2体までの影を床に縫う。動けず、攻撃もできず、受ける傷が増える。同じ人形を縫い続けられるのは30秒のうち24秒まで。",
+				case 2 -> new String[] {"大針が降り、照準の先の人形とそばの2体までの影を床に縫う。動けず、攻撃もできず、受ける傷が増える。",
 					"厄介な相手をまとめて止めて、背後から仕留める。", "届く距離" + m(SkillMath.bindRange(t)) + "／最大" + SkillMath.BIND_COUNT + "体（" + m(SkillMath.bindReach(t)) + "以内）／" + sec(SkillMath.bindTicks(t, false))
 						+ "（班長は6割。親方は" + sec(SkillMath.bindTicks(t, true)) + "、3割の速さになる）／受ける傷+" + pct(SkillMath.bindFrail(t, false) - 1)};
-				default -> new String[] {"闇を下ろす。まわりの人形は全員が相手を見失い、仲間全員の姿が消える。闇からの最初の一撃は重い（親方を除く）。攻撃した人だけ解ける。隠れていられるのは1分のうち45秒まで。",
+				default -> new String[] {"闇を下ろす。まわりの人形は全員が相手を見失い、仲間全員の姿が消える。闇からの最初の一撃は重い（親方を除く）。攻撃した人だけ解ける。切れる前に掛け直せば、隠れ続けられる。",
 					"発見されかけた仲間をまとめて逃がす。そのまま一斉に闇討ちする。", "半径" + m(SkillMath.veilRadius(t)) + "／" + sec(SkillMath.veilTicks(t)) + "／目つぶし" + sec(SkillMath.VEIL_BLIND) + "／闇討ち" + num(SkillMath.AMBUSH) + "倍"
 						+ extra(Math.abs(SkillMath.veiled(t) - 1) >= 0.005, "その間に受ける傷" + pct(SkillMath.veiled(t)))};
 			};

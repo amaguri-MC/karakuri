@@ -39,8 +39,6 @@ import net.minecraft.world.phys.Vec3;
 /** 怪盗の道具とからくり力。 */
 final class Tools {
 	private static final String DECOY_TAG = "karakuri_decoy";
-	/** 大技（力60以上）を、歯車で続けて撃てるようになった時の間（tick）。 */
-	private static final int BIG_COST = 60, BIG_REST = 160;
 
 	private record Zone(UUID owner, ResourceKey<Level> level, Vec3 center, double radius, Tune tune, long until, int art) {
 		boolean covers(ServerLevel l, Vec3 pos) {
@@ -146,11 +144,6 @@ final class Tools {
 			return;
 		}
 		Marks.begin();
-		boolean big = outfit.skills[index].cost() >= BIG_COST && (cost < outfit.skills[index].cost() || Loadout.energyMax(player) > Loadout.ENERGY || Loadout.stat(player, Stat.ENERGY_REGEN) > 1);
-		if (big && MoveServer.now < s.nextBig) {
-			player.sendOverlayMessage(Component.literal("大技のぜんまいがまだ熱い（あと" + (s.nextBig - MoveServer.now + 19) / 20 + "秒）"));
-			return;
-		}
 		boolean used = outfit == Outfit.NOVICE ? switch (index) {
 			case 0 -> smoke(player);
 			case 1 -> decoy(player);
@@ -159,7 +152,6 @@ final class Tools {
 		} : OutfitInit.use(player, outfit, index);
 		if (used) {
 			s.energy -= cost;
-			if (big) s.nextBig = MoveServer.now + BIG_REST;
 			sync(player, s);
 			Anim.play(player, Anim.SKILL, MoveMath.skillTicks(outfit.ordinal(), index), MoveMath.skillClip(outfit.ordinal(), index));
 			MoveInit.onAbility.accept(player);
@@ -168,14 +160,10 @@ final class Tools {
 		}
 	}
 
-	/** 途切れずに使い続けられないように、煙とおとりは1分のうち合わせて45秒まで（それぞれ）。 */
-	private static final amaguri.karakuri.outfit.Budget SMOKE_TIME = new amaguri.karakuri.outfit.Budget(1200, 900), DECOY_TIME = new amaguri.karakuri.outfit.Budget(1200, 900);
-
 	private static boolean smoke(ServerPlayer player) {
 		ServerLevel level = player.level();
 		Tune tune = Tune.of(player);
-		if (SMOKE_TIME.room(player.getUUID(), MoveServer.now) < 40) return Marks.no("煙玉がまだ乾いていない");
-		int ticks = SMOKE_TIME.grant(player.getUUID(), MoveServer.now, SkillMath.smokeTicks(tune, Loadout.stat(player, Stat.SMOKE_TIME)));
+		int ticks = SkillMath.smokeTicks(tune, Loadout.stat(player, Stat.SMOKE_TIME));
 		int art = Trick.show(level, TrickPayload.SMOKE, player.getId(), ticks, player.position(), player.getYRot(), SkillMath.smokeRadius(tune), 0);
 		SMOKES.add(new Zone(player.getUUID(), level.dimension(), player.position(), SkillMath.smokeRadius(tune), tune, MoveServer.now + ticks, art));
 		// 開いた瞬間の煙を浴びた人形は、相手を見失う
@@ -204,9 +192,6 @@ final class Tools {
 
 	private static boolean decoy(ServerPlayer player) {
 		ServerLevel level = player.level();
-		removeDecoys(player.getUUID());
-		DECOY_TIME.cut(player.getUUID(), MoveServer.now);
-		if (DECOY_TIME.room(player.getUUID(), MoveServer.now) < 40) return Marks.no("おとりのぜんまいを巻いている");
 		ArmorStand stand = new ArmorStand(level, player.getX(), player.getY(), player.getZ());
 		stand.setYRot(player.getYRot());
 		stand.setShowArms(true);
@@ -223,7 +208,7 @@ final class Tools {
 		// おとりは1人1体
 		removeDecoys(player.getUUID());
 		Tune tune = Tune.of(player);
-		int ticks = DECOY_TIME.grant(player.getUUID(), MoveServer.now, SkillMath.decoyTicks(tune));
+		int ticks = SkillMath.decoyTicks(tune);
 		int art = Trick.show(level, TrickPayload.DECOY, stand.getId(), ticks, player.position(), player.getYRot(), SkillMath.decoyLure(tune), Outfit.get(player).ordinal());
 		DECOYS.add(new Decoy(player.getUUID(), stand, level.dimension(), player.position(), tune, MoveServer.now + ticks, art));
 		sound(level, player.position(), SoundEvents.FIREWORK_ROCKET_TWINKLE, 0.7f, 1.6f);

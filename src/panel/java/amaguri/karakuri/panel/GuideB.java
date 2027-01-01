@@ -25,7 +25,7 @@ final class GuideB {
 		return o == Outfit.INK ? switch (i) {
 			case 0 -> new String[] {"足元の墨に潜り、人形の目から消えて足音もなく速く進む。段差も1段なら越える。跳ぶ・攻撃する・傷を受けるか、もう一度使うと浮き上がり、しぶきでそばの人形の目をふさぐ。",
 				"見張りの足元を抜けて、背中で浮き上がる。そのまま不意打ちへ。",
-				sec(SkillMath.diveTicks(t)) + "／速さ+" + Guide.pct(SkillMath.diveSpeed(t)) + "／しぶき" + m(SkillMath.diveSplash(t)) + "、" + sec(Math.round(t.hit(InkMath.SURFACE_BLIND))) + "／隠れていられるのは1分のうち45秒まで"};
+				sec(SkillMath.diveTicks(t)) + "／速さ+" + Guide.pct(SkillMath.diveSpeed(t)) + "／しぶき" + m(SkillMath.diveSplash(t)) + "、" + sec(Math.round(t.hit(InkMath.SURFACE_BLIND))) + "／残り3秒を切ってから使うと潜り直す"};
 			case 1 -> new String[] {"墨の犬を描く。近くの人形を追って噛みつき、噛まれた人形は足が鈍る。描いた人は気づかれないが、噛まれた人形は怪しむ。近くに人形がいないと不発。",
 				"戦いの手数を増やす、追手の足を止める。",
 				"探す範囲" + m(SkillMath.houndRange(t)) + "／" + sec(SkillMath.houndTicks(t)) + "／" + sec(InkMath.HOUND_BITE_EVERY) + "ごとに" + Guide.hit(t, InkMath.HOUND_BITE) + "／移動の速さ"

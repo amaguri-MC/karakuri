@@ -58,7 +58,7 @@ final class GuideA {
 				case 0 -> new String[] {"獅子頭で踏み込んで噛む。前の3体までに当たり、盾も崩す。噛めれば体力が戻る。箱も壊せる。",
 					"減った体力を、前に出て取り返す。", "間合い" + m(SkillMath.biteReach(t)) + "／踏み込み 約2m／威力" + Guide.hit(t, CraftMath.BITE_DAMAGE) + "／体力" + n(SkillMath.biteHeal(t, false)) + "回復（親方からは" + n(SkillMath.biteHeal(t, true)) + "。ハート1つは2）"
 						+ Guide.extra(SkillMath.biteDaze(t) >= 5, "噛まれた人形は" + sec(SkillMath.biteDaze(t)) + "ふらつく")};
-				case 1 -> new String[] {"頭を振って構える。正面から来た人形の攻撃は、体当たりも矢も親方の技も通さず、出した相手へ傷を返してふらつかせる。構えている間は足が遅い。背中は守れない。構えていられるのは1分のうち30秒まで。",
+				case 1 -> new String[] {"頭を振って構える。正面から来た人形の攻撃は、体当たりも矢も親方の技も通さず、出した相手へ傷を返してふらつかせる。構えている間は足が遅い。道具の範囲を広げるほど受けられる向きが広がり、広げきれば背中まで守る。",
 					"大振りや矢に合わせて。仲間の盾にもなる。", sec(SkillMath.shakeTicks(t)) + "／正面" + n(SkillMath.shakeAngle(t) * 2) + "度／返す威力" + Guide.hit(t, CraftMath.SHAKE_DAMAGE) + "（同じ相手には1秒に1回）／ふらつく1.5秒（親方はふらつかない）／移動-30%"};
 				case 2 -> new String[] {"咆えて、まわりの見える人形をすくませる。動けず、出しかけた攻撃もやめる。親方は動きが鈍る。大きな音が鳴る。近くに人形がいないと不発。",
 					"いっせいに襲われる寸前に。", "半径" + m(SkillMath.roarRadius(t)) + "／" + sec(SkillMath.roarTicks(t)) + "（班長は" + sec(CraftMath.holdTicks(SkillMath.roarTicks(t), true, false)) + "、親方は" + sec(CraftMath.holdTicks(SkillMath.roarTicks(t), false, true)) + "）／音24m"

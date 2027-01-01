@@ -153,23 +153,6 @@ abstract class Craft extends Effect {
 
 	// ===== 動けなくする =====
 
-	/** 30秒のうち人形を止めておける長さ（親方は12秒）と、60秒のうち隠れていられる長さ。歯車なしでは届かない。 */
-	private static final Budget GRIP = new Budget(600, 480), GRIP_BOSS = new Budget(600, 240);
-	static final Budget STEALTH = new Budget(1200, 900), DARK = new Budget(600, 480), SHAKE = new Budget(1200, 600);
-
-	/** 止めてよい長さ。永久には止められない。 */
-	static int grip(GuardEntity g, int ticks) {
-		return (g.isBoss() ? GRIP_BOSS : GRIP).grant(g.getUUID(), g.level().getGameTime(), ticks);
-	}
-
-	static int gripRoom(GuardEntity g) {
-		return (g.isBoss() ? GRIP_BOSS : GRIP).room(g.getUUID(), g.level().getGameTime());
-	}
-
-	static void forgetAll() {
-		for (Budget b : new Budget[] {GRIP, GRIP_BOSS, STEALTH, DARK, SHAKE}) b.clear();
-	}
-
 	/** 人形1体の動きを止める（親方は鈍るだけ）。1体につき1つで、長く残る方が勝つ。 */
 	static final class Hold extends Craft {
 		private static final Map<GuardEntity, Hold> HELD = new IdentityHashMap<>();
@@ -190,7 +173,6 @@ abstract class Craft extends Effect {
 			if (old != null) {
 				if (old.duration - old.age >= ticks) return;
 			}
-			ticks = grip(g, ticks);
 			if (ticks < 5) return;
 			if (old != null) Effects.remove(old);
 			Hold h = new Hold(p, g, kind, ticks);

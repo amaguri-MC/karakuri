@@ -157,7 +157,7 @@ public final class CraftMath {
 	/** 向き yaw の正面 half 度以内か（上下は見ない）。 */
 	public static boolean facing(double yaw, double dx, double dz, double half) {
 		double len = Math.hypot(dx, dz);
-		if (len < 1.0e-4) return true;
+		if (len < 1.0e-4 || half >= 180) return true;
 		double r = Math.toRadians(yaw);
 		return (-Math.sin(r) * dx + Math.cos(r) * dz) / len >= Math.cos(Math.toRadians(half));
 	}
