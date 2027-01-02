@@ -106,6 +106,8 @@ final class Job {
 	private static final net.minecraft.core.particles.DustParticleOptions SEAL_HOT = new net.minecraft.core.particles.DustParticleOptions(0xFFB020, 1.6f);
 	/** いま封鎖区域にいる人。 */
 	private final java.util.Set<UUID> inZone = new java.util.HashSet<>();
+	/** 走者に選ぶのは、プレイヤーからこの距離までの、壁に隠れていない人形だけ。 */
+	private static final double RUNNER_NEAR = 24;
 	private GuardEntity runner;
 	private Vec3 runnerTo;
 	private int runnerSince;
@@ -980,13 +982,20 @@ final class Job {
 			return;
 		}
 		if (alert != Alert.ALARM || age < nextRunner) return;
-		double best = 90;
+		// 追って止められるように、誰かの目の前にいる人形だけが走る。いなければ、見える所に来るまで待つ
+		nextRunner = age + 10;
+		List<ServerPlayer> here = activePlayers();
+		double best = RUNNER_NEAR;
 		for (Mob g : guards) {
 			if (!(g instanceof GuardEntity e) || !g.isAlive() || slowRunners.contains(g.getUUID())) continue;
-			Vec3 to = nearestBell(g.position());
-			if (to == null) return;
-			double d = g.position().distanceTo(to);
+			double d = RUNNER_NEAR;
+			for (ServerPlayer p : here) {
+				double far = p.position().distanceTo(g.position());
+				if (far < d && g.hasLineOfSight(p)) d = far;
+			}
 			if (d >= best) continue;
+			Vec3 to = runnerBell(g.position());
+			if (to == null) continue;
 			best = d;
 			runner = e;
 			runnerTo = to;
@@ -995,6 +1004,18 @@ final class Job {
 		runnerSince = age;
 		runner.errand(runnerTo);
 		telopAll("光る人形が半鐘へ走った！ 止めろ", 2);
+	}
+
+	/** 走者の行き先。近すぎると止める間がないので、少し離れた中で一番近い半鐘。無ければ null。 */
+	private Vec3 runnerBell(Vec3 from) {
+		Vec3 best = null;
+		for (MansionPlan.Console c : plan.consoles) {
+			if (c.kind() != MansionPlan.ConsoleKind.ALARM) continue;
+			Vec3 at = vec(c.pos());
+			double d = at.distanceTo(from);
+			if (d >= 14 && d < 90 && (best == null || d < best.distanceTo(from))) best = at;
+		}
+		return best;
 	}
 
 	private void stopRunner() {

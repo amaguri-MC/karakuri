@@ -47,6 +47,22 @@ public final class Probe {
 			((List<?>) field(job, Job.class, "guards")).size()};
 	}
 
+	/** 人形を1体、プレイヤーの足元へ連れてくる。 */
+	public static void bring(ServerPlayer p) {
+		Object job = field(null, MissionInit.class, "job");
+		for (Object g : (List<?>) field(job, Job.class, "guards")) if (g instanceof amaguri.karakuri.guard.GuardEntity e && e.isAlive()) {
+			e.relocate(p.position());
+			return;
+		}
+	}
+
+	/** 走者の {プレイヤーまでの距離, 見えているか, 行き先までの距離}。いなければ null。 */
+	public static double[] runner(ServerPlayer p) {
+		Object job = field(null, MissionInit.class, "job");
+		if (job == null || !(field(job, Job.class, "runner") instanceof amaguri.karakuri.guard.GuardEntity e)) return null;
+		return new double[] {e.distanceTo(p), e.hasLineOfSight(p) ? 1 : 0, e.position().distanceTo((Vec3) field(job, Job.class, "runnerTo"))};
+	}
+
 	/** 換気扇の中心・前方。 */
 	public static Vec3[] fan() {
 		Object job = field(null, MissionInit.class, "job");
