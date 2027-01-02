@@ -2,7 +2,7 @@ package amaguri.karakuri.weapon;
 
 import amaguri.karakuri.Weapon;
 
-/** 怪盗1人分の引き金・連射間隔・残弾・装填。時刻は呼び出し側の tick（MC非依存）。 */
+/** 密偵1人分の引き金・連射間隔・残弾・装填。時刻は呼び出し側の tick（MC非依存）。 */
 final class WeaponState {
 	/** 持ち替えてから撃てるまで。 */
 	static final int SWAP_TICKS = 5;

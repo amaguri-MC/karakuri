@@ -9,7 +9,7 @@ import amaguri.karakuri.Tune;
 public final class SkillMath {
 	private SkillMath() {}
 
-	// ===== 見習い怪盗 =====
+	// ===== 見習い密偵 =====
 	public static final int SMOKE = 180, DECOY = 240, SLOW = 160;
 	/** 煙が開いた時の目つぶしと、時の淀みが始まる時の全停止。 */
 	public static final int SMOKE_BLIND = 40, SLOW_HALT = 30;
@@ -21,7 +21,7 @@ public final class SkillMath {
 
 	public static double smokeRadius(Tune t) { return t.far(5, 9); }
 
-	/** 煙・とばりの中の怪盗が受ける傷の割合。 */
+	/** 煙・とばりの中の密偵が受ける傷の割合。 */
 	public static double veiled(Tune t) { return Math.max(0.5, Math.min(1.25, 1 / t.power())); }
 
 	/**

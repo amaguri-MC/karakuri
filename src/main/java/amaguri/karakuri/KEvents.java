@@ -12,10 +12,10 @@ public final class KEvents {
 		/** 人形が止まった。killer は null のことがある。 */
 		void onGuardDown(ServerLevel level, Vec3 pos, boolean boss, ServerPlayer killer);
 
-		/** 人形が怪盗を完全に見つけた。 */
+		/** 人形が密偵を完全に見つけた。 */
 		void onSpotted(ServerLevel level, ServerPlayer player);
 
-		/** 発見済みの怪盗をまだ見ている（2秒に1回まで）。 */
+		/** 発見済みの密偵をまだ見ている（2秒に1回まで）。 */
 		default void onStillSeen(ServerLevel level, ServerPlayer player) {}
 
 		/** 音や影で怪しんだ。 */

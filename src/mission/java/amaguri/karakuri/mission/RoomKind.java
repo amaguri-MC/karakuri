@@ -86,11 +86,11 @@ public enum RoomKind {
 	S_WORK("車両整備の小部屋", Wing.RAIL, Use.BENCH, 3, 3, 2, "2 3 4", "N0 N2 E0 S0 S2 W2"),
 	S_BOSS("扇形の機関庫", Wing.RAIL, Use.LAIR, 8, 8, 4, "2 3 4", "N3 N4"),
 
-	// ===== 宝物庫（どの舞台にも出る。内装は舞台ごと） =====
-	VAULT_BEAM("光糸の宝物庫", Wing.VAULT, Use.VAULT, 3, 4, 2, "0 0 2 3", "N0 N2"),
-	VAULT_BELL("眠り鈴の宝物庫", Wing.VAULT, Use.VAULT, 4, 3, 2, "0 0 2 3", "N0 N2"),
-	VAULT_BLADE("刃車の宝物庫", Wing.VAULT, Use.VAULT, 3, 3, 3, "0 1", "N0 N2"),
-	VAULT_GLOW("影踏みの宝物庫", Wing.VAULT, Use.VAULT, 4, 3, 2, "0 0 2 3", "N2");
+	// ===== 密書庫（どの舞台にも出る。内装は舞台ごと） =====
+	VAULT_BEAM("光糸の密書庫", Wing.VAULT, Use.VAULT, 3, 4, 2, "0 0 2 3", "N0 N2"),
+	VAULT_BELL("眠り鈴の密書庫", Wing.VAULT, Use.VAULT, 4, 3, 2, "0 0 2 3", "N0 N2"),
+	VAULT_BLADE("刃車の密書庫", Wing.VAULT, Use.VAULT, 3, 3, 3, "0 1", "N0 N2"),
+	VAULT_GLOW("影踏みの密書庫", Wing.VAULT, Use.VAULT, 4, 3, 2, "0 0 2 3", "N2");
 
 	enum Wing { GUEST, GREEN, ENGINE, TOWER, WATER, VAULT, FORGE, RAIL }
 
@@ -129,7 +129,7 @@ public enum RoomKind {
 		return use == Use.SKY;
 	}
 
-	/** その舞台の専用の部屋か（宝物庫はどこでも使える）。 */
+	/** その舞台の専用の部屋か（密書庫はどこでも使える）。 */
 	boolean in(Stage s) {
 		return !vault() && s == switch (wing) {
 			case FORGE -> Stage.FOUNDRY;

@@ -282,7 +282,7 @@ final class Candy {
 		return true;
 	}
 
-	/** 引き伸ばした飴の橋。怪盗は歩け、人形は足を取られる。 */
+	/** 引き伸ばした飴の橋。密偵は歩け、人形は足を取られる。 */
 	private static final class Bridge extends Sticky {
 		private final List<CraftMath.Plank> planks;
 		private final Set<BlockPos> placed = new HashSet<>();

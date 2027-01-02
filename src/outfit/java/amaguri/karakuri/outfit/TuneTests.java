@@ -18,7 +18,7 @@ public class TuneTests {
 
 	/** 道具1つの {時間で変わる値, 範囲で変わる値, 威力で変わる値}。傀儡の番号順・道具の順。 */
 	private static final List<List<ToDoubleFunction<Tune>>> SKILLS = List.of(
-		// 見習い怪盗
+		// 見習い密偵
 		List.of(t -> smokeTicks(t, 1), t -> smokeRadius(t), t -> veiled(t)), List.of(t -> decoyTicks(t), t -> decoyLure(t), t -> decoyBurst(t)),
 		List.of(t -> wireDodge(t), t -> wireRange(t), t -> wireHook(t)), List.of(t -> slowTicks(t), t -> slowRadius(t), t -> slowFrail(t, false)),
 		// 花火師

@@ -19,7 +19,7 @@ public final class GearText {
 			case SMOKE_TIME -> "煙幕の時間";
 			case ENERGY_REGEN -> "からくり力の回復";
 			case MOVE_SPEED -> "移動の速さ";
-			case TREASURE_VALUE -> "お宝の額";
+			case TREASURE_VALUE -> "密書の額";
 			case SKILL_TIME -> "道具の時間";
 			case SKILL_RANGE -> "道具の範囲";
 			case SKILL_POWER -> "道具の威力";

@@ -3,7 +3,7 @@ package amaguri.karakuri.view;
 import java.util.HashMap;
 import java.util.Map;
 
-/** 怪盗の動作のキーフレーム表（MC非依存）。名前は Anim と同じ。武器で変わる物は「名前_武器の番号」を先に探す。 */
+/** 密偵の動作のキーフレーム表（MC非依存）。名前は Anim と同じ。武器で変わる物は「名前_武器の番号」を先に探す。 */
 final class Clips {
 	private static final Map<String, Clip> ALL = new HashMap<>();
 	/** 反動の強さ。武器の番号順。 */

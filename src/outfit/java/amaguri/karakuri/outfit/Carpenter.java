@@ -72,7 +72,7 @@ final class Carpenter {
 		return true;
 	}
 
-	/** 組み屏風。人形の移動と視線と矢だけを止める（実体なので怪盗は通れる）。 */
+	/** 組み屏風。人形の移動と視線と矢だけを止める（実体なので密偵は通れる）。 */
 	static final class Screen extends Craft {
 		final OutfitMath.Wall wall;
 		private int durability = SkillMath.screenHard(tune);
@@ -218,7 +218,7 @@ final class Carpenter {
 
 	// ===== 大黒柱 =====
 
-	/** 大黒柱。天井から落ちて人形を崩し、そばの怪盗を守りながら治す。 */
+	/** 大黒柱。天井から落ちて人形を崩し、そばの密偵を守りながら治す。 */
 	static final class Pillar extends Craft {
 		private static final int LAND = 9;
 		final Vec3 center;

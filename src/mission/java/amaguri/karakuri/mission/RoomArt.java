@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/** 部屋の造りの共通部品（MC非依存）。屋敷と宝物庫は ManorArt、鋳造所は FoundryArt、停車場は StationArt。 */
+/** 部屋の造りの共通部品（MC非依存）。屋敷と密書庫は ManorArt、鋳造所は FoundryArt、停車場は StationArt。 */
 abstract class RoomArt {
 	/** 部屋を塗った結果、設計図へ渡す物。 */
 	static final class Out {

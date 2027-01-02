@@ -3,7 +3,7 @@ plugins {
 }
 
 base {
-	archivesName = '3c_karakuri'
+	archivesName = 'puppeteers'
 }
 
 loom {

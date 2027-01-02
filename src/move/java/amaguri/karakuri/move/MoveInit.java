@@ -55,7 +55,7 @@ public final class MoveInit {
 		return Tools.decoyNear(level, pos, r);
 	}
 
-	/** 煙の中の怪盗が受ける傷の割合。 */
+	/** 煙の中の密偵が受ける傷の割合。 */
 	public static double smokeWard(ServerPlayer player) {
 		return Tools.smokeWard(player);
 	}

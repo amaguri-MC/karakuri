@@ -114,7 +114,7 @@ public final class SweepPlan {
 		return out;
 	}
 
-	/** 出す場所の良さ。負なら使えない。dist は一番近い怪盗まで、toGoal は目標まで、dy は高さの差。 */
+	/** 出す場所の良さ。負なら使えない。dist は一番近い密偵まで、toGoal は目標まで、dy は高さの差。 */
 	public static double score(double dist, double dy, double toGoal, boolean seen, boolean relaxed) {
 		double far = relaxed ? FAR * 1.6 : FAR;
 		if (seen || dist < NEAR || dist > far) return -1;
@@ -122,7 +122,7 @@ public final class SweepPlan {
 		return 100 - Math.abs(dist - 28) * 0.8 - Math.min(40, Math.abs(dy) * 3) - Math.min(40, toGoal * 0.35);
 	}
 
-	/** 段階の最後の部隊を、怪盗が目標へ近づくまで伏せておくか。来なければ limit で出る。 */
+	/** 段階の最後の部隊を、密偵が目標へ近づくまで伏せておくか。来なければ limit で出る。 */
 	public static boolean holds(int waiting, double toGoal, int ticks, int limit) {
 		return waiting == 1 && toGoal > FAR && ticks < limit;
 	}

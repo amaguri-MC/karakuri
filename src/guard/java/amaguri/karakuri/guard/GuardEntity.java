@@ -140,13 +140,13 @@ public class GuardEntity extends PathfinderMob {
 	private int nextLook;
 	private int nextPath;
 	private Vec3 pathGoal;
-	/** 遠くの怪盗のもとへ向かう（大掃除の部隊）。見つけるまでの行き先。 */
+	/** 遠くの密偵のもとへ向かう（大掃除の部隊）。見つけるまでの行き先。 */
 	private Vec3 march;
 	private Vec3 errand;
 	/** クライアント: いまの動作が始まった tickCount。 */
 	private int actStart;
 
-	/** 不意打ちをかけている怪盗。この間は動かず、ほかの攻撃も受けない。サーバーだけ。 */
+	/** 不意打ちをかけている密偵。この間は動かず、ほかの攻撃も受けない。サーバーだけ。 */
 	private UUID holder;
 	private int holdLeft;
 	private float holdYaw;
@@ -428,7 +428,7 @@ public class GuardEntity extends PathfinderMob {
 		return !isAlive();
 	}
 
-	/** 押さえられている間の1tick。AI の無い練習人形でも進む。怪盗側が消えても自分で放れる。 */
+	/** 押さえられている間の1tick。AI の無い練習人形でも進む。密偵側が消えても自分で放れる。 */
 	private void held() {
 		setDeltaMovement(0, Math.min(0, getDeltaMovement().y), 0);
 		face(holdYaw, 24);

@@ -7,9 +7,9 @@ import com.mojang.serialization.Codec;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.entity.player.Player;
 
-/** 怪盗の傀儡10種（番号は保存されるので、足す時は末尾へ）。道具4つは傀儡ごとに違う（AbilityPayload の番号 0〜3）。 */
+/** 密偵の傀儡10種（番号は保存されるので、足す時は末尾へ）。道具4つは傀儡ごとに違う（AbilityPayload の番号 0〜3）。 */
 public enum Outfit {
-	NOVICE("見習い怪盗", "なんでもこなす", 0xFF4A4038, 0xFFC79A3B, null,
+	NOVICE("見習い密偵", "なんでもこなす", 0xFF4A4038, 0xFFC79A3B, null,
 		new Skill("煙幕", 45, "姿を隠す煙"), new Skill("おとり人形", 60, "人形を引きつける"),
 		new Skill("ワイヤー", 10, "狙った所へ飛ぶ"), new Skill("時間ゆっくり", 50, "周りの人形が鈍る")),
 	FIREWORK("花火師", "まとめて吹き飛ばす", 0xFF8E3B34, 0xFFE8B04A, MissionType.SWEEP,

@@ -17,7 +17,7 @@ public enum GearType {
 	QUICK_CHANGE("早がわり", Color.BLUE, 2, 2, 5, "追われる時間を縮める", fx(Stat.ESCAPE_TIME, -0.08)),
 	TIGHT_SPRING("かたゼンマイ", Color.RED, 1, 1, 2, "近接がひと回り重く", fx(Stat.MELEE_DAMAGE, 0.15)),
 	CHAIN("連ね車", Color.RED, 2, 1, 4, "振りの間を詰める", fx(Stat.MELEE_SPEED, 0.10)),
-	PUFF("もくもく車", Color.GOLD, 1, 1, 2, "見習い怪盗の煙幕だけに", fx(Stat.SMOKE_TIME, 0.15)),
+	PUFF("もくもく車", Color.GOLD, 1, 1, 2, "見習い密偵の煙幕だけに", fx(Stat.SMOKE_TIME, 0.15)),
 	STORE("蓄え車", Color.GOLD, 2, 1, 4, "からくり力が早くたまる", fx(Stat.ENERGY_REGEN, 0.15)),
 	WILD_HORSE("暴れ馬", Color.WILD, 2, 1, 3, "速いが、足音が響く", fx(Stat.MOVE_SPEED, 0.30, Stat.NOISE, 1.0)),
 	SHOW_OFF("目立ちたがり", Color.WILD, 1, 1, 1, "稼げるが、すぐ見つかる", fx(Stat.TREASURE_VALUE, 0.40, Stat.DETECT_TIME, -0.5)),
@@ -72,7 +72,7 @@ public enum GearType {
 	PATIENT_LOCK("ゆるり錠", Color.BLUE, 1, 1, 2, "錠と向き合う時間を延ばす", fx(Stat.HACK_TIME, 0.15)),
 	SOOTY_SOCKS("煤染めの足袋", Color.BLUE, 2, 1, 4, "床鳴りも立てない", fx(Stat.NOISE, -0.20)),
 	LUCKY_SCOOP("福ひろい", Color.COPPER, 2, 1, 4, "箱から歯車と油が出やすい", fx(Stat.LUCK, 0.12)),
-	APPRAISER("目利きの皿", Color.COPPER, 1, 1, 2, "お宝を高く売る", fx(Stat.TREASURE_VALUE, 0.06)),
+	APPRAISER("目利きの皿", Color.COPPER, 1, 1, 2, "密書を高く売る", fx(Stat.TREASURE_VALUE, 0.06)),
 
 	// ===== 合わせ歯車: 効果が2つで、2つの色のどちらとも噛み合う =====
 	PARQUET("寄せ木の輪", Color.GOLD, Color.BLUE, 2, 1, 5, "広く、長く", fx(Stat.SKILL_TIME, 0.13, Stat.SKILL_RANGE, 0.10)),

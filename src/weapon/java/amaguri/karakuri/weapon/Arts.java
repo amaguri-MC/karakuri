@@ -73,7 +73,7 @@ final class Arts {
 		Beans.tick(server, now);
 	}
 
-	/** この怪盗が残した物を全部片付ける。 */
+	/** この密偵が残した物を全部片付ける。 */
 	static void clear(UUID id) {
 		Beams.clear(id);
 		Flyers.clear(id);

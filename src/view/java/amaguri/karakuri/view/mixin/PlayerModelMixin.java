@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** バニラの姿勢が決まった後に、怪盗の姿勢へ置き換える。 */
+/** バニラの姿勢が決まった後に、密偵の姿勢へ置き換える。 */
 @Mixin(PlayerModel.class)
 abstract class PlayerModelMixin {
 	@Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V", at = @At("TAIL"))

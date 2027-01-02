@@ -128,9 +128,9 @@ final class Job {
 	private int clockHp;
 	private int pickupAfter;
 	private ItemEntity springItem;
-	// お宝・鍵
+	// 密書・鍵
 	private final boolean[] taken = new boolean[3];
-	/** 封じられたお宝（その1つだけ失敗）。 */
+	/** 封じられた密書（その1つだけ失敗）。 */
 	private final boolean[] sealed = new boolean[3];
 	/** 続けてしくじった回数。1回目は物音だけ、2回目で警報。 */
 	private final int[] fumbles = new int[3];
@@ -160,7 +160,7 @@ final class Job {
 		this.slot = state.nextSlot();
 		this.originX = slot * MansionBuilder.SPACING;
 		// 設計図はワールドに触らないので、別スレッドで組む。まれに時間のかかる組み方があるので、2通り組んで先にできた方を使う
-		// （種は同じ＝宝物庫の顔ぶれは同じ。速く組める顔ぶれに偏らないように）
+		// （種は同じ＝密書庫の顔ぶれは同じ。速く組める顔ぶれに偏らないように）
 		long seed = random.nextLong();
 		this.drawing = draw(type, stage, seed, 0, slot).applyToEither(draw(type, stage, seed, 1, slot), b -> b);
 		for (ServerPlayer p : joiners) {
@@ -392,7 +392,7 @@ final class Job {
 		return route;
 	}
 
-	/** 目標と、その近くの部屋から順に配る。玄関・宝物庫・閉まった親方の間には置かない。 */
+	/** 目標と、その近くの部屋から順に配る。玄関・密書庫・閉まった親方の間には置かない。 */
 	private void spawnPatrol(int count, List<MansionPlan.Room> around) {
 		java.util.LinkedHashSet<MansionPlan.Room> rooms = new java.util.LinkedHashSet<>();
 		for (MansionPlan.Room m : around) if (!m.kind.vault()) rooms.add(m);
@@ -434,7 +434,7 @@ final class Job {
 		else raiseAlarm(p.position());
 	}
 
-	/** at は見つかった場所。お宝泥棒では、いちばん近い宝が封じられ始める。 */
+	/** at は見つかった場所。密書奪取では、いちばん近い宝が封じられ始める。 */
 	private void raiseAlarm(Vec3 at) {
 		double min = 1;
 		for (ServerPlayer p : activePlayers()) min = Math.min(min, Loadout.stat(p, Stat.ESCAPE_TIME));
@@ -448,7 +448,7 @@ final class Job {
 		alertEnd = age + MissionRules.alarmTicks(min);
 	}
 
-	/** 封鎖区域（まだお宝のある宝物庫の中）なら宝の番号、ほかは -1。ここで警報が鳴ると封鎖が始まる。 */
+	/** 封鎖区域（まだ密書のある密書庫の中）なら宝の番号、ほかは -1。ここで警報が鳴ると封鎖が始まる。 */
 	private int zoneOf(Vec3 at) {
 		if (at == null || type != MissionType.HEIST || phase != Phase.RUN) return -1;
 		int room = roomOf(at);
@@ -464,7 +464,7 @@ final class Job {
 	private void beginSeal(int t) {
 		sealing = t;
 		sealAt = age + MissionRules.sealTicks(40);
-		telopAll("封鎖が始まった！ あと" + (sealAt - age) / 20 + "秒で お宝が封じられる", 2);
+		telopAll("封鎖が始まった！ あと" + (sealAt - age) / 20 + "秒で 密書が封じられる", 2);
 		for (ServerPlayer p : activePlayers()) sound(p.position(), SoundEvents.PISTON_EXTEND, 0.5f);
 	}
 
@@ -656,11 +656,11 @@ final class Job {
 	private void steal(ServerPlayer p, int t) {
 		if (phase != Phase.RUN || taken[t]) return;
 		if (sealed[t]) {
-			telop(p, "この宝はもう封じられた", 2);
+			telop(p, "この密書はもう封じられた", 2);
 			return;
 		}
 		Vec3 at = vec(plan.targets.get(t).focus);
-		hack(p, 3, "お宝の錠", (who, ok) -> {
+		hack(p, 3, "密書の錠", (who, ok) -> {
 			if (phase != Phase.RUN || taken[t] || sealed[t]) return;
 			if (!ok) {
 				fumble(who, t, at);
@@ -671,7 +671,7 @@ final class Job {
 			if (sealing == t) sealing = -1;
 			if (prizes[t] != null) prizes[t].discard();
 			set(plan.targets.get(t).focus, Mat.BRASS);
-			telopAll(who.getName().getString() + " がお宝を盗んだ！（" + goals + "/3）", 1);
+			telopAll(who.getName().getString() + " が密書を奪った！（" + goals + "/3）", 1);
 			sound(who.position(), SoundEvents.EXPERIENCE_ORB_PICKUP, 1f);
 			heistDone();
 		});
@@ -1169,7 +1169,7 @@ final class Job {
 		if (prizes[t] != null) prizes[t].discard();
 		set(plan.targets.get(t).focus, Mat.IRON);
 		sound(vec(plan.targets.get(t).focus), SoundEvents.ANVIL_LAND, 0.6f);
-		telopAll("お宝が1つ封じられた…", 2);
+		telopAll("密書が1つ封じられた…", 2);
 		heistDone();
 	}
 
@@ -1181,12 +1181,12 @@ final class Job {
 		if (goals > 0) {
 			escape();
 		} else {
-			telopAll("お宝は全部封じられた…", 2);
+			telopAll("密書は全部封じられた…", 2);
 			pendingEnd = false;
 		}
 	}
 
-	// ===== 宝物庫の仕掛け =====
+	// ===== 密書庫の仕掛け =====
 
 	/** 仕掛けに引っかかった。続けて鳴らないよう3秒あける。 */
 	private void trip(ServerPlayer p, String text) {
@@ -1428,7 +1428,7 @@ final class Job {
 					}
 				}
 				case HEIST -> {
-					objective = sealing >= 0 ? "封鎖が進んでいる！ 急いで盗め" : "お宝を盗め";
+					objective = sealing >= 0 ? "封鎖が進んでいる！ 急いで奪え" : "密書を奪え";
 					if (sealing >= 0) {
 						marker = vec(plan.targets.get(sealing).focus).add(0, 1, 0);
 						seconds = Math.max(0, (sealAt - age) / 20);
@@ -1489,7 +1489,7 @@ final class Job {
 			for (UUID id : members.keySet()) {
 				ServerPlayer p = player(id);
 				if (p == null) continue;
-				// お宝泥棒は盗めた個数ぶん。隠し箱などの分は後から足す
+				// 密書奪取は盗めた個数ぶん。隠し箱などの分は後から足す
 				int oil = success ? MissionRules.oil(type == MissionType.HEIST ? goals : goalTotal, Loadout.stat(p, Stat.TREASURE_VALUE)) + bonusOil : 0;
 				ServerPlayNetworking.send(p, new ResultPayload(success, type.ordinal(),
 					List.of("止めた数", "見つかった回数", "倒れた回数", "稼いだ油"),
@@ -1502,7 +1502,7 @@ final class Job {
 					KEvents.drops.addPower(p, 1);
 					Member own = members.get(p.getUUID());
 					int found = own == null ? 0 : own.gears;
-					// お宝の歯車は成功した時だけまとめて渡す（途中でやめて稼げないように）
+					// 密書の歯車は成功した時だけまとめて渡す（途中でやめて稼げないように）
 					for (int i = 0; i < (type == MissionType.HEIST ? goals : 0) + bonusGears + found; i++) KEvents.drops.giveRandom(p);
 					if (type == MissionType.BOSS) {
 						// 親方を倒したほうび。暴れ歯車を必ず1個

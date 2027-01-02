@@ -16,7 +16,7 @@ import net.minecraft.world.entity.Pose;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** 怪盗手帳。左に今の人形、右にタブ付きの説明。Escで開き、左上のボタンからゲームメニューへ行ける。 */
+/** 密偵手帳。左に今の人形、右にタブ付きの説明。Escで開き、左上のボタンからゲームメニューへ行ける。 */
 final class HandbookScreen extends Screen {
 	private static final String[] TABS = {"道具", "武器", "歯車", "操作"};
 	private static final int TAB_H = 15;
@@ -32,7 +32,7 @@ final class HandbookScreen extends Screen {
 	private boolean turning, barDrag;
 
 	HandbookScreen() {
-		super(Component.literal("怪盗手帳"));
+		super(Component.literal("密偵手帳"));
 	}
 
 	@Override
@@ -75,6 +75,10 @@ final class HandbookScreen extends Screen {
 		super.extractRenderState(g, mx, my, partial);
 		LocalPlayer p = Minecraft.getInstance().player;
 		if (p == null) return;
+		// 題字。左上のボタンと重ならない幅で右へ寄せる
+		String title = "Puppeteers -糸を引くものたち-";
+		int tw = Math.min(width - 112, font.width(title));
+		Pen.fit(g, title, width - 6 - tw, 8, tw, 1f, Pen.BRASS_LIGHT);
 		Pen.book(g, bx, by, bw, bh, spine);
 		drawDoll(g, p);
 		drawTabs(g);

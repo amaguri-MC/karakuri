@@ -12,7 +12,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.entity.player.Player;
 
-/** 怪盗の持ち物（永続・死亡しても残る・本人のクライアントへ自動同期）。変更できるのはサーバーだけ。 */
+/** 密偵の持ち物（永続・死亡しても残る・本人のクライアントへ自動同期）。変更できるのはサーバーだけ。 */
 public record Loadout(List<Gear> gears, int oil, int power, int nextUid) {
 	/** 歯車なしのからくり力の上限。 */
 	public static final float ENERGY = 100f;

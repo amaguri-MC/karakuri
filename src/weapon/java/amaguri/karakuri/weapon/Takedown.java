@@ -28,7 +28,7 @@ public final class Takedown {
 	/** 周りの人形に届く音の割合。 */
 	private static final double QUIET = 0.3;
 
-	/** touch と fell は始まりからの tick。gap は人形の表面から怪盗の中心まで。 */
+	/** touch と fell は始まりからの tick。gap は人形の表面から密偵の中心まで。 */
 	public record Style(Act act, int touch, int fell, double gap) {}
 
 	private static final class Run {

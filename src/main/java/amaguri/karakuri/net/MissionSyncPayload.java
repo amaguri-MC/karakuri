@@ -6,7 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** S2C 10tickごと。active=false なら拠点/通常世界。mission=MissionType の番号、alert=Alert の番号、seconds=逃走戦や防衛の残り秒（無ければ-1）、marker=目標の座標（hasMarker のときだけ有効）、seal=お宝泥棒の封鎖（0=なし 1=封鎖区域の中 2=封鎖が進行中）。 */
+/** S2C 10tickごと。active=false なら拠点/通常世界。mission=MissionType の番号、alert=Alert の番号、seconds=逃走戦や防衛の残り秒（無ければ-1）、marker=目標の座標（hasMarker のときだけ有効）、seal=密書奪取の封鎖（0=なし 1=封鎖区域の中 2=封鎖が進行中）。 */
 public record MissionSyncPayload(boolean active, int mission, int alert, int progress, int total, int seconds, String objective, boolean hasMarker, float mx, float my, float mz, int seal) implements CustomPacketPayload {
 	public static final Type<MissionSyncPayload> TYPE = new Type<>(Karakuri.id("mission_sync"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, MissionSyncPayload> CODEC = StreamCodec.composite(

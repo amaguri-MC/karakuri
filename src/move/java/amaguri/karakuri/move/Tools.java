@@ -36,7 +36,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** 怪盗の道具とからくり力。 */
+/** 密偵の道具とからくり力。 */
 final class Tools {
 	private static final String DECOY_TAG = "karakuri_decoy";
 
@@ -81,7 +81,7 @@ final class Tools {
 		return false;
 	}
 
-	/** 煙の中の怪盗が受ける傷の割合（威力の歯車で減る）。 */
+	/** 煙の中の密偵が受ける傷の割合（威力の歯車で減る）。 */
 	static double smokeWard(ServerPlayer p) {
 		double ward = 1;
 		for (Zone z : SMOKES) if (z.covers(p.level(), p.position())) ward = Math.min(ward, SkillMath.veiled(z.tune));

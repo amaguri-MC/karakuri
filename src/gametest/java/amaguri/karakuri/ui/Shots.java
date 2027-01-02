@@ -114,7 +114,7 @@ public class Shots implements FabricClientGameTest {
 				c.waitTicks((int) at[3]);
 				c.takeScreenshot(gateShots[i]);
 			}
-			// 怪盗人形5体と手帳
+			// 密偵人形5体と手帳
 			for (Outfit o : Outfit.values()) {
 				s.runOnServer(m -> {
 					ServerPlayer p = player(m);
@@ -620,7 +620,7 @@ public class Shots implements FabricClientGameTest {
 		}
 	}
 
-	/** 見習い怪盗・影絵師・時計職人の道具と、頭の上の印・照準のそばの文。 */
+	/** 見習い密偵・影絵師・時計職人の道具と、頭の上の印・照準のそばの文。 */
 	private static void nights(ClientGameTestContext c, TestServerContext s) {
 		int[] who = {0, 3, 4};
 		int[][][] at = {{{4, 14, 50}, {5, 30}, {3, 8}, {5, 14, 60}}, {{3, 8, 15}, {5, 12, 30}, {4, 9, 40}, {5, 12, 50}}, {{3, 7, 20}, {4, 10}, {5, 24}, {16, 27, 34}}};

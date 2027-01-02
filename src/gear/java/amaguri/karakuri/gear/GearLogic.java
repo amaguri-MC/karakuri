@@ -117,7 +117,7 @@ public final class GearLogic {
 		return new Loadout(l.gears(), l.oil(), power, l.nextUid());
 	}
 
-	/** 初めての怪盗に渡す3個。 */
+	/** 初めての密偵に渡す3個。 */
 	public static Loadout starter() {
 		Loadout l = add(Loadout.EMPTY, GearType.SLIDE, 1);
 		l = add(l, GearType.COTTON, 1);

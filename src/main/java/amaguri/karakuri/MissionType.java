@@ -4,7 +4,7 @@ package amaguri.karakuri;
 public enum MissionType {
 	SWEEP("大掃除", "屋敷のからくり人形をすべて止めろ"),
 	WIND("時計まわし", "ぜんまいを3つの大時計へ運び、巻き終わるまで守れ"),
-	HEIST("お宝泥棒", "見つからずにお宝を3つ盗め"),
+	HEIST("密書奪取", "見つからずに密書を3つ奪え"),
 	BOSS("親方くずし", "人形たちの親方を探して止めろ");
 
 	public final String jaName;

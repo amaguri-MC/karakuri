@@ -20,7 +20,7 @@ public record Zone(Shape shape, Look look, double x, double y, double z, float y
 
 	/** 壁や柱の陰なら当たらない / 1秒おきに何度も当たる / 反対側にもある / 親方から放物線で飛んで来る。 */
 	public static final int COVER = 1, BURN = 2, TWIN = 4, LOB = 8;
-	/** 怪盗の体の半幅。 */
+	/** 密偵の体の半幅。 */
 	private static final double BODY = 0.3;
 
 	public boolean has(int flag) {

@@ -9,7 +9,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
-/** 担当: panel の入口。Escの怪盗手帳と操作の設定。 */
+/** 担当: panel の入口。Escの密偵手帳と操作の設定。 */
 public final class PanelInit {
 	private PanelInit() {}
 

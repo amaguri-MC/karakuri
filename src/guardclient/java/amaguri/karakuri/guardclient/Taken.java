@@ -3,7 +3,7 @@ package amaguri.karakuri.guardclient;
 import amaguri.karakuri.guard.Act;
 import net.minecraft.client.model.geom.ModelPart;
 
-/** 不意打ちを受けた人形の崩れ方。どの種類にも同じ計算を重ねる。時刻は怪盗の動き（TAKEDOWN_8〜11、20〜23）と同じ割合。 */
+/** 不意打ちを受けた人形の崩れ方。どの種類にも同じ計算を重ねる。時刻は密偵の動き（TAKEDOWN_8〜11、20〜23）と同じ割合。 */
 final class Taken {
 	private static final float GROUND = 24;
 

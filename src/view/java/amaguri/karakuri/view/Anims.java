@@ -23,7 +23,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
 
-/** 怪盗1人ずつの動作の再生。サーバーの合図と、本人の先回りの両方をここで受ける。クライアントスレッド専用。 */
+/** 密偵1人ずつの動作の再生。サーバーの合図と、本人の先回りの両方をここで受ける。クライアントスレッド専用。 */
 public final class Anims {
 	private static final RenderStateDataKey<PoseData> KEY = RenderStateDataKey.create(() -> "karakuri pose");
 

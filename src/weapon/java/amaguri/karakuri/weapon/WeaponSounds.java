@@ -120,7 +120,7 @@ final class WeaponSounds {
 		}
 	}
 
-	/** 不意打ちが触れた時。人形に聞こえる音とは別で、怪盗の耳元だけの小さな音。 */
+	/** 不意打ちが触れた時。人形に聞こえる音とは別で、密偵の耳元だけの小さな音。 */
 	static void grab(ServerLevel level, Vec3 at, Weapon w) {
 		switch (w) {
 			case TACHIKIRI -> {

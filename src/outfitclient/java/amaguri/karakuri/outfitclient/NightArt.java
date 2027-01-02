@@ -1,6 +1,6 @@
 package amaguri.karakuri.outfitclient;
 
-/** 見習い怪盗・影絵師・時計職人の技の形（MC非依存）。使い方は TrickArt と同じ。gone は終わってからの tick（続いている間は負）。 */
+/** 見習い密偵・影絵師・時計職人の技の形（MC非依存）。使い方は TrickArt と同じ。gone は終わってからの tick（続いている間は負）。 */
 final class NightArt extends TrickArt {
 	static final int SHADE = 0x14121F, DUSK = 0x332C52, HAZE = 0x6E63A8, MOON = 0xF4ECC0, VEILED = 0xA99BFF;
 	static final int TEAL = 0x3FA890, MINT = 0x8FF0D8, STEEL = 0xB9C2CE, STEEL_DARK = 0x6A7280, BRONZE = 0x9C7434, BRONZE_DARK = 0x6B4C20, IVORY = 0xF1E8D0;
@@ -99,7 +99,7 @@ final class NightArt extends TrickArt {
 		return Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
 	}
 
-	// ===== 見習い怪盗 =====
+	// ===== 見習い密偵 =====
 
 	/** 煙幕。縁ほど濃く、目のそばの煙は描かない（使った人の視界をふさがない）。 */
 	void smoke(double t, double radius, double gone) {
@@ -351,7 +351,7 @@ final class NightArt extends TrickArt {
 		}
 	}
 
-	/** 切り絵の怪盗の外形（右半分。上から）。{横, 高さ}。 */
+	/** 切り絵の密偵の外形（右半分。上から）。{横, 高さ}。 */
 	private static final double[][] CUT = {{0, 2.18}, {0.17, 2.18}, {0.17, 1.92}, {0.34, 1.9}, {0.34, 1.84}, {0.17, 1.82}, {0.2, 1.62}, {0.14, 1.48}, {0.42, 1.38}, {0.6, 0.92}, {0.52, 0.86}, {0.4, 1.02}, {0.62, 0.34}, {0.3, 0.3}, {0.26, 0.02}, {0.08, 0}, {0, 0.72}};
 
 	/** 残した影。t<12 は立っている切り絵、その後は弾ける。burst なら初めから弾けた後だけ。 */

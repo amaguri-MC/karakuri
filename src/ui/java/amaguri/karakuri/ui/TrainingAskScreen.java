@@ -45,7 +45,7 @@ final class TrainingAskScreen extends Screen {
 		Draw.paper(g, x, y, w, 108);
 		Draw.centered(g, "稽古場へ行く？", x + w / 2f, y + 8, w - 16, 1.5f, Draw.RED);
 		g.fill(x + 10, y + 24, x + w - 10, y + 25, Draw.BRASS);
-		Draw.wrapped(g, "怪盗の技を体で覚える舞台裏の稽古。6〜8分、慣れた人は飛ばせる。", x + 10, y + 29, w - 20, 3, Draw.INK);
+		Draw.wrapped(g, "密偵の技を体で覚える舞台裏の稽古。6〜8分、慣れた人は飛ばせる。", x + 10, y + 29, w - 20, 3, Draw.INK);
 		Draw.centered(g, "初めて終えると 油60と歯車2個", x + w / 2f, y + 64, w - 16, 1f, Draw.INK_SOFT);
 		super.extractRenderState(g, mx, my, partial);
 	}

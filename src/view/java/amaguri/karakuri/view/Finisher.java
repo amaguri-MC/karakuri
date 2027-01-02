@@ -19,7 +19,7 @@ public final class Finisher {
 	private static int guard, age, length;
 	private static double gap;
 	private static boolean stay;
-	/** 怪盗から人形への向き（度）。 */
+	/** 密偵から人形への向き（度）。 */
 	private static double yaw;
 	/** 人形の最後の位置。倒れて消えた後も使う。 */
 	private static Vec3 at = Vec3.ZERO;

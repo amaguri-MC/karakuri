@@ -249,7 +249,7 @@ public final class OutfitInit {
 		return Effects.has(Shadow.Hush.class, player.getUUID());
 	}
 
-	/** 怪盗が人形から受けるダメージ（歯車・大黒柱・連獅子・煙・とばり）。 */
+	/** 密偵が人形から受けるダメージ（歯車・大黒柱・連獅子・煙・とばり）。 */
 	public static float thiefDamage(ServerPlayer player, float amount) {
 		float least = amount * WARD_FLOOR;
 		amount *= (float) Loadout.stat(player, Stat.DAMAGE_TAKEN) * Lion.ward(player) * (float) MoveInit.smokeWard(player);

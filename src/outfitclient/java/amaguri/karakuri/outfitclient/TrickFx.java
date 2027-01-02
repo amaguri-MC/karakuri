@@ -366,7 +366,7 @@ public final class TrickFx {
 		}
 	}
 
-	/** 見習い怪盗・影絵師・時計職人の技。 */
+	/** 見習い密偵・影絵師・時計職人の技。 */
 	private static void night(Minecraft mc, NightArt art, Mark m, Vec3 at, double t, double gone, float yaw, float partial) {
 		Entity on = mc.level.getEntity(m.actor);
 		Vec3 body = on == null ? at : on.getPosition(partial);

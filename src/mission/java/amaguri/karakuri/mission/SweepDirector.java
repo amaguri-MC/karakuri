@@ -29,15 +29,15 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** 大掃除の進行。5段階の部隊を、怪盗の少し先の見えない所へ送り続ける。サーバースレッド専用。 */
+/** 大掃除の進行。5段階の部隊を、密偵の少し先の見えない所へ送り続ける。サーバースレッド専用。 */
 public final class SweepDirector {
 	/** 部隊と部隊の間。 */
 	private static final int SQUAD_GAP = 7 * 20;
-	/** 段階の最後の部隊は、怪盗が目標へ近づくまでこの長さだけ待つ。 */
+	/** 段階の最後の部隊は、密偵が目標へ近づくまでこの長さだけ待つ。 */
 	private static final int AMBUSH_TICKS = 40 * 20;
 	/** この間ほとんど動かず誰とも戦っていない人形は出し直す。 */
 	private static final int STUCK_TICKS = 60 * 20;
-	/** 怪盗に近づけないままこの間がたった人形も出し直す。 */
+	/** 密偵に近づけないままこの間がたった人形も出し直す。 */
 	private static final int LOST_TICKS = 30 * 20;
 
 	private static final class Unit {
@@ -289,7 +289,7 @@ public final class SweepDirector {
 		lead(here);
 	}
 
-	/** 怪盗から 18〜45 ブロックの、誰からも見えない持ち場。目標の側を選ぶ。無ければ null。 */
+	/** 密偵から 18〜45 ブロックの、誰からも見えない持ち場。目標の側を選ぶ。無ければ null。 */
 	private Vec3 place(List<ServerPlayer> here) {
 		boolean relaxed = misses >= 5;
 		Vec3 goal = goals.get(Math.max(0, stage));
@@ -366,7 +366,7 @@ public final class SweepDirector {
 
 	// ===== 導く・助ける =====
 
-	/** まだ見つけていない人形を、一番近い（隠れていない）怪盗のもとへ歩かせる。 */
+	/** まだ見つけていない人形を、一番近い（隠れていない）密偵のもとへ歩かせる。 */
 	private void lead(List<ServerPlayer> here) {
 		for (Unit u : units) {
 			ServerPlayer near = null;
@@ -384,7 +384,7 @@ public final class SweepDirector {
 		}
 	}
 
-	/** 落ちた・埋まった・動けない・近づけない人形を、怪盗の近くの見えない所へ移す。 */
+	/** 落ちた・埋まった・動けない・近づけない人形を、密偵の近くの見えない所へ移す。 */
 	private void rescue(List<ServerPlayer> here) {
 		int moved = 0;
 		for (Unit u : units) {

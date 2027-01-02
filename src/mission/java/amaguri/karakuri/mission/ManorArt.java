@@ -6,7 +6,7 @@ import amaguri.karakuri.Stage;
 import amaguri.karakuri.mission.Gadget.Kind;
 
 /**
- * からくり屋敷と宝物庫の部屋（MC非依存・全部この屋敷のための設計）。
+ * からくり屋敷と密書庫の部屋（MC非依存・全部この屋敷のための設計）。
  * 扉の前から扉の前へ、何も置かない助走路（小部屋 5×18、大部屋 7×32、高さ8）を必ず残し、家具は島と壁ぎわにまとめる。
  */
 final class ManorArt extends RoomArt {
@@ -1743,7 +1743,7 @@ final class ManorArt extends RoomArt {
 		focus(20, 1, 15);
 	}
 
-	// ===== 宝物庫 =====
+	// ===== 密書庫 =====
 
 	private void treasury(Mat paper) {
 		switch (stage) {

@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 稽古場「怪盗団の稽古場」の設計図（MC非依存・決定的）。芝居小屋の舞台裏を +Z へ1本道で進む。
+ * 稽古場「密偵の稽古場」の設計図（MC非依存・決定的）。芝居小屋の舞台裏を +Z へ1本道で進む。
  * 座標は人ごとの原点からの相対。床ブロックの高さ f の上（y=f+1）に立つ。
  */
 public final class CoursePlan {

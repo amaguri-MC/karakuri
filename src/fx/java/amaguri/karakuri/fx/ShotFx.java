@@ -91,7 +91,7 @@ final class ShotFx {
 		}
 	}
 
-	/** 不意打ち。from は人形の胸、to は怪盗から人形への向き。arg は 0=触れた 1=止め。 */
+	/** 不意打ち。from は人形の胸、to は密偵から人形への向き。arg は 0=触れた 1=止め。 */
 	private static void takedown(ShotPayload s, Weapon w, int color) {
 		Vec3 at = s.from(), front = s.to().multiply(1, 0, 1);
 		front = front.lengthSqr() < 1.0e-4 ? new Vec3(0, 0, 1) : front.normalize();

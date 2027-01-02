@@ -17,7 +17,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** 花火師。どれも壊すのは箱だけで、怪盗には当たらない。 */
+/** 花火師。どれも壊すのは箱だけで、密偵には当たらない。 */
 final class Firework {
 	private Firework() {}
 

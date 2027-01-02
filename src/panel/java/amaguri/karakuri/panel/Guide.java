@@ -65,7 +65,7 @@ public final class Guide {
 		Tune t = Tune.of(stat);
 		return switch (o) {
 			case NOVICE -> switch (i) {
-				case 0 -> new String[] {"煙玉を割って足元に煙を張る。煙の中の怪盗は人形の目に映らない。開いた瞬間、まわりの人形は目がふさがり、相手を見失う。足音は聞かれる。",
+				case 0 -> new String[] {"煙玉を割って足元に煙を張る。煙の中の密偵は人形の目に映らない。開いた瞬間、まわりの人形は目がふさがり、相手を見失う。足音は聞かれる。",
 					"見つかりかけた時や、追われて姿を消したい時に。",
 					"半径" + m(SkillMath.smokeRadius(t)) + "／" + sec(SkillMath.smokeTicks(t, stat.applyAsDouble(Stat.SMOKE_TIME))) + "／目つぶし" + sec(SkillMath.SMOKE_BLIND)
 						+ extra(Math.abs(SkillMath.veiled(t) - 1) >= 0.005, "煙の中で受ける傷" + pct(SkillMath.veiled(t)))};
@@ -90,13 +90,13 @@ public final class Guide {
 					"群れに囲まれた大掃除の切り札。", "ため1.2秒／半径" + m(SkillMath.shellRadius(t)) + "／威力" + hit(t, SkillMath.SHELL) + "、火の雨は" + hit(t, SkillMath.SHELL_RAIN) + "を5回／音32m" + embers(t)};
 			};
 			case CARPENTER -> switch (i) {
-				case 0 -> new String[] {"2m先に屏風の壁を組む。人形の足と目と飛び道具を止める。怪盗は通り抜けられる。ぶつかられると削れて壊れる。置けるのは1枚。",
+				case 0 -> new String[] {"2m先に屏風の壁を組む。人形の足と目と飛び道具を止める。密偵は通り抜けられる。ぶつかられると削れて壊れる。置けるのは1枚。",
 					"追手を足止めする、守る物の前をふさぐ。", "幅" + m(SkillMath.screenSide(t) * 2 + 1) + "×高さ3m／" + sec(SkillMath.screenTicks(t)) + "／耐久" + SkillMath.screenHard(t)};
 				case 1 -> new String[] {"足元にまきびしを撒く。踏んだ人形は遅くなり、じわじわ傷む。撒いた人は気づかれない。",
 					"通り道や大時計のまわりに仕掛ける。", "半径" + m(SkillMath.caltropRadius(t)) + "／" + sec(SkillMath.caltropTicks(t)) + "／移動の速さ" + pct(SkillMath.caltropSpeed(t)) + "／毎秒" + hit(t, SkillMath.CALTROP)};
 				case 2 -> new String[] {"前に大太鼓を据える。からくりのばちが打つたびに音の波が広がり、近くの人形を傷めて押し返す。重い人形は動きにくい。",
 					"時計まわしの防衛、狭い戸口の番。", "半径" + m(SkillMath.drumRadius(t)) + "／" + sec(SkillMath.DRUM_GAP) + "ごとに威力" + hit(t, SkillMath.DRUM) + "／約" + m(Math.round(30 * SkillMath.drumPush(t) / 0.55) / 10.0) + "押す／" + sec(SkillMath.drumTicks(t))};
-				default -> new String[] {"天井から大黒柱が落ちて据わり、まわりの人形を傷めて崩す。その後、柱のそばの怪盗は人形からの傷が減り、少しずつ治る。",
+				default -> new String[] {"天井から大黒柱が落ちて据わり、まわりの人形を傷めて崩す。その後、柱のそばの密偵は人形からの傷が減り、少しずつ治る。",
 					"仲間と踏みとどまる時に。", "半径" + m(SkillMath.pillarRadius(t)) + "／" + sec(SkillMath.pillarTicks(t)) + "／被害" + pct(SkillMath.pillarWard(t)) + "／落ちた時の威力" + hit(t, SkillMath.PILLAR) + "／毎秒" + num(SkillMath.pillarHeal(t)) + "回復（ハート1つは2）"};
 			};
 			case SHADOW -> switch (i) {

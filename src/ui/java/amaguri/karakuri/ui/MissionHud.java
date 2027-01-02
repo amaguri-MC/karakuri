@@ -77,7 +77,7 @@ final class MissionHud implements HudElement {
 		g.fill(0, 0, 2, sh, edge);
 		g.fill(sw - 2, 0, sw, sh, edge);
 		String title = hot ? "封鎖まで " + Math.max(0, m.seconds()) + "秒" : "封鎖区域";
-		String note = hot ? "お宝を盗むか、警報盤で止めろ" : "ここで警報が鳴ると お宝の封鎖が始まる";
+		String note = hot ? "密書を奪うか、警報盤で止めろ" : "ここで警報が鳴ると 密書の封鎖が始まる";
 		float scale = hot ? 1.6f : 1.2f;
 		int w = Math.max((int) (font.width(title) * scale), font.width(note)) + 16;
 		int h = (int) (9 * scale) + 17;

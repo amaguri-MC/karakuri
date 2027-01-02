@@ -10,9 +10,9 @@ import net.minecraft.world.phys.Vec3;
 
 /** 種類ごとの戦い方の計算（純粋関数）。角度は Minecraft と同じ（0 が +Z、度）。 */
 public final class Tactics {
-	/** 怪盗1人を同時に襲う近接の数。 */
+	/** 密偵1人を同時に襲う近接の数。 */
 	public static final int MELEE_SLOTS = 4;
-	/** 怪盗1人を同時に狙う弓の数。 */
+	/** 密偵1人を同時に狙う弓の数。 */
 	public static final int RANGED_SLOTS = 3;
 	public static final float SHIELD_HEALTH = 60;
 	/** 盾が受ける向き（正面から左右それぞれ）。 */
@@ -74,7 +74,7 @@ public final class Tactics {
 		return base > 0 ? amount >= base * 1.9 : amount >= 36;
 	}
 
-	/** ワイヤーなどで空中を速く飛び込んで来たか。to は怪盗から人形へ。 */
+	/** ワイヤーなどで空中を速く飛び込んで来たか。to は密偵から人形へ。 */
 	public static boolean slams(Vec3 motion, boolean onGround, Vec3 to) {
 		double speed = motion.length();
 		return !onGround && speed >= 0.75 && to.length() <= 2.6 && (to.lengthSqr() < 0.25 || motion.dot(to) / (speed * to.length()) > 0.4);

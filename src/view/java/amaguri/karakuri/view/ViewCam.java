@@ -33,7 +33,7 @@ public final class ViewCam {
 	private static double fallSpeed;
 	private static Vec3 position = Vec3.ZERO;
 	private static double yaw, pitch;
-	/** 不意打ちの見せ方。finish=効いている割合、finishBase=怪盗から人形への向き、finishTurn=そこから回り込む角度、finishAt=二人の間の点。 */
+	/** 不意打ちの見せ方。finish=効いている割合、finishBase=密偵から人形への向き、finishTurn=そこから回り込む角度、finishAt=二人の間の点。 */
 	private static double finish, finishBase, finishTurn;
 	private static Vec3 finishAt = Vec3.ZERO;
 	private static boolean finishPicked;

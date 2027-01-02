@@ -44,7 +44,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** 弾と斬撃。当たるのは人形だけ（怪盗どうしには当たらない）。サーバースレッド専用。 */
+/** 弾と斬撃。当たるのは人形だけ（密偵どうしには当たらない）。サーバースレッド専用。 */
 final class Combat {
 	private static final int BELL_TICKS = 120;
 	private static final int DROWSY_TICKS = 60;

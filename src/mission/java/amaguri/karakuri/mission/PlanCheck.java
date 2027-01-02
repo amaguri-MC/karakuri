@@ -48,7 +48,7 @@ final class PlanCheck {
 			case BOSS -> 2;
 		};
 		if (new HashSet<>(p.targets).size() != need) return "目標の数";
-		if (p.mission == MissionType.HEIST && p.targets.stream().map(m -> m.kind).distinct().count() != 3) return "宝物庫が同じ";
+		if (p.mission == MissionType.HEIST && p.targets.stream().map(m -> m.kind).distinct().count() != 3) return "密書庫が同じ";
 		if (p.tour < MansionPlan.MIN_TOUR || p.tour > MansionPlan.MAX_TOUR) return "道のり " + p.tour;
 		if (p.ducts.size() < 3 || p.ducts.size() > 7) return "ダクトの数";
 		for (MansionPlan.Duct d : p.ducts) {

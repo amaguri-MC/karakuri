@@ -98,7 +98,7 @@ public final class MansionPlan {
 	final Grid grid;
 	final List<Room> rooms = new ArrayList<>();
 	final Room entrance, boss, workshop;
-	/** WIND: 大時計3つ / HEIST: 宝物庫3つ / BOSS: 鍵2つ / SWEEP: 掃除する部屋4つ（回る順）。 */
+	/** WIND: 大時計3つ / HEIST: 密書庫3つ / BOSS: 鍵2つ / SWEEP: 掃除する部屋4つ（回る順）。 */
 	final List<Room> targets = new ArrayList<>();
 	/** WIND のぜんまいの部屋（他は null）。 */
 	final Room spring;
@@ -145,7 +145,7 @@ public final class MansionPlan {
 		this(seed, mission, stage, 0);
 	}
 
-	/** variant は同じ種・同じ宝物庫での別の組み方。 */
+	/** variant は同じ種・同じ密書庫での別の組み方。 */
 	MansionPlan(long seed, MissionType mission, Stage stage, int variant) {
 		this.mission = mission;
 		this.stage = stage;
@@ -216,7 +216,7 @@ public final class MansionPlan {
 		boss = find(RoomKind.only(stage, Use.LAIR));
 		workshop = find(RoomKind.only(stage, Use.BENCH));
 		connect();
-		if (mission == MissionType.HEIST && guessTour() > MAX_GUESS) throw new Failed("宝物庫が遠い");
+		if (mission == MissionType.HEIST && guessTour() > MAX_GUESS) throw new Failed("密書庫が遠い");
 		broaden();
 		paint();
 		marks();
@@ -262,14 +262,14 @@ public final class MansionPlan {
 		return x >= 0 && z >= 0 && x < N && z < N && l >= 0 && l < L && occ[key(x, z, l)] == 0;
 	}
 
-	/** 宝物庫の顔ぶれ。組み直しても変えず、4種が均等に出るよう種だけで決める。 */
+	/** 密書庫の顔ぶれ。組み直しても変えず、4種が均等に出るよう種だけで決める。 */
 	static List<RoomKind> vaults(long seed, MissionType mission) {
 		List<RoomKind> all = new ArrayList<>(List.of(RoomKind.VAULT_BEAM, RoomKind.VAULT_BELL, RoomKind.VAULT_BLADE, RoomKind.VAULT_GLOW));
 		Collections.shuffle(all, new Random((seed ^ 0x5DEECE66DL) * 0x9E3779B97F4A7C15L + mission.ordinal()));
 		return List.copyOf(all.subList(0, mission == MissionType.HEIST ? 3 : 1));
 	}
 
-	/** 仕事ごとの {使う広さ（升）, 部屋の数の下限, 上限}。大掃除は広く大部屋を多く、お宝泥棒は狭い中に入り組ませる。 */
+	/** 仕事ごとの {使う広さ（升）, 部屋の数の下限, 上限}。大掃除は広く大部屋を多く、密書奪取は狭い中に入り組ませる。 */
 	private int[] scale() {
 		return switch (mission) {
 			case SWEEP -> new int[] {30, 18, 22};
@@ -312,7 +312,7 @@ public final class MansionPlan {
 		pick.sort(Comparator.comparingInt(k -> (k.sky() ? -5000 : 0) - k.w * k.d * k.h));
 		pick.add(0, gate);
 		boolean flipX = r.nextBoolean(), swap = r.nextBoolean();
-		// お宝泥棒の宝物庫3つは、玄関からほどよく離れた大部屋のまわりへ集める（道のりを範囲に収める）
+		// 密書奪取の密書庫3つは、玄関からほどよく離れた大部屋のまわりへ集める（道のりを範囲に収める）
 		List<RoomKind> near = mission == MissionType.HEIST ? vaults : List.of();
 		pick.removeAll(near);
 		int first = Math.min(pick.size(), 1 + skies + 3);
@@ -479,7 +479,7 @@ public final class MansionPlan {
 	}
 
 	private void connect() {
-		// 端の部屋（宝物庫・親方の間）は枝の先にだけ付ける
+		// 端の部屋（密書庫・親方の間）は枝の先にだけ付ける
 		List<Room> inner = new ArrayList<>(), leaves = new ArrayList<>();
 		for (Room m : rooms) (leaf(m) ? leaves : inner).add(m);
 		List<Room> done = new ArrayList<>(List.of(entrance));
@@ -528,7 +528,7 @@ public final class MansionPlan {
 		if (made < 4) throw new Failed("輪が足りない");
 	}
 
-	/** 玄関から宝物庫3つを一番短く回る道のりを、升目だけでおおまかに測る（塗ってから捨てる無駄を減らす）。 */
+	/** 玄関から密書庫3つを一番短く回る道のりを、升目だけでおおまかに測る（塗ってから捨てる無駄を減らす）。 */
 	private int guessTour() {
 		List<Room> v = new ArrayList<>();
 		for (Room m : rooms) if (m.kind.vault()) v.add(m);
@@ -1122,7 +1122,7 @@ public final class MansionPlan {
 			}
 		}
 		if (mission != MissionType.HEIST) for (Room m : rooms) if (m.kind.vault()) {
-			// 仕事の外の宝物庫は、おまけの宝箱つき
+			// 仕事の外の密書庫は、おまけの宝箱つき
 			consoles.add(new Console(ConsoleKind.BONUS, m.focus, 0, m.index, m.index));
 			put(m.focus, Mat.CONSOLE);
 		}
@@ -1213,7 +1213,7 @@ public final class MansionPlan {
 		for (Room m : rooms) if (m != entrance && m != workshop && !leaf(m)) open.add(m);
 		Collections.shuffle(open, r);
 		int alarms = 0, moves = 0;
-		// お宝泥棒では、宝物庫の隣に必ず1つずつ置こうとする
+		// 密書奪取では、密書庫の隣に必ず1つずつ置こうとする
 		if (mission == MissionType.HEIST) {
 			List<Room> first = new ArrayList<>();
 			for (Room m : open) for (Room v : targets) if (m.links.contains(v.index) && !first.contains(m)) first.add(m);
@@ -1228,7 +1228,7 @@ public final class MansionPlan {
 		}
 		// 大掃除の人形は次々に来るので、持ち場盤は出さない
 		if (alarms < (mission == MissionType.SWEEP ? 2 : 5) || moves < 1 && mission != MissionType.SWEEP) throw new Failed("台を置けない");
-		// 宝物庫の入口には、仕掛けを止める台
+		// 密書庫の入口には、仕掛けを止める台
 		for (Room m : rooms) if (m.kind.vault()) {
 			Door d = m.doors.get(0);
 			Console c = new Console(ConsoleKind.HAZARD, jamb(m, d), d.side + 2 & 3, m.index, m.index);
@@ -1317,7 +1317,7 @@ public final class MansionPlan {
 		List<Room[]> pairs = new ArrayList<>();
 		for (Room a : rooms) for (Room b : rooms) if (a.index < b.index && gap(a, b) <= 8) pairs.add(new Room[] {a, b});
 		Collections.shuffle(pairs, r);
-		// 錠のかかった部屋と宝物庫への抜け道を優先する
+		// 錠のかかった部屋と密書庫への抜け道を優先する
 		Set<Integer> locked = new HashSet<>();
 		for (Gate g : gates) locked.add(g.room);
 		pairs.sort(Comparator.comparingInt(p -> -(locked.contains(p[0].index) || locked.contains(p[1].index) ? 2 : 0) - (p[0].kind.vault() || p[1].kind.vault() ? 1 : 0)));
@@ -1869,7 +1869,7 @@ public final class MansionPlan {
 		return put;
 	}
 
-	/** 部屋の広さに合わせて、互いに離れた床を選ぶ。玄関・宝物庫・閉まった親方の間は使わない。 */
+	/** 部屋の広さに合わせて、互いに離れた床を選ぶ。玄関・密書庫・閉まった親方の間は使わない。 */
 	private void pickSweepPosts() {
 		for (Room m : rooms) {
 			if (m == entrance || m.kind.vault() || m == boss && mission == MissionType.BOSS) continue;
@@ -1961,7 +1961,7 @@ public final class MansionPlan {
 		return false;
 	}
 
-	/** 歩く道で近い順の部屋（自分を除く。玄関・鍵のかかった親方の間・宝物庫も除く）。 */
+	/** 歩く道で近い順の部屋（自分を除く。玄関・鍵のかかった親方の間・密書庫も除く）。 */
 	List<Room> nearRooms(Room from) {
 		List<Room> out = new ArrayList<>();
 		for (Room m : rooms) if (m != from && m != entrance && m != boss && !m.kind.vault()) out.add(m);
