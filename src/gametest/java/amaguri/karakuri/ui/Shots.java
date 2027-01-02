@@ -22,6 +22,25 @@ public class Shots implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext c) {
 		try (TestSingleplayerContext w = c.worldBuilder().create()) {
 			TestServerContext s = w.getServer();
+			// 世界に入ったら、何もしなくても飛行船から始まる
+			c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("hideout"), 2400);
+			c.waitTicks(80);
+			c.takeScreenshot("first_join");
+			c.setScreen(() -> null);
+			s.runOnServer(m -> player(m).teleportTo(player(m).level(), 2.5, player(m).getY(), 25.5, java.util.Set.of(), -90f, 5f, true));
+			c.waitTicks(20);
+			c.takeScreenshot("ship_no_exit");
+			c.setScreen(MissionScreen::new);
+			c.waitTicks(5);
+			c.takeScreenshot("ui_ship_missions");
+			c.setScreen(() -> null);
+			// ここから先の撮影は普通の世界で行う。コマンドで戻った後は、勝手に船へ連れ戻さない
+			s.runCommand("execute as @p run karakuri home");
+			c.waitFor(mc -> mc.level != null && mc.level.dimension().identifier().getPath().equals("overworld"), 400);
+			c.waitTicks(100);
+			s.runOnServer(m -> {
+				if (amaguri.karakuri.Realms.ours(player(m).level())) throw new IllegalStateException("帰った後に連れ戻された");
+			});
 			w.getConnection().waitForChunksDownload();
 			s.runCommand("difficulty peaceful");
 			s.runCommand("gamemode survival @a");

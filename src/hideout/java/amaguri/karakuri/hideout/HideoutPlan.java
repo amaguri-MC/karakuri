@@ -11,7 +11,7 @@ import java.util.List;
  */
 public final class HideoutPlan {
 	/** 形を変えたら上げる（建て直しの合図）。 */
-	public static final int VERSION = 6;
+	public static final int VERSION = 7;
 	/** 原点（y=0）を置くワールドの高さ。 */
 	public static final int BASE_Y = 64;
 	// 建て直しはこの範囲を全部上書きする。版1の範囲より狭くしないこと
@@ -29,7 +29,7 @@ public final class HideoutPlan {
 		CHAIR_NORTH, CHAIR_WEST, CHAIR_EAST,
 		// 家具
 		MAP_TABLE, GLOBE, LOOM, ARROW_BENCH, GRATE, TARGET, BARREL, SMITHING, ANVIL, CRAFT, CUTTER, FURNACE, BRICK, SHELF, CRATE,
-		GEAR, GEAR_OLD, GEAR_GREEN, GEAR_HUB, DOOR_LOW, DOOR_HIGH, BLADE,
+		GEAR, GEAR_OLD, GEAR_GREEN, GEAR_HUB, BLADE,
 		// 操り座敷
 		ARM, STEEL, RIB, SHOJI, PULLEY, PIPE_X, PIPE_Z;
 
@@ -48,10 +48,10 @@ public final class HideoutPlan {
 		}
 	}
 
-	/** 右クリックする設備。screen は OpenBoardPayload の番号（出口は -1）。 */
+	/** 右クリックする設備。screen は OpenBoardPayload の番号。 */
 	public enum Facility {
 		WORK(1, "作戦室（仕事を選ぶ）"), DRESS(2, "傀儡部屋（乗り換え）"), ARMORY(3, "武器庫（武器を選ぶ）"),
-		GEAR(0, "歯車工房（歯車）"), TRAINING(4, "稽古場の入口（練習）"), EXIT(-1, "出口（元の世界へ帰る）");
+		GEAR(0, "歯車工房（歯車）"), TRAINING(4, "稽古場の入口（練習）");
 
 		public final int screen;
 		public final String label;
@@ -105,7 +105,6 @@ public final class HideoutPlan {
 		if ((y == 1 || y == 2) && x == -6 && z >= 14 && z <= 16) return Facility.DRESS;
 		if ((y == 1 || y == 2) && x == 6 && z >= 14 && z <= 16) return Facility.ARMORY;
 		if (y == 1 && x == -6 && z >= 25 && z <= 26) return Facility.GEAR;
-		if ((y == 1 || y == 2) && x == 7 && z == 25) return Facility.EXIT;
 		if (y >= 1 && y <= 3 && x == 7 && z >= 28 && z <= 29) return Facility.TRAINING;
 		return null;
 	}
@@ -116,7 +115,6 @@ public final class HideoutPlan {
 		out.add(new Sign(-5.2, 3.4, 15.5, Facility.DRESS.label));
 		out.add(new Sign(6.2, 3.4, 15.5, Facility.ARMORY.label));
 		out.add(new Sign(-5.2, 2.8, 26.0, Facility.GEAR.label));
-		out.add(new Sign(6.6, 3.3, 25.5, Facility.EXIT.label));
 		out.add(new Sign(6.4, 3.7, 29.0, Facility.TRAINING.label));
 		out.add(new Sign(0.5, 6.4, 34.5, "甲板の試し場（練習人形）"));
 		out.add(new Sign(0.5, 6.4, 1.3, "操り座敷"));
@@ -403,13 +401,6 @@ public final class HideoutPlan {
 		put(b, 6, 2, 31, Mat.LANTERN);
 		fill(b, 6, 1, 21, 6, 1, 22, Mat.BARREL);
 		put(b, 6, 2, 21, Mat.BARREL);
-		// 出口の扉と真鍮の枠
-		fill(b, 7, 1, 24, 7, 3, 26, Mat.BAND);
-		fill(b, 8, 1, 24, 8, 3, 26, Mat.BAND);
-		put(b, 8, 1, 25, Mat.AIR);
-		put(b, 8, 2, 25, Mat.AIR);
-		put(b, 7, 1, 25, Mat.DOOR_LOW);
-		put(b, 7, 2, 25, Mat.DOOR_HIGH);
 		// 稽古場の入口（舞台の幕と真鍮の枠）
 		fill(b, 7, 1, 28, 7, 3, 28, Mat.WOOL_RED);
 		fill(b, 7, 1, 29, 7, 3, 29, Mat.WOOL_PURPLE);

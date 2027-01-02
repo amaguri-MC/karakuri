@@ -79,6 +79,8 @@ public final class HideoutInit {
 	private static final java.util.Set<UUID> RESPAWNED = new java.util.HashSet<>();
 	/** 別の次元から船へ来た人（来た時に1回だけ観戦状態を直す。船内で観戦モードにするのは自由）。 */
 	private static final java.util.Set<UUID> ARRIVED = new java.util.HashSet<>();
+	/** 普通の世界にいて、これから飛行船へ乗せる人。世界に入ったら、そのまま船から始まる。 */
+	private static final java.util.Set<UUID> BOARDING = new java.util.HashSet<>();
 	private static int ticks;
 
 	private HideoutInit() {}
@@ -101,11 +103,20 @@ public final class HideoutInit {
 			REJOINED.clear();
 			RESPAWNED.clear();
 			ARRIVED.clear();
+			BOARDING.clear();
 			ServerLevel ship = server.getLevel(HIDEOUT);
 			if (ship != null && HideoutState.get(server).version() != HideoutPlan.VERSION) HideoutShip.startBuild(ship);
 		});
 		ServerTickEvents.END_SERVER_TICK.register(HideoutInit::onTick);
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> REJOINED.add(handler.getPlayer().getUUID()));
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			REJOINED.add(handler.getPlayer().getUUID());
+			// 自動テストのサーバーでは、立っている場所を変えない
+			if (!(server instanceof net.minecraft.gametest.framework.GameTestServer)) BOARDING.add(handler.getPlayer().getUUID());
+		});
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			UUID id = handler.getPlayer().getUUID();
+			server.execute(() -> BOARDING.remove(id));
+		});
 		net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> {
 			if (to.dimension().equals(HIDEOUT)) ARRIVED.add(player.getUUID());
 			// 復活後に屋敷か船へ戻った人の印は用済み
@@ -169,8 +180,7 @@ public final class HideoutInit {
 			return blocked ? InteractionResult.FAIL : InteractionResult.PASS;
 		}
 		if (player instanceof ServerPlayer p && hand == InteractionHand.MAIN_HAND) {
-			if (f == HideoutPlan.Facility.EXIT) leave(p);
-			else ServerPlayNetworking.send(p, new OpenBoardPayload(f.screen));
+			ServerPlayNetworking.send(p, new OpenBoardPayload(f.screen));
 		}
 		return InteractionResult.SUCCESS;
 	}
@@ -274,9 +284,10 @@ public final class HideoutInit {
 		return true;
 	}
 
-	/** 元の世界へ帰る。 */
+	/** 普通の世界へ戻す。画面からは行けず、/karakuri home だけ。次に参加した時はまた船から始まる。 */
 	public static void leave(ServerPlayer p) {
 		if (!p.isAlive() || p.hasDisconnected()) return;
+		BOARDING.remove(p.getUUID());
 		if (isStashed(p)) {
 			giveBack(p, true);
 		} else if (Realms.ship(p.level()) || Realms.training(p.level())) {
@@ -366,11 +377,14 @@ public final class HideoutInit {
 			if (!Realms.ours(p.level())) {
 				if (isStashed(p)) {
 					// 死んで復活した人は復活地点のまま、それ以外（観戦で飛んだ等）は元の場所へ
-					giveBack(p, !RESPAWNED.remove(p.getUUID()));
-					p.sendSystemMessage(Component.literal("預かっていた持ち物を返した"));
-				}
+					boolean died = RESPAWNED.remove(p.getUUID());
+					giveBack(p, !died);
+					if (died) BOARDING.add(p.getUUID());
+					if (!died) p.sendSystemMessage(Component.literal("預かっていた持ち物を返した"));
+				} else if (BOARDING.contains(p.getUUID())) board(p);
 				continue;
 			}
+			BOARDING.remove(p.getUUID());
 			if (!aboard || !HideoutShip.ready()) continue;
 			// 観戦メニューで船へ飛んできた参加者
 			if (ARRIVED.remove(p.getUUID()) && isStashed(p) && p.isSpectator()) toShip(p);
@@ -382,6 +396,18 @@ public final class HideoutInit {
 		Operators.tick(server);
 		HideoutShip.upkeep(ship);
 		if (ticks % 5 == 0 && !ship.players().isEmpty()) rescueItems(ship);
+	}
+
+	/** 普通の世界にいる人を船へ乗せる。まだ乗れない間は待ち、理由を画面の下に出す。 */
+	private static void board(ServerPlayer p) {
+		String wait = HideoutShip.ready() ? refuse(p) : "飛行船を準備中…";
+		if (wait != null) {
+			if (ticks % 20 == 0) p.sendOverlayMessage(Component.literal(wait));
+			return;
+		}
+		// 預かれない持ち物などで断られたら、毎 tick 繰り返さない
+		BOARDING.remove(p.getUUID());
+		enter(p);
 	}
 
 	/** 船から落ちていく品は船内へ戻す。捨てた武器の始末は weapon が行う。 */

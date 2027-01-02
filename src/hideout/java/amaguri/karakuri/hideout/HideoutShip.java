@@ -19,13 +19,11 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.Vec3;
 
@@ -158,8 +156,6 @@ final class HideoutShip {
 			case GEAR_OLD -> Blocks.CUT_COPPER.waxed().exposed().defaultBlockState();
 			case GEAR_GREEN -> Blocks.CUT_COPPER.waxed().weathered().defaultBlockState();
 			case GEAR_HUB -> Blocks.CHISELED_COPPER.waxed().unaffected().defaultBlockState();
-			case DOOR_LOW -> door(DoubleBlockHalf.LOWER);
-			case DOOR_HIGH -> door(DoubleBlockHalf.UPPER);
 			case BLADE -> Blocks.DARK_OAK_PLANKS.defaultBlockState();
 			case ARM -> Blocks.DARK_OAK_SLAB.defaultBlockState();
 			case STEEL -> Blocks.POLISHED_DEEPSLATE.defaultBlockState();
@@ -186,10 +182,6 @@ final class HideoutShip {
 
 	private static boolean joins(int x, int y, int z) {
 		return HideoutPlan.get(x, y, z).joinable();
-	}
-
-	private static BlockState door(DoubleBlockHalf half) {
-		return Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.HALF, half);
 	}
 
 	static Vec3 spawnPoint() {
