@@ -343,12 +343,14 @@ public class Shots implements FabricClientGameTest {
 					// 近くに人形がいない間は誰も走らない。連れてくると、その人形が走る
 					for (int k = 0; k < 4; k++) {
 						c.waitTicks(20);
-						amaguri.karakuri.Karakuri.LOGGER.info("SHOTS runner far {}", java.util.Arrays.toString(s.computeOnServer(m -> amaguri.karakuri.mission.Probe.runner(player(m)))));
+						double[] r = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.runner(player(m)));
+						amaguri.karakuri.Karakuri.LOGGER.info("SHOTS runner far {}", r == null ? "none" : java.util.Arrays.toString(r));
 					}
 					s.runOnServer(m -> amaguri.karakuri.mission.Probe.bring(player(m)));
 					for (int k = 0; k < 6; k++) {
 						c.waitTicks(3);
-						amaguri.karakuri.Karakuri.LOGGER.info("SHOTS runner near {}", java.util.Arrays.toString(s.computeOnServer(m -> amaguri.karakuri.mission.Probe.runner(player(m)))));
+						double[] r = s.computeOnServer(m -> amaguri.karakuri.mission.Probe.runner(player(m)));
+						amaguri.karakuri.Karakuri.LOGGER.info("SHOTS runner near {}", r == null ? "none" : java.util.Arrays.toString(r));
 					}
 					boolean ran = false, rang = false;
 					for (int k = 0; k < 60 && !rang; k++) {
