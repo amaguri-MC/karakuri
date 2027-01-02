@@ -1969,6 +1969,26 @@ public final class MansionPlan {
 		return out;
 	}
 
+	/** from から扉をたどって各部屋へ行く道のりの目安（升。部屋の真ん中どうしを結ぶ）。つながらなければ無限大。 */
+	double[] roads(int from) {
+		double[] out = new double[rooms.size()];
+		java.util.Arrays.fill(out, Double.POSITIVE_INFINITY);
+		out[from] = 0;
+		boolean[] done = new boolean[out.length];
+		while (true) {
+			int at = -1;
+			for (int i = 0; i < out.length; i++) if (!done[i] && out[i] < Double.POSITIVE_INFINITY && (at < 0 || out[i] < out[at])) at = i;
+			if (at < 0) return out;
+			done[at] = true;
+			Room a = rooms.get(at);
+			for (int next : a.links) {
+				Room b = rooms.get(next);
+				double far = Math.abs(a.cx + a.w() / 2.0 - b.cx - b.w() / 2.0) + Math.abs(a.cz + a.d() / 2.0 - b.cz - b.d() / 2.0);
+				out[next] = Math.min(out[next], out[at] + far);
+			}
+		}
+	}
+
 	/** 部屋の扉の内側の足元。 */
 	List<Spot> entries(Room m) {
 		List<Spot> out = new ArrayList<>();

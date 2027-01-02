@@ -1006,14 +1006,23 @@ final class Job {
 		telopAll("光る人形が半鐘へ走った！ 止めろ", 2);
 	}
 
-	/** 走者の行き先。近すぎると止める間がないので、少し離れた中で一番近い半鐘。無ければ null。 */
+	/** 走者の行き先。近すぎると止める間がないので、少し離れた中で、歩く道のりが一番短い半鐘。 */
 	private Vec3 runnerBell(Vec3 from) {
 		Vec3 best = null;
+		int room = roomOf(from);
+		double[] roads = room < 0 ? null : plan.roads(room);
+		double least = Double.POSITIVE_INFINITY;
 		for (MansionPlan.Console c : plan.consoles) {
 			if (c.kind() != MansionPlan.ConsoleKind.ALARM) continue;
 			Vec3 at = vec(c.pos());
 			double d = at.distanceTo(from);
-			if (d >= 14 && d < 90 && (best == null || d < best.distanceTo(from))) best = at;
+			if (d < 14) continue;
+			// 部屋の道のりが同じなら直線の近い方。廊下など部屋の外にいる時は直線だけで比べる
+			double far = roads == null ? d : roads[c.room()] * 1000 + d;
+			if (far < least || best == null) {
+				least = far;
+				best = at;
+			}
 		}
 		return best;
 	}
